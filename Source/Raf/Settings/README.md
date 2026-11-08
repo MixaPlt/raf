@@ -58,7 +58,7 @@ Steam Cloud can sync both files later with Steam Auto-Cloud (configured on Steam
 | Field of View | 70 to 110 degrees (**Min/Max Field Of View**) | Read by `ARafPlayerCameraManager` every frame |
 | Quality Preset | Low to Cinematic, or Custom when the groups differ | Every quality group at once. Render scale stays. |
 | Render Scale | Auto, 50% to 100% (**Render Scales**) | Scalability's resolution quality (`r.ScreenPercentage`). Auto is the project's default screen percentage. |
-| Anti-Aliasing | Off, FXAA, SMAA, TAA, TSR (**Anti Aliasing Methods**) | `r.AntiAliasingMethod`. Until a player picks one, the project's from Project Settings > Rendering. |
+| Anti-Aliasing | Off, FXAA, SMAA, TAA, TSR (**Anti Aliasing Methods**) | `r.AntiAliasingMethod`. Until a player picks one, the project's from Project Settings > Rendering. Saved as `AntiAliasingOverride`, an int that's -1 until then (see below). |
 | View Distance … Shading | Low to Cinematic, one row per group | The scalability groups. Landscape isn't shown; the preset sets it. |
 
 **Auto-Detect** (graphics tab) runs the engine's hardware benchmark, a short hitch, and loads the quality and render scale it recommends, waiting for Apply.
@@ -66,6 +66,8 @@ Steam Cloud can sync both files later with Steam Auto-Cloud (configured on Steam
 **In the editor,** applying a window mode or resolution during PIE would resize the editor's own window (PIE's viewport sits in it, and `FSceneViewport::ResizeFrame` runs for play worlds). So `URafGameUserSettings::ApplyAndSave` only saves those two in the editor, and the screen says so. Everything else applies in PIE, and because scalability, VSync, frame rate, anti-aliasing and gamma are global settings, the editor viewport keeps them after PIE ends. Test display modes in Standalone or a packaged build.
 
 The project's own anti-aliasing is None (`r.AntiAliasingMethod=0`), so out of the box the AA quality group does nothing and render scales below 100% aren't upscaled. Players who pick TSR get both.
+
+The choice is saved as an `int32`, not as an `EAntiAliasingMethod` property: an enum property can't hold "not set". It used to store `AAM_MAX` for that, which saves as `AntiAliasingMethod=(INVALID)`. Loading that logged an error at every start, and the cook treats any logged error as a failure, so packaging failed. A leftover `AntiAliasingMethod` line in an old `GameUserSettings.ini` is now ignored. Keep "not set" values out of saved enum properties.
 
 ### Field of view
 

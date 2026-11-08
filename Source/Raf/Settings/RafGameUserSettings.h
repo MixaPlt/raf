@@ -139,9 +139,13 @@ protected:
 	UPROPERTY(config)
 	float FieldOfView;
 
-	/** Anti-aliasing method (r.AntiAliasingMethod). AAM_MAX means the project's, from Project Settings > Rendering. */
+	/**
+	 *  Anti-aliasing method (r.AntiAliasingMethod) as an EAntiAliasingMethod value, or -1 for the project's, from
+	 *  Project Settings > Rendering. An int rather than the enum: an enum property can't save a "not set" value
+	 *  (AAM_MAX saved as "(INVALID)", which failed to load and made the cook fail).
+	 */
 	UPROPERTY(config)
-	TEnumAsByte<EAntiAliasingMethod> AntiAliasingMethod;
+	int32 AntiAliasingOverride;
 
 	/** Display gamma (UEngine::DisplayGamma); higher is brighter. 0 means the engine's. */
 	UPROPERTY(config)

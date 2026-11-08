@@ -133,7 +133,7 @@ void URafGameUserSettings::SetGraphicsSettings(const FRafGraphicsSettings& Setti
 	// set directly: SetResolutionScaleValueEx also rewrites the desired screen size used for recommendations
 	ScalabilityQuality.ResolutionQuality = FMath::Clamp(Settings.RenderScale, Scalability::MinResolutionScale, Scalability::MaxResolutionScale);
 
-	AntiAliasingMethod = Settings.AntiAliasingMethod;
+	AntiAliasingOverride = static_cast<int32>(Settings.AntiAliasingMethod.GetValue());
 	FieldOfView = Settings.FieldOfView;
 	DisplayGamma = Settings.DisplayGamma;
 }
@@ -193,7 +193,9 @@ void URafGameUserSettings::ApplyAndSave()
 
 EAntiAliasingMethod URafGameUserSettings::GetAntiAliasingMethod() const
 {
-	return AntiAliasingMethod == AAM_MAX ? GetProjectAntiAliasingMethod() : AntiAliasingMethod.GetValue();
+	// -1 means the project's; anything else out of range (a hand-edited or old file) falls back to it too
+	const bool bValidOverride = AntiAliasingOverride >= 0 && AntiAliasingOverride < static_cast<int32>(AAM_MAX);
+	return bValidOverride ? static_cast<EAntiAliasingMethod>(AntiAliasingOverride) : GetProjectAntiAliasingMethod();
 }
 
 float URafGameUserSettings::GetDisplayGamma() const
@@ -239,7 +241,7 @@ void URafGameUserSettings::SetExtrasToDefaults()
 {
 	// "the project's" and "the engine's" until the player picks: other defaults may not be loaded while this constructs
 	FieldOfView = DefaultFieldOfView;
-	AntiAliasingMethod = AAM_MAX;
+	AntiAliasingOverride = INDEX_NONE;
 	DisplayGamma = 0.f;
 }
 
