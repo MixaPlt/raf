@@ -5,12 +5,14 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/OutputDevice.h"
 #include "Raf.h"
+#include "RafPlayerController.h"
 
 #if !UE_BUILD_SHIPPING
 
@@ -111,8 +113,38 @@ namespace RafDebug
 			break;
 		}
 
-		UE_LOG(LogRaf, Display, TEXT("%s: applied to player %d ('%s')"), CommandName, PlayerIndex, *PlayerState->GetPlayerName());
-		Ar.Logf(TEXT("%s: applied to player %d ('%s')"), CommandName, PlayerIndex, *PlayerState->GetPlayerName());
+		// Walk puts back the speed the character's Blueprint sets, Ghost and Fly set one only when given
+		UCharacterMovementComponent* const Movement = Character->GetCharacterMovement();
+		const UCharacterMovementComponent* const MovementTemplate = Movement ? Cast<UCharacterMovementComponent>(Movement->GetArchetype()) : nullptr;
+		float NewFlySpeed = -1.0f;
+		if (Cheat == EMovementCheat::Walk)
+		{
+			NewFlySpeed = MovementTemplate ? MovementTemplate->MaxFlySpeed : -1.0f;
+		}
+		else if (Args.Num() > 1)
+		{
+			NewFlySpeed = FCString::Atof(*Args[1]);
+			if (NewFlySpeed <= 0.0f)
+			{
+				Ar.Logf(TEXT("%s: the fly speed must be above 0 cm/s, so it stays %.0f"), CommandName, Movement ? Movement->MaxFlySpeed : 0.0f);
+				NewFlySpeed = -1.0f;
+			}
+		}
+
+		// both the server's copy and the player's own must move at the same speed, or the server corrects the player
+		if (Movement && NewFlySpeed > 0.0f)
+		{
+			Movement->MaxFlySpeed = NewFlySpeed;
+			if (ARafPlayerController* const PlayerController = Cast<ARafPlayerController>(Character->GetController()))
+			{
+				PlayerController->ClientDebugSetMaxFlySpeed(NewFlySpeed);
+			}
+		}
+
+		const FString Message = FString::Printf(TEXT("%s: applied to player %d ('%s'), fly speed %.0f cm/s"),
+			CommandName, PlayerIndex, *PlayerState->GetPlayerName(), Movement ? Movement->MaxFlySpeed : 0.0f);
+		UE_LOG(LogRaf, Display, TEXT("%s"), *Message);
+		Ar.Log(Message);
 	}
 
 	void Ghost(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
@@ -132,17 +164,17 @@ namespace RafDebug
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice GhostCommand(
 		TEXT("raf.Debug.Ghost"),
-		TEXT("raf.Debug.Ghost [player index]: host only. Noclip for a player: no collision, flying. Player 0 (the default) is the host, 1 the first client to join. raf.Debug.Walk ends it."),
+		TEXT("raf.Debug.Ghost [player index] [fly speed]: host only. Noclip for a player: no collision, flying, at the fly speed in cm/s if given. Player 0 (the default) is the host, 1 the first client to join. raf.Debug.Walk ends it."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&Ghost));
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice FlyCommand(
 		TEXT("raf.Debug.Fly"),
-		TEXT("raf.Debug.Fly [player index]: host only. Lets a player fly, with collision. Player 0 (the default) is the host. raf.Debug.Walk ends it."),
+		TEXT("raf.Debug.Fly [player index] [fly speed]: host only. Lets a player fly, with collision, at the fly speed in cm/s if given. Player 0 (the default) is the host. raf.Debug.Walk ends it."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&Fly));
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice WalkCommand(
 		TEXT("raf.Debug.Walk"),
-		TEXT("raf.Debug.Walk [player index]: host only. Ends raf.Debug.Ghost and raf.Debug.Fly: collision on, falling. Player 0 (the default) is the host."),
+		TEXT("raf.Debug.Walk [player index]: host only. Ends raf.Debug.Ghost and raf.Debug.Fly: collision on, falling, and the character's own fly speed back. Player 0 (the default) is the host."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&Walk));
 }
 

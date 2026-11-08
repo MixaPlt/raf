@@ -49,6 +49,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoGameMenu();
 
+	/**
+	 *  Sets the possessed character's Max Fly Speed on this player's own machine, for raf.Debug.Ghost and raf.Debug.Fly.
+	 *  The server sets its copy itself; both must match, or the server corrects the player's movement. Does nothing in
+	 *  shipping builds.
+	 */
+	UFUNCTION(Client, Reliable)
+	void ClientDebugSetMaxFlySpeed(float Speed);
+
 protected:
 
 	/** Input Mapping Contexts */

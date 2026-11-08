@@ -6,6 +6,8 @@
 #include "EnhancedInputSubsystems.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "InputMappingContext.h"
 #include "Blueprint/UserWidget.h"
@@ -155,6 +157,17 @@ void ARafPlayerController::DoGameMenu()
 	{
 		GameMenu->Open();
 	}
+}
+
+void ARafPlayerController::ClientDebugSetMaxFlySpeed_Implementation(float Speed)
+{
+#if !UE_BUILD_SHIPPING
+	const ACharacter* const PossessedCharacter = GetCharacter();
+	if (UCharacterMovementComponent* const Movement = PossessedCharacter ? PossessedCharacter->GetCharacterMovement() : nullptr)
+	{
+		Movement->MaxFlySpeed = Speed;
+	}
+#endif
 }
 
 void ARafPlayerController::ClientReturnToMainMenuWithTextReason_Implementation(const FText& ReturnReason)

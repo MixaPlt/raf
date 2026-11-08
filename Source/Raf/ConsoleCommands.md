@@ -15,9 +15,9 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | Name | Kind | Runs on | What it does |
 | --- | --- | --- | --- |
 | `raf.Debug.ExecOn <instance> <command>` | Command | Editor | Runs a command as another PIE window's player. |
-| `raf.Debug.Ghost [player]` | Command | Host | Noclip for any player. |
-| `raf.Debug.Fly [player]` | Command | Host | Flying, with collision, for any player. |
-| `raf.Debug.Walk [player]` | Command | Host | Ends ghost or fly. |
+| `raf.Debug.Ghost [player] [speed]` | Command | Host | Noclip for any player, at a fly speed if given. |
+| `raf.Debug.Fly [player] [speed]` | Command | Host | Flying, with collision, for any player, at a fly speed if given. |
+| `raf.Debug.Walk [player]` | Command | Host | Ends ghost or fly and restores the fly speed. |
 | `raf.Interaction.Debug` | Variable | Local player | Draws the interaction trace. |
 | `raf.Inventory.Debug` | Variable | Local player | Lists inventories on screen and labels item drops. |
 | `raf.Inventory.List` | Command | Local player | Logs the local player's inventories. |
@@ -55,12 +55,14 @@ raf.Debug.ExecOn 1 raf.Inventory.List
 raf.Debug.ExecOn 0 raf.VehicleParts.Damage LeftEngine.Thruster 100
 ```
 
-### `raf.Debug.Ghost [player index]`, `raf.Debug.Fly [player index]`, `raf.Debug.Walk [player index]`
+### `raf.Debug.Ghost [player index] [fly speed]`, `raf.Debug.Fly [player index] [fly speed]`, `raf.Debug.Walk [player index]`
 
 Host only, in PIE and development builds. They do what the engine's `ghost`, `fly` and `walk` cheats do, but to any player, and without cheats being on: Ghost turns the character's collision off and makes it fly (noclip), Fly makes it fly with collision, and Walk ends either one (collision on, falling). The player index is the join order: 0 is the host (the default), 1 the first client to join. They run on the server's copy of the character and, through `ACharacter`'s client RPCs, on the owning client's, so the server doesn't pull the player back.
 
+The fly speed, in cm/s, sets that player's Max Fly Speed (600 by default) on the server and, through `ARafPlayerController::ClientDebugSetMaxFlySpeed`, on the player's own machine, since the two must match. Without one, the speed stays as it is. Walk puts back the speed the character's Blueprint sets.
+
 ```
-raf.Debug.Ghost 1
+raf.Debug.Ghost 1 3000
 raf.Debug.Walk 1
 ```
 
