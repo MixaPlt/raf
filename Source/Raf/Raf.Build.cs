@@ -27,7 +27,9 @@ public class Raf : ModuleRules
 			"OnlineSubsystemUtils",
 			"DeveloperSettings",
 			"SlateCore",
-			"GameplayTags"
+			"GameplayTags",
+			"GeometryCore",
+			"GeometryFramework"
 		});
 
 		PublicIncludePaths.AddRange(new string[] {
@@ -38,7 +40,8 @@ public class Raf : ModuleRules
 			"Raf/Online",
 			"Raf/Inventory",
 			"Raf/UI",
-			"Raf/Settings"
+			"Raf/Settings",
+			"Raf/World"
 		});
 
 		// Uncomment if you are using Slate UI

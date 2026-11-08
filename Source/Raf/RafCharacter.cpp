@@ -74,8 +74,31 @@ ARafCharacter::ARafCharacter()
 	// Let the character move items between its inventories and open containers
 	InventoryUser = CreateDefaultSubobject<URafInventoryUserComponent>(TEXT("InventoryUser"));
 
-	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
+	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character)
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
+}
+
+void ARafCharacter::PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker)
+{
+	Super::PreReplication(ChangedPropertyTracker);
+
+	// A reference to ground that exists on one machine only, such as a generated terrain chunk, arrives as nothing, and
+	// a client told about a base it can't find skips simulating this character between updates. Ground that never moves
+	// isn't needed on clients at all, since positions on it are absolute, so send it as no base. Moving bases and bases
+	// that can be sent, such as vehicle decks and level geometry, replicate as before.
+	FBasedMovementInfo& ReplicatedBase = GetReplicatedBasedMovement_Mutable();
+	const UObject* const BaseObject = ReplicatedBase.MovementBaseInterfaceData.PhysicsObjectOwner.Get();
+	if (BaseObject && !ReplicatedBase.HasRelativeLocation() && !BaseObject->IsSupportedForNetworking())
+	{
+		ReplicatedBase.MovementBaseInterfaceData.Clear();
+		PRAGMA_DISABLE_DEPRECATION_WARNINGS
+		ReplicatedBase.MovementBase = nullptr;
+		PRAGMA_ENABLE_DEPRECATION_WARNINGS
+		ReplicatedBase.BoneName = NAME_None;
+		ReplicatedBase.bServerHasBaseComponent = false;
+		// stepping from one chunk to the next is then no change at all, so nothing is sent
+		ReplicatedBase.BaseID = 0;
+	}
 }
 
 void ARafCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)

@@ -1,0 +1,244 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "RafTerrainField.h"
+#include "Tasks/Task.h"
+#include "RafWorldGenerator.generated.h"
+
+class UDynamicMeshComponent;
+class UMaterialInterface;
+struct FRafTerrainChunkMesh;
+
+/**
+ *  Generates the endless, static terrain at runtime from a seed. Place one in a level, as the Blueprint
+ *  BP_WorldGenerator, which sets the terrain material.
+ *
+ *  The server picks the seed at play start and replicates it, and every machine builds the same terrain from it. Only
+ *  the seed replicates: the chunks are built by each machine for itself and never sent. Each machine generates
+ *  visible terrain within Generation Radius of its local players, and hidden, collision-only terrain within Collision
+ *  Radius of what it simulates without seeing: on the server other players, and on every machine vehicles.
+ *
+ *  The world is generated in chunks: square columns Chunk Size wide, from the deepest cave to the highest peak.
+ *  Worker threads build each chunk with marching cubes (RafTerrainMesher), and the generator adds a few finished ones
+ *  per frame as Dynamic Mesh Components. They're Static ground with the BlockAll collision preset. Every machine names
+ *  them after their coordinates and makes them addressable by name. So when the network refers to a chunk, for
+ *  example as the ground under a character, each machine finds its own copy of it.
+ */
+UCLASS(Abstract)
+class ARafWorldGenerator : public AActor
+{
+	GENERATED_BODY()
+
+	/** Static root that the static terrain chunks attach to. The generator itself never moves. */
+	UPROPERTY(VisibleAnywhere, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<USceneComponent> Root;
+
+public:
+
+	/** Constructor */
+	ARafWorldGenerator();
+
+	/** Shape of the terrain. It must be the same on every machine, so set it in the Blueprint or the level, not during play. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
+	FRafTerrainSettings Terrain;
+
+	/**
+	 *  Material of the terrain. The mesh has normals and one UV channel, in meters along world X and Y, but no tangents, so
+	 *  a world-aligned (triplanar) material suits it best. Without one, the engine's default material shows.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
+	TObjectPtr<UMaterialInterface> TerrainMaterial;
+
+	/** Seed to use instead of a random one. 0 picks a random seed each time a host starts. The raf.World.Seed console variable overrides it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
+	int32 FixedSeed = 0;
+
+	/** Width of a chunk, the square column of terrain the world is generated, loaded and removed in. Rounded down to a multiple of Cell Size. Must be the same on every machine. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="800", ClampMax="12800"))
+	int32 ChunkSize = 3200;
+
+	/** Size of the cells the surface is built from. Smaller cells give more detail and cost more to generate, draw and collide with. Must be the same on every machine. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="25", ClampMax="200"))
+	int32 CellSize = 100;
+
+	/**
+	 *  Terrain is generated and shown within this distance of each local player, measured flat. There's no terrain beyond
+	 *  it, so fog should hide the edge. Keep it above the distance at which characters replicate (150 m by default), so a
+	 *  client has built the ground under every character it sees.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="3200"))
+	float GenerationRadius = 25000.0f;
+
+	/** Hidden, collision-only terrain is kept within this distance of what a machine simulates without seeing: on the server other players, and on every machine vehicles */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="3200"))
+	float CollisionRadius = 9600.0f;
+
+	/** A chunk is removed only once it's this much farther away than the radius that loaded it, so moving back and forth doesn't rebuild it */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="0"))
+	float UnloadMargin = 6400.0f;
+
+	/** Most chunks building at once on worker threads */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(ClampMin="1", ClampMax="64"))
+	int32 MaxBuildingChunks = 8;
+
+	/** Most finished chunks added to the world per frame. Higher fills the world in faster; lower avoids hitches. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(ClampMin="1", ClampMax="64"))
+	int32 MaxChunksAddedPerFrame = 4;
+
+	/** How often the generator works out which chunks are needed */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="s", ClampMin="0.02"))
+	float StreamingInterval = 0.2f;
+
+	/** Returns the seed the terrain is built from, or 0 until the server's seed has arrived */
+	UFUNCTION(BlueprintPure, Category="World")
+	int32 GetSeed() const { return Seed; }
+
+	/** Returns the terrain field, or null until the seed is known */
+	TSharedPtr<const FRafTerrainField> GetTerrainField() const { return Field; }
+
+	/** Returns the chunk size in use: Chunk Size rounded down to a multiple of Cell Size. 0 before play starts. */
+	int32 GetActiveChunkSize() const { return ActiveChunkSize; }
+
+	/** Returns the cell size in use. 0 before play starts. */
+	int32 GetActiveCellSize() const { return ActiveCellSize; }
+
+	/** Returns the coordinates of the chunk containing Location */
+	FIntPoint GetChunkAt(const FVector& Location) const;
+
+	/** Returns the first world generator in World, or null */
+	static ARafWorldGenerator* Find(const UWorld* World);
+
+	/** Adds finished chunks, works out which chunks are needed, and starts building them */
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Replicates the seed */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+protected:
+
+	/** Checks the sizes, and on the server picks the seed and starts generating */
+	virtual void BeginPlay() override;
+
+	/** Removes every chunk */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** Seed every machine builds the terrain from. The server picks it at play start. Replicated; 0 until it arrives. */
+	UPROPERTY(ReplicatedUsing=OnRep_Seed, VisibleInstanceOnly, Transient, Category="World")
+	int32 Seed = 0;
+
+	/** Starts generating once the server's seed arrives */
+	UFUNCTION()
+	void OnRep_Seed();
+
+private:
+
+	/** A place this machine needs terrain around */
+	struct FSource
+	{
+		FVector Location = FVector::ZeroVector;
+		double Radius = 0.0;
+		/** Whether a local player sees around it; otherwise its terrain is collision only */
+		bool bVisible = false;
+	};
+
+	/** A chunk this machine has or is building */
+	struct FChunk
+	{
+		/** The build on a worker thread, while it runs */
+		UE::Tasks::TTask<TSharedPtr<FRafTerrainChunkMesh>> Task;
+		/** The chunk's component once added. Stays null for a chunk with no surface. */
+		TWeakObjectPtr<UDynamicMeshComponent> Component;
+		/** World bounds of the chunk's mesh, for debug drawing */
+		FBox Bounds = FBox(ForceInit);
+		/** Hash of the chunk's mesh, for checking that machines agree */
+		uint32 Hash = 0;
+		/** Number of triangles in the chunk's mesh */
+		int32 TriangleCount = 0;
+		/** Whether a worker thread is building the chunk */
+		bool bBuilding = false;
+		/** Whether local players see the chunk. Collision-only chunks are hidden. */
+		bool bVisible = false;
+		/** The chunk is no longer needed and goes away when its build finishes, since a build can't be cancelled */
+		bool bDiscard = false;
+	};
+
+	/** A chunk waiting for a free worker */
+	struct FQueuedChunk
+	{
+		FIntPoint Key = FIntPoint::ZeroValue;
+		bool bVisible = false;
+	};
+
+	/** Picks the seed on the server, and sets OutSource to where it came from, for the log */
+	int32 ChooseSeed(FString& OutSource) const;
+
+	/** Builds the terrain field for the current seed and starts streaming chunks, unless it already has */
+	void StartGenerating();
+
+	/** Removes every chunk and drops the queue. Running builds finish on their own and are thrown away. */
+	void ClearChunks();
+
+	/** Lists the places this machine needs terrain around */
+	void GatherSources(TArray<FSource>& OutSources) const;
+
+	/** Works out which chunks are needed: removes the ones nobody is near, shows or hides the rest, and queues missing ones nearest first */
+	void UpdateStreaming();
+
+	/** Starts building queued chunks while workers are free */
+	void LaunchQueuedChunks();
+
+	/** Adds up to Max Chunks Added Per Frame finished chunks to the world, nearest first */
+	void AddFinishedChunks();
+
+	/** Creates the component that shows and collides with a finished chunk */
+	UDynamicMeshComponent* CreateChunkComponent(FRafTerrainChunkMesh& ChunkMesh, bool bVisible);
+
+	/** Destroys a chunk's component and frees its name, so the chunk can come back under the same name */
+	void DestroyChunkComponent(UDynamicMeshComponent* Component);
+
+	/** Returns the name every machine gives the component of the chunk at Chunk, such as TerrainChunk_12_-3 */
+	static FName GetChunkComponentName(const FIntPoint& Chunk);
+
+	/** Removes the chunk at Key, or marks it to be thrown away if it's still building */
+	void RemoveChunk(const FIntPoint& Key);
+
+	/** Returns the flat distance from Location to the nearest point of the chunk at Key */
+	double GetDistanceToChunk(const FVector& Location, const FIntPoint& Key) const;
+
+	/** Returns the flat distance from the chunk at Key to the nearest source */
+	double GetDistanceToNearestSource(const FIntPoint& Key) const;
+
+	/** Draws the chunks and lists the counts on screen, for raf.World.Debug */
+	void DrawDebug() const;
+
+	/** The terrain's shape for the current seed; null until the seed is known */
+	TSharedPtr<const FRafTerrainField> Field;
+
+	/** Chunks this machine has or is building */
+	TMap<FIntPoint, FChunk> Chunks;
+
+	/** Chunks waiting for a free worker, nearest first, and the next one to start */
+	TArray<FQueuedChunk> Queue;
+	int32 QueueIndex = 0;
+
+	/** Sources from the last streaming update */
+	TArray<FSource> Sources;
+
+	/** Chunk and cell sizes in use, checked at play start */
+	int32 ActiveChunkSize = 0;
+	int32 ActiveCellSize = 0;
+
+	/** Seconds until the next streaming update */
+	float StreamingCountdown = 0.0f;
+
+	/** Number of chunks building on worker threads */
+	int32 BuildingCount = 0;
+
+	/** Totals for the log and raf.World.Debug */
+	int32 BuiltCount = 0;
+	double TotalBuildSeconds = 0.0;
+	double GenerationStartTime = 0.0;
+	bool bReportedFirstArea = false;
+	bool bReportedRejectedTriangles = false;
+};

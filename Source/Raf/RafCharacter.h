@@ -84,7 +84,13 @@ protected:
 public:
 
 	/** Constructor */
-	ARafCharacter();	
+	ARafCharacter();
+
+	/**
+	 *  Server only: stops replicating ground that never moves and can't be sent, such as generated terrain chunks, which
+	 *  each machine builds for itself. Clients told about ground they can't find would stop simulating this character.
+	 */
+	virtual void PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker) override;
 
 protected:
 

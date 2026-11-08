@@ -157,9 +157,23 @@ The settings screen, `WBP_Settings`, has Graphics and Controls tabs and shows in
 - **Field of view** is applied by `ARafPlayerCameraManager` (`ARafPlayerController`'s default camera manager) as a ratio to the camera's own FOV, so gameplay FOV changes still work.
 - **Window mode and resolution never apply in the editor:** in PIE they'd resize the editor's own window. They save, and apply in Standalone and packaged games. Other graphics settings apply in PIE and stay on the editor viewport.
 
+## World (`Source/Raf/World`)
+
+The endless terrain, generated at runtime from a seed. `Source/Raf/World/README.md` has the details; the cross-file essentials are below.
+
+- **Design (the user's call).** Each session gets a new world from its seed. The world is endless and static: nothing digs into it or builds onto it. Caves are carved by Perlin worms. There's no distant terrain: the world ends at the generation radius, and fog hides the edge.
+- **Only the seed replicates.** `ARafWorldGenerator` is abstract; its Blueprint `BP_WorldGenerator` (`Content/World`) is what gets placed in a level, and it's always relevant. The server picks `Seed` at play start, and every machine builds identical chunks from it.
+- **Keep generation deterministic.** It uses only the seed, the settings and positions. It has its own seeded double-precision noise (not `FMath::PerlinNoise`), builds each chunk on one thread, and does no GPU work. The terrain settings, `ChunkSize` and `CellSize` must be the same on every machine.
+- **Chunks are Static `UDynamicMeshComponent`s** with `BlockAll` collision, and each machine builds its own.
+  - Every machine names a chunk's component after its coordinates (`TerrainChunk_X_Y`) and makes it addressable by name. A reference to a chunk, such as the ground under a character, then arrives as the receiving machine's own copy, or stays empty until that machine has built it.
+  - Removing a chunk renames its component first, to free the name.
+  - `ARafCharacter::PreReplication` leaves static ground that can't be referenced by name out of a character's replicated base. It's a safety net for other ground made at runtime.
+  - Don't make chunks Movable. A new collision preset that should stand on terrain must block WorldStatic.
+- **Who generates where.** Every machine generates visible terrain around its own players and collision-only terrain around every vehicle. The server also keeps collision-only terrain around every other player.
+
 ## Multiplayer
 
-Players host and join over Steam (see Online). Vehicles replicate their physics state with Predictive Interpolation and apply their own forces on every machine (see Vehicles), and interaction is networked: `URafInteractorComponent` sends a Server RPC, and interactables replicate their state (`bInteractionEnabled`, `URafToggleInteractableComponent::bIsOn`). Inventories and item drops are server-owned and replicated, with requests checked by the server (see Inventory). Vehicle attachments replicate, and their parts run on the server and replicate their on/off state, health and thrust, which every machine pushes the hull with (see Vehicle parts). Nothing else is networked yet.
+Players host and join over Steam (see Online). Vehicles replicate their physics state with Predictive Interpolation and apply their own forces on every machine (see Vehicles), and interaction is networked: `URafInteractorComponent` sends a Server RPC, and interactables replicate their state (`bInteractionEnabled`, `URafToggleInteractableComponent::bIsOn`). Inventories and item drops are server-owned and replicated, with requests checked by the server (see Inventory). Vehicle attachments replicate, and their parts run on the server and replicate their on/off state, health and thrust, which every machine pushes the hull with (see Vehicle parts). The world generator replicates only its seed, and every machine builds the same terrain from it (see World). Nothing else is networked yet.
 
 Before writing a gameplay feature, decide and state what runs on the server, on the owning client and on every machine, what replicates, and how a client that joins late gets the current state. Then:
 - **State lives in replicated properties** (`Replicated` or `ReplicatedUsing`), not multicast RPCs, which late joiners and clients outside relevancy range miss. Multicasts are for one-off cosmetic events.
