@@ -292,6 +292,65 @@ void URafInventoryComponent::OnRep_Slots()
 	OnInventoryChanged.Broadcast(this);
 }
 
+void URafInventoryComponent::OnRafLoaded_Implementation()
+{
+	const AActor* const Owner = GetOwner();
+	if (!Owner || !Owner->HasAuthority())
+	{
+		return;
+	}
+
+	// the inventory may have changed since it was saved: its slot count, an item's max stack, or an item asset that's
+	// gone. Stacks keep their slots where they still fit, and the rest is added like a pickup
+	const TArray<FRafItemStack> SavedSlots = MoveTemp(Slots);
+	Slots.Reset();
+	Slots.SetNum(SlotCount);
+
+	TArray<FRafItemStack> Overflow;
+	for (int32 SlotIndex = 0; SlotIndex < SavedSlots.Num(); ++SlotIndex)
+	{
+		const FRafItemStack& Stack = SavedSlots[SlotIndex];
+		if (!Stack.Item)
+		{
+			if (Stack.Count > 0)
+			{
+				UE_LOG(LogRaf, Warning, TEXT("Inventory '%s' on '%s': the item saved in slot %d no longer exists, so those %d are gone"),
+					*GetName(), *GetNameSafe(Owner), SlotIndex, Stack.Count);
+			}
+
+			continue;
+		}
+
+		if (Stack.Count <= 0)
+		{
+			continue;
+		}
+
+		const int32 Kept = Slots.IsValidIndex(SlotIndex) ? FMath::Min(Stack.Count, Stack.GetMaxStackSize()) : 0;
+		if (Kept > 0)
+		{
+			Slots[SlotIndex] = FRafItemStack(Stack.Item, Kept);
+		}
+
+		if (Stack.Count > Kept)
+		{
+			Overflow.Emplace(Stack.Item, Stack.Count - Kept);
+		}
+	}
+
+	for (const FRafItemStack& Stack : Overflow)
+	{
+		const int32 Added = AddInternal(Stack.Item, Stack.Count, true, true);
+		if (Added < Stack.Count)
+		{
+			UE_LOG(LogRaf, Warning, TEXT("Inventory '%s' on '%s' has no room for %d of its saved %s, so they're gone"),
+				*GetName(), *GetNameSafe(Owner), Stack.Count - Added, *Stack.ToString());
+		}
+	}
+
+	NotifyChanged();
+}
+
 bool URafInventoryComponent::CanModify(const TCHAR* FunctionName) const
 {
 	const AActor* const Owner = GetOwner();

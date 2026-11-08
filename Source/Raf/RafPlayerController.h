@@ -100,6 +100,13 @@ protected:
 	/** Hands the server's reason, such as "Host has left the game.", to the main menu's status line, then goes back to the menu */
 	virtual void ClientReturnToMainMenuWithTextReason_Implementation(const FText& ReturnReason) override;
 
+	/**
+	 *  On the server, stores the player's record in the world save while their pawn is still possessed, then saves. Runs
+	 *  for a client that leaves and for the host's own player when PIE stops or the game quits: both get here before
+	 *  their pawn is let go and GameMode::Logout runs.
+	 */
+	virtual void Destroyed() override;
+
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;
 

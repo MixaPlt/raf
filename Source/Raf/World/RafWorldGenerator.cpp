@@ -1,4 +1,5 @@
 #include "RafWorldGenerator.h"
+#include "RafSaveSubsystem.h"
 #include "RafTerrainMesher.h"
 #include "RafVehicle.h"
 #include "Raf.h"
@@ -131,6 +132,17 @@ void ARafWorldGenerator::OnRep_Seed()
 
 int32 ARafWorldGenerator::ChooseSeed(FString& OutSource) const
 {
+	// a saved world keeps its terrain, so its seed comes before every override. A new world records the seed it gets
+	if (const URafSaveSubsystem* const Saves = URafSaveSubsystem::Get(this))
+	{
+		const int32 SavedSeed = Saves->GetSavedSeed();
+		if (SavedSeed != 0)
+		{
+			OutSource = TEXT("saved world");
+			return SavedSeed;
+		}
+	}
+
 	const int32 OverrideSeed = RafWorld::CVarWorldSeed.GetValueOnGameThread();
 	if (OverrideSeed != 0)
 	{

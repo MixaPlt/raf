@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "RafItemStack.h"
+#include "RafSaveable.h"
 #include "RafInventoryComponent.generated.h"
 
 class URafItemDefinition;
@@ -22,9 +23,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRafInventoryChangedSignature, URafI
  *
  *  Create it in a C++ constructor or the Blueprint Components panel so server RPCs can refer to it,
  *  and turn on Replicates on its actor, or clients never see the contents.
+ *
+ *  The slots are saved with the world: with their player for a pawn's inventories, and with the actor for others
+ *  whose actor has a Raf Save component (see Source/Raf/Save).
  */
 UCLASS(ClassGroup=(Raf), meta=(BlueprintSpawnableComponent))
-class URafInventoryComponent : public UActorComponent
+class URafInventoryComponent : public UActorComponent, public IRafSaveable
 {
 	GENERATED_BODY()
 
@@ -127,6 +131,9 @@ public:
 	/** Applies bReplicateToOwnerOnly to the slots' replication condition */
 	virtual void GetReplicatedCustomConditionState(FCustomPropertyConditionState& OutActiveState) const override;
 
+	/** After the world save restored the slots: fits them to SlotCount and the items' max stacks, then broadcasts OnInventoryChanged */
+	virtual void OnRafLoaded_Implementation() override;
+
 protected:
 
 	/** On the server, creates the slots and adds StartingItems */
@@ -150,8 +157,8 @@ private:
 	/** On a server, warns once if the actor doesn't replicate, because then clients never see the contents */
 	void WarnIfContentsCannotReplicate();
 
-	/** The slots; the index is the slot number. Empty slots are {null, 0}. Replicated. */
-	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=OnRep_Slots, Category="Inventory")
+	/** The slots; the index is the slot number. Empty slots are {null, 0}. Replicated, and saved with the world. */
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing=OnRep_Slots, SaveGame, Category="Inventory")
 	TArray<FRafItemStack> Slots;
 
 	/** True once WarnIfContentsCannotReplicate has warned */

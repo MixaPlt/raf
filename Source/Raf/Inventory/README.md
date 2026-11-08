@@ -67,8 +67,13 @@ Rejected requests are logged to `LogRaf`.
 - **Picking up.** Drops implement `IRafInteractable`. Interact adds what fits to the player's own inventories (`AddToOwnInventories`, so inventory first, hotbar for overflow) and leaves the rest lying there with a smaller count. The prompt greys out when nothing fits, because the player's own inventories replicate to them. An emptied drop is destroyed.
 - **Collision.** The mesh uses the `ItemDrop` preset (`Config/DefaultEngine.ini`): physics against the world and other drops, blocks Visibility and Interaction, and characters and the camera pass through it. CCD keeps small tossed items from tunnelling through floors, and angular damping stops round ones rolling away forever.
 - **Late joiners** get drops, their items and their positions through normal actor replication. Picked-up level drops stay gone for them too.
+- **Saving.** Drops have a Raf Save component (`Save`), so the world save keeps what they hold and where they lie, and spawns dropped ones again. Placed drops that were picked up stay gone (see `Source/Raf/Save`).
 - Drops and pickups are logged to `LogRaf` on the server ("dropped", "picked up", "has no room").
 - **Vehicles (deferred on purpose, the user's call).** Nothing aboard a vehicle holds a drop yet: the hull is one solid physics shape, so a drop inside it gets pushed out, and decks are query only. Don't drop items aboard for now.
+
+### Saving
+
+`Slots` is a SaveGame field, and so are `FRafItemStack`'s `Item` and `Count`. The world save (`Source/Raf/Save`) keeps a pawn's `Inventory` and `Hotbar` in its player's record, and other inventories with their actor when the actor has a Raf Save component. A restored inventory replaces its starting items. In `OnRafLoaded` it fits the saved stacks to its current `SlotCount` and the items' max stacks, adds what doesn't fit the way a pickup would, logs what's lost (including items whose asset is gone), and broadcasts `OnInventoryChanged`.
 
 ### Containers
 
@@ -78,7 +83,7 @@ A container is any inventory that isn't the player's own, opened by that player.
 
 - **An item:** create a Data Asset of class `RafItemDefinition` in `Content/Inventory/Items`, named `DA_<Item>`. Set Display Name, Max Stack Size, Icon and Drop Mesh (a mesh with simple collision, since drops will simulate physics).
 - **An item icon:** a 32x32 pixel-art PNG with a transparent background, imported into `Content/Inventory/Icons` as `T_Icon_<Item>`. In the texture, set Compression Settings to UserInterface2D, Texture Group to UI, Mip Gen Settings to NoMipmaps, Filter to Nearest (so it stays crisp when the UI scales it up) and Never Stream on.
-- **An inventory on an actor:** add a **Raf Inventory** component in a C++ constructor or the Blueprint Components panel, so server RPCs can refer to it. Set Slot Count, Display Name and Starting Items, and turn on Replicates in the actor's Class Defaults: without it clients never see the contents, and the server logs a warning.
+- **An inventory on an actor:** add a **Raf Inventory** component in a C++ constructor or the Blueprint Components panel, so server RPCs can refer to it. Set Slot Count, Display Name and Starting Items, and turn on Replicates in the actor's Class Defaults: without it clients never see the contents, and the server logs a warning. Add a **Raf Save** component too, so the contents stay with the world.
 - Pawns that use inventories need a **Raf Inventory User** component. `ARafCharacter` has one. Its **Drop Class** sets the actor spawned for drops, so a Blueprint subclass of Raf Item Drop can add effects or other physics settings.
 - **A drop in a level:** place **Raf Item Drop** (Place Actors panel, or C++ Classes → Raf → Inventory) and set its **Item**. Its mesh and scale come from the item, so the actor's own scale is overwritten.
 
@@ -143,6 +148,5 @@ The same checks run from one console with 3 players, and the results are read fr
 - **Merging nearby drops** of the same item, and **despawning** old drops.
 - **The container interactable:** an interactable component that opens its actor's inventory, and a test crate.
 - **Hotbar selection**, equipping and using items.
-- **Per-item state** such as durability. It would be an instanced-struct payload on `FRafItemStack`, and such items wouldn't stack.
-- **Saving.** Inventories live on the pawn, so they vanish when a player leaves.
+- **Per-item state** such as durability. It would be an instanced-struct payload on `FRafItemStack`, and such items wouldn't stack. Its fields would need the SaveGame flag to be saved.
 - **Net dormancy** for idle containers, and **weight limits**.

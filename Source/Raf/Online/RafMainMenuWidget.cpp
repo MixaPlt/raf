@@ -1,8 +1,12 @@
 #include "RafMainMenuWidget.h"
+#include "RafSaveSubsystem.h"
 #include "RafSessionSubsystem.h"
 #include "RafSettingsWidget.h"
+#include "RafWorldEntryWidget.h"
 #include "Components/Button.h"
+#include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
+#include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -34,6 +38,21 @@ void URafMainMenuWidget::NativeConstruct()
 	if (SettingsPanel)
 	{
 		SettingsPanel->SetVisibility(ESlateVisibility::Collapsed);
+	}
+
+	if (LoadButton)
+	{
+		LoadButton->OnClicked.AddUniqueDynamic(this, &URafMainMenuWidget::HandleLoadClicked);
+	}
+
+	if (LoadBackButton)
+	{
+		LoadBackButton->OnClicked.AddUniqueDynamic(this, &URafMainMenuWidget::HandleLoadBackClicked);
+	}
+
+	if (LoadPanel)
+	{
+		LoadPanel->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
 	if (URafSessionSubsystem* Sessions = GetSessionSubsystem())
@@ -79,6 +98,11 @@ void URafMainMenuWidget::HandleStatusChanged()
 		HostButton->SetIsEnabled(Sessions && !bBusy);
 	}
 
+	if (LoadButton)
+	{
+		LoadButton->SetIsEnabled(Sessions && !bBusy);
+	}
+
 	if (StatusText)
 	{
 		StatusText->SetText(Status);
@@ -93,6 +117,12 @@ FReply URafMainMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FK
 	if (InKeyEvent.GetKey() == EKeys::Escape && IsShowingSettings())
 	{
 		HandleSettingsBackClicked();
+		return FReply::Handled();
+	}
+
+	if (InKeyEvent.GetKey() == EKeys::Escape && IsShowingLoad())
+	{
+		HideLoad();
 		return FReply::Handled();
 	}
 
@@ -141,6 +171,94 @@ void URafMainMenuWidget::HideSettings()
 bool URafMainMenuWidget::IsShowingSettings() const
 {
 	return SettingsPanel && SettingsPanel->GetVisibility() != ESlateVisibility::Collapsed && SettingsPanel->GetVisibility() != ESlateVisibility::Hidden;
+}
+
+void URafMainMenuWidget::HandleLoadClicked()
+{
+	if (!LoadPanel)
+	{
+		return;
+	}
+
+	// read every time it opens, so worlds saved since show up
+	RefreshWorldList();
+	LoadPanel->SetVisibility(ESlateVisibility::Visible);
+}
+
+void URafMainMenuWidget::HandleLoadBackClicked()
+{
+	HideLoad();
+}
+
+void URafMainMenuWidget::HandleWorldPicked(const FString& WorldId)
+{
+	HideLoad();
+
+	if (URafSessionSubsystem* const Sessions = GetSessionSubsystem())
+	{
+		Sessions->HostWorld(WorldId);
+	}
+}
+
+void URafMainMenuWidget::RefreshWorldList()
+{
+	if (!WorldList)
+	{
+		return;
+	}
+
+	WorldList->ClearChildren();
+
+	TArray<FRafWorldInfo> Worlds;
+	URafSaveSubsystem::ListWorlds(Worlds);
+
+	const TSubclassOf<URafWorldEntryWidget> EntryClass = WorldEntryClass ? WorldEntryClass : TSubclassOf<URafWorldEntryWidget>(URafWorldEntryWidget::StaticClass());
+	const UVerticalBoxSlot* const HostSlot = HostButton ? Cast<UVerticalBoxSlot>(HostButton->Slot) : nullptr;
+
+	for (const FRafWorldInfo& World : Worlds)
+	{
+		URafWorldEntryWidget* const Entry = CreateWidget<URafWorldEntryWidget>(this, EntryClass);
+		if (!Entry)
+		{
+			continue;
+		}
+
+		// a plain entry looks like the menu's own buttons
+		if (HostButton)
+		{
+			Entry->CopyLook(*HostButton);
+		}
+
+		Entry->SetWorld(World);
+		Entry->OnPicked.BindUObject(this, &URafMainMenuWidget::HandleWorldPicked);
+
+		UVerticalBoxSlot* const EntrySlot = Cast<UVerticalBoxSlot>(WorldList->AddChild(Entry));
+		if (EntrySlot && HostSlot)
+		{
+			EntrySlot->SetPadding(HostSlot->GetPadding());
+		}
+	}
+
+	if (NoWorldsText)
+	{
+		NoWorldsText->SetVisibility(Worlds.IsEmpty() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+}
+
+void URafMainMenuWidget::HideLoad()
+{
+	if (LoadPanel)
+	{
+		LoadPanel->SetVisibility(ESlateVisibility::Collapsed);
+	}
+
+	// UI-only input sends keys to the focused widget, so the menu takes focus back for Esc and the buttons
+	SetFocus();
+}
+
+bool URafMainMenuWidget::IsShowingLoad() const
+{
+	return LoadPanel && LoadPanel->GetVisibility() != ESlateVisibility::Collapsed && LoadPanel->GetVisibility() != ESlateVisibility::Hidden;
 }
 
 URafSessionSubsystem* URafMainMenuWidget::GetSessionSubsystem() const

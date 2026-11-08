@@ -1,5 +1,6 @@
 #include "RafSessionSubsystem.h"
 #include "RafOnlineSettings.h"
+#include "RafSaveSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -110,16 +111,51 @@ void URafSessionSubsystem::Deinitialize()
 
 void URafSessionSubsystem::HostGame()
 {
-	if (State == ERafSessionState::Creating || State == ERafSessionState::Joining || State == ERafSessionState::Travelling)
-	{
-		RafSessionPrivate::Report(true, TEXT("Ignoring Host: already creating, joining or loading a game."));
-		return;
-	}
-
-	if (GetDefault<URafOnlineSettings>()->GameMap.IsNull())
+	const URafOnlineSettings* const Settings = GetDefault<URafOnlineSettings>();
+	if (Settings->GameMap.IsNull())
 	{
 		RafSessionPrivate::Report(true, TEXT("Can't host: set Game Map in Project Settings > Game > Raf Online."));
 		SetStatus(NSLOCTEXT("RafOnline", "NoGameMap", "Can't host: no game map is set."));
+		return;
+	}
+
+	// a new world every time, kept alongside the saved ones
+	StartHosting(URafSaveSubsystem::MakeNewWorldId(), Settings->GameMap.ToSoftObjectPath().GetLongPackageName());
+}
+
+void URafSessionSubsystem::HostWorld(const FString& WorldId)
+{
+	FRafWorldInfo Info;
+	if (!URafSaveSubsystem::GetWorldInfo(WorldId, Info))
+	{
+		RafSessionPrivate::Report(true, FString::Printf(TEXT("Can't host world '%s': its save can't be read."), *WorldId));
+		SetStatus(NSLOCTEXT("RafOnline", "WorldUnreadable", "Couldn't read that world's save."));
+		return;
+	}
+
+	// a world plays on the map it was made on; older saves without one use the game map
+	FString MapPackage = Info.MapPackage;
+	if (MapPackage.IsEmpty())
+	{
+		const URafOnlineSettings* const Settings = GetDefault<URafOnlineSettings>();
+		if (Settings->GameMap.IsNull())
+		{
+			RafSessionPrivate::Report(true, TEXT("Can't host: set Game Map in Project Settings > Game > Raf Online."));
+			SetStatus(NSLOCTEXT("RafOnline", "NoGameMap", "Can't host: no game map is set."));
+			return;
+		}
+
+		MapPackage = Settings->GameMap.ToSoftObjectPath().GetLongPackageName();
+	}
+
+	StartHosting(WorldId, MapPackage);
+}
+
+void URafSessionSubsystem::StartHosting(const FString& WorldId, const FString& MapPackage)
+{
+	if (State == ERafSessionState::Creating || State == ERafSessionState::Joining || State == ERafSessionState::Travelling)
+	{
+		RafSessionPrivate::Report(true, TEXT("Ignoring Host: already creating, joining or loading a game."));
 		return;
 	}
 
@@ -131,6 +167,8 @@ void URafSessionSubsystem::HostGame()
 	}
 
 	JoinAfterDestroy.Reset();
+	HostWorldId = WorldId;
+	HostMapPackage = MapPackage;
 
 	// only one game session can exist, so leave the current one first
 	if (State == ERafSessionState::Destroying || HasSession())
@@ -356,14 +394,16 @@ void URafSessionSubsystem::HandleCreateSessionComplete(FName SessionName, bool b
 	const FNamedOnlineSession* Session = Sessions ? Sessions->GetNamedSession(NAME_GameSession) : nullptr;
 
 	// on Steam the session ID is the lobby ID, which "+connect_lobby <ID>" takes
-	RafSessionPrivate::Report(false, FString::Printf(TEXT("Hosting session %s. Opening %s as a listen server."),
-		Session ? *Session->GetSessionIdStr() : TEXT("?"), *Settings->GameMap.ToString()));
+	RafSessionPrivate::Report(false, FString::Printf(TEXT("Hosting session %s. Opening %s as a listen server, world '%s'."),
+		Session ? *Session->GetSessionIdStr() : TEXT("?"), *HostMapPackage, *HostWorldId));
 
 	SetState(ERafSessionState::Travelling);
 	SetStatus(FText::GetEmpty());
 
-	// MaxPlayers also sets the game session's cap, which is 16 by default; 0 means no cap
-	UGameplayStatics::OpenLevelBySoftObjectPtr(GetGameInstance(), Settings->GameMap, true, FString::Printf(TEXT("listen?MaxPlayers=%d"), Settings->MaxPlayers));
+	// MaxPlayers also sets the game session's cap, which is 16 by default; 0 means no cap. The world save opens the
+	// World option's world: the new one for Host, or the one picked under Load
+	UGameplayStatics::OpenLevel(GetGameInstance(), FName(*HostMapPackage), true,
+		FString::Printf(TEXT("listen?MaxPlayers=%d?%s=%s"), Settings->MaxPlayers, URafSaveSubsystem::WorldOption, *HostWorldId));
 }
 
 void URafSessionSubsystem::StartJoin(const FOnlineSessionSearchResult& SearchResult)

@@ -85,6 +85,7 @@ The attachment's movement replication can stay off: attachment replication still
   - Point damage that hits a part's pieces goes to that part, for example from `UGameplayStatics::ApplyPointDamage`. Each part takes the hits whose nearest part above the hit component is itself.
   - `ApplyDamage` with a negative amount repairs.
   - A part breaking, or working again, logs a `LogRaf` line.
+- **Saving:** `bIsOn`, `Health`, a thruster's `ThrustFraction` and the vehicle's `Links` are SaveGame fields, so they're saved with the vehicle (`Source/Raf/Save`). An attachment's state is saved under its mount, as `<mount>.<component>` like part IDs. After a load, the server broadcasts `OnSwitched`, `OnHealthChanged` and `OnThrustChanged`, as clients' RepNotifies do, and the Parts component checks the links again on its next tick.
 - **IDs:** links and console commands find parts by ID.
   - The ID is the part's `Part Id`.
   - When that's empty, a part in an attachment is named `<mount>.<component>`, such as `LeftEngine.Thruster`, and a part directly on the vehicle uses its component name.
@@ -135,6 +136,8 @@ New part types subclass `URafVehiclePartComponent` in C++ and override:
 - `GetInputs`, to list their inputs
 - `UpdatePart`, which runs on the server and advances the part's replicated state
 - `GetForce`, which runs on every machine and returns the force for that state. Build it from replicated properties, or from what every machine can work out, like the vehicle's velocity for a wing. Anything only the server knows makes clients push their hulls differently, and replication has to correct it.
+
+Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, and override `OnRafLoaded_Implementation` (calling Super) to broadcast its change events after a load.
 
 ## Testing
 

@@ -1,4 +1,5 @@
 #include "RafVehicle.h"
+#include "RafSaveComponent.h"
 #include "RafVehiclePartsComponent.h"
 #include "RafVehiclePassengerComponent.h"
 #include "Components/BoxComponent.h"
@@ -86,6 +87,9 @@ ARafVehicle::ARafVehicle(const FObjectInitializer& ObjectInitializer)
 
 	// finds the vehicle's parts (engines, thrusters), updates them on the server and applies their forces on every machine
 	Parts = CreateDefaultSubobject<URafVehiclePartsComponent>(TEXT("Parts"));
+
+	// the world save keeps the hull's place and velocities, and the SaveGame state of the vehicle and its attachments
+	Save = CreateDefaultSubobject<URafSaveComponent>(TEXT("Save"));
 }
 
 void ARafVehicle::OnConstruction(const FTransform& Transform)

@@ -50,7 +50,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
 	TObjectPtr<UMaterialInterface> TerrainMaterial;
 
-	/** Seed to use instead of a random one. 0 picks a random seed each time a host starts. The raf.World.Seed console variable overrides it. */
+	/** Seed for new worlds instead of a random one. 0 picks a random seed for each new world. The raf.World.Seed console variable overrides it, and a saved world always keeps its own seed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
 	int32 FixedSeed = 0;
 

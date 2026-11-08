@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "RafSaveable.h"
 #include "RafVehiclePartsComponent.generated.h"
 
 class IRafVehicleControl;
@@ -15,19 +16,19 @@ struct FRafVehicleLink
 	GENERATED_BODY()
 
 	/** ID of the control that sends the value, for example Helm */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Link")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Link")
 	FName Control;
 
 	/** Which of the control's outputs, for example Throttle */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Link")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Link")
 	FName Output;
 
 	/** ID of the part that receives the value, for example LeftEngine.Thruster */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Link")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Link")
 	FName Part;
 
 	/** Which of the part's inputs, for example Throttle */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Link")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Link")
 	FName Input;
 };
 
@@ -42,14 +43,14 @@ struct FRafVehicleLink
  *  to rewire them. A part's own switch doesn't use them: it acts on its part directly.
  */
 UCLASS(ClassGroup=(Raf))
-class URafVehiclePartsComponent : public UActorComponent
+class URafVehiclePartsComponent : public UActorComponent, public IRafSaveable
 {
 	GENERATED_BODY()
 
 public:
 
-	/** Which remote control outputs drive which part inputs. Owned by the server and replicated. Values from several links into one input add up. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Vehicle|Parts")
+	/** Which remote control outputs drive which part inputs. Owned by the server, replicated, and saved with the vehicle, since players will rewire them. Values from several links into one input add up. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, SaveGame, Category="Vehicle|Parts")
 	TArray<FRafVehicleLink> Links;
 
 	/** Constructor */
@@ -73,6 +74,9 @@ public:
 
 	/** Replicates the links */
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** After the world save restored the links: checks them again on the next server tick */
+	virtual void OnRafLoaded_Implementation() override;
 
 private:
 

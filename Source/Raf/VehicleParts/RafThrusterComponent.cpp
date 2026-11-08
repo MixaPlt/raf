@@ -43,3 +43,10 @@ void URafThrusterComponent::OnRep_ThrustFraction()
 {
 	OnThrustChanged.Broadcast(ThrustFraction);
 }
+
+void URafThrusterComponent::OnRafLoaded_Implementation()
+{
+	Super::OnRafLoaded_Implementation();
+
+	OnThrustChanged.Broadcast(ThrustFraction);
+}

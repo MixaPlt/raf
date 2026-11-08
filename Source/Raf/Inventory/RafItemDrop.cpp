@@ -3,6 +3,7 @@
 #include "RafInteractorComponent.h"
 #include "RafInventoryUserComponent.h"
 #include "RafItemDefinition.h"
+#include "RafSaveComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -36,6 +37,9 @@ ARafItemDrop::ARafItemDrop()
 	// drops are small and tossed, so keep them from tunnelling through thin floors, and stop round ones rolling away forever
 	Mesh->BodyInstance.bUseCCD = true;
 	Mesh->BodyInstance.AngularDamping = 1.0f;
+
+	// the world save keeps what the drop holds and where it lies, and spawns dropped ones again
+	Save = CreateDefaultSubobject<URafSaveComponent>(TEXT("Save"));
 }
 
 ARafItemDrop* ARafItemDrop::SpawnDrop(UWorld* World, TSubclassOf<ARafItemDrop> DropClass, const FRafItemStack& Stack, const FTransform& Transform, const FVector& Velocity, APawn* DroppedBy)
@@ -212,6 +216,26 @@ void ARafItemDrop::BeginPlay()
 void ARafItemDrop::OnRep_Item()
 {
 	ApplyItemVisuals();
+}
+
+void ARafItemDrop::OnRafLoaded_Implementation()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// the item asset was renamed or deleted since the save, so the stack came back empty
+	if (Item.IsEmpty())
+	{
+		UE_LOG(LogRaf, Warning, TEXT("Item drop '%s' was saved holding an item that no longer exists, so it's removed"), *GetName());
+		Destroy();
+		return;
+	}
+
+	// the host's own player sees the restored item here; clients get OnRep_Item
+	ApplyItemVisuals();
+	ForceNetUpdate();
 }
 
 void ARafItemDrop::ApplyItemVisuals()

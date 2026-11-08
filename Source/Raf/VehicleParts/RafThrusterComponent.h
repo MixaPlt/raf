@@ -57,10 +57,13 @@ public:
 	/** Replicates the thrust */
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	/** After the world save restored the thruster: also broadcasts OnThrustChanged, so the host's exhaust and sound match */
+	virtual void OnRafLoaded_Implementation() override;
+
 protected:
 
-	/** Current thrust as a fraction of MaxThrust. Replicated. */
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing=OnRep_ThrustFraction, Category="Thruster")
+	/** Current thrust as a fraction of MaxThrust. Replicated, and saved with the vehicle, so a running engine doesn't spool up again after a load. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing=OnRep_ThrustFraction, SaveGame, Category="Thruster")
 	float ThrustFraction = 0.0f;
 
 	/** Passes the replicated thrust on to OnThrustChanged */

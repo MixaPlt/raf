@@ -339,3 +339,9 @@ void URafVehiclePartsComponent::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 
 	DOREPLIFETIME(URafVehiclePartsComponent, Links);
 }
+
+void URafVehiclePartsComponent::OnRafLoaded_Implementation()
+{
+	// the saved links may name parts or controls the vehicle no longer has, so they get the first tick's checks again
+	bValidated = false;
+}

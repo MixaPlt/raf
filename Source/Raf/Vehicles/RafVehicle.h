@@ -6,6 +6,7 @@
 
 class UBoxComponent;
 class UPrimitiveComponent;
+class URafSaveComponent;
 class URafVehiclePartsComponent;
 struct FHitResult;
 
@@ -44,6 +45,10 @@ class ARafVehicle : public AActor
 	/** Runs the vehicle's parts, such as thrusters, and holds the links from controls to parts */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafVehiclePartsComponent> Parts;
+
+	/** Saves the vehicle with the world: where it is, how it moves, and the state of its parts, attachments and doors */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafSaveComponent> Save;
 
 protected:
 

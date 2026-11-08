@@ -14,12 +14,12 @@ struct FRafItemStack
 {
 	GENERATED_BODY()
 
-	/** Kind of item */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item")
+	/** Kind of item. Saved with the world as the item asset's path. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Item")
 	TObjectPtr<URafItemDefinition> Item = nullptr;
 
 	/** How many */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Item", meta=(ClampMin="0", UIMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Item", meta=(ClampMin="0", UIMin="0"))
 	int32 Count = 0;
 
 	FRafItemStack() = default;

@@ -1,7 +1,7 @@
 # World
 
 The terrain players fly over. It's generated at runtime from a seed, with hills, mountains and caves carved by Perlin worms. Every machine builds the same terrain from the seed the server picks, so the seed is the only thing that replicates. These are the user's design decisions:
-- every session gets a new world from its seed
+- every new world gets its own seed, and a saved world keeps it (see `Source/Raf/Save`)
 - the world is endless
 - the terrain is static: nothing digs into it or builds onto it
 - there's no distant terrain: the world ends at the generation radius, and fog hides the edge
@@ -21,7 +21,7 @@ The terrain players fly over. It's generated at runtime from a seed, with hills,
 
 | Where | What happens |
 |---|---|
-| Server | Picks the seed at play start: `raf.World.Seed` if set, then the generator's **Fixed Seed**, then a random one. `Seed` replicates. The generator is always relevant, so every player gets the seed wherever they are, including late joiners. |
+| Server | Picks the seed at play start: the saved world's seed when the world save loaded one (`URafSaveSubsystem::GetSavedSeed`), else `raf.World.Seed` if set, then the generator's **Fixed Seed**, then a random one. The world save records it. `Seed` replicates. The generator is always relevant, so every player gets the seed wherever they are, including late joiners. |
 | Every machine | Builds the terrain field from the seed. It generates visible terrain within **Generation Radius** of its own players. It also generates hidden, collision-only terrain within **Collision Radius** of every vehicle, because every machine simulates vehicle physics. |
 | Server | Also keeps hidden, collision-only terrain within **Collision Radius** of every other player, because it runs their movement. |
 
@@ -88,12 +88,12 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 - `LogRaf` shows the host's `world seed N (random)` and the client's `received world seed N`. Each machine then logs `the terrain around the players is ready`, with the chunk count and the average build time.
 - `raf.World.Debug 1` draws this machine's chunks: green shown, blue collision only, yellow building. It also lists the counts on screen. Run it in each window with `raf.Debug.ExecOn 0 …` and `raf.Debug.ExecOn 1 …`. The host shows blue chunks around the client.
 - `raf.World.ChunkHash X Y` builds the chunk at X, Y from scratch and logs its hash. Run it with the same X Y on both machines, for example `raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000` and then instance 1. Equal hashes mean both machines build the same terrain there.
-- `raf.World.Seed 12345` before starting PIE gives every play the same world.
+- `raf.World.Seed 12345` before starting PIE gives every new world that seed. PIE continues the map's saved world by default, which keeps its own seed, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_Lvl_WorldGenTest`.
 
 ## Not done yet
 
-- **Seeds in the UI:** a seed field in the Host menu, and saving a world to return to later. A static world needs only its seed saved.
-- **Holding players until the ground exists.** A player who spawns or joins far from generated terrain, or moves faster than chunks build, can fall before their ground has collision.
+- **Seeds in the UI:** a seed field for new worlds. Saved worlds keep their seed already (`Source/Raf/Save`), but not yet the terrain settings they were made with.
+- **Holding players until the ground exists.** The world save holds the players and drops it restores until their ground has collision. A new player who spawns or joins far from generated terrain, or moves faster than chunks build, can still fall before their ground has collision.
 - **Ground under item drops nobody is near.** The server keeps ground only around players and vehicles, so a drop left farther away falls when its chunk unloads.
 - **Scattered detail:** rocks, plants and ruins, for example with PCG runtime generation placing prebuilt Nanite meshes on the terrain.
 - **A terrain material,** water and biomes.

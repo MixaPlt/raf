@@ -72,8 +72,8 @@ protected:
 	/** On a server, warns once if the actor doesn't replicate, because then clients never see this component's state change */
 	void WarnIfStateCannotReplicate();
 
-	/** False stops players from interacting. Replicated. */
-	UPROPERTY(EditAnywhere, Replicated, Category="Interaction")
+	/** False stops players from interacting. Replicated, and saved with the world when the actor has a Raf Save component. */
+	UPROPERTY(EditAnywhere, Replicated, SaveGame, Category="Interaction")
 	bool bInteractionEnabled = true;
 
 private:

@@ -64,6 +64,7 @@ Rules:
 - **Turn on Replicates** in the actor's Class Defaults (Replication section). Blueprint actors start with it off. Without it, interacting still works on the server, but clients never see the state change. On a server, Raf Toggle Interactable logs a warning about this at play start, and any interactable logs one the first time its state changes.
 - Create interactable components in a C++ constructor or the Blueprint Components panel, so the server can look them up. Components added at runtime only work if they replicate.
 - `CanInteract` and `GetInteractionPrompt` run on the local player's machine, so read only replicated state there.
+- **Saving.** An interactable's state is saved with the world when its actor has a Raf Save component (`Source/Raf/Save`; vehicles and item drops have one). `bInteractionEnabled` and the toggle's `bIsOn` are SaveGame fields, and after a load the toggle broadcasts `OnToggled` on the host, as clients' RepNotify does. Mark your own replicated state SaveGame too.
 - At play start, an interactable logs a warning if nothing it covers blocks the Interaction channel.
 
 ## HUD prompt and input

@@ -38,7 +38,7 @@ What that means for code:
 - The template keeps content references out of C++. C++ base classes are `UCLASS(abstract)`, and their Blueprint subclasses set the assets (for example, `BP_ThirdPersonCharacter` sets the mesh and anim BP for `ARafCharacter`). The one exception is `ARafGreyboxVehicle`, which loads `/Engine/BasicShapes/Cube`.
 - Levels store one file per actor under `Content/__ExternalActors__/<Map>/`, so editing a level adds or changes files there.
 - **Git LFS.** Binary files are stored with Git LFS; text stays in plain Git. `.gitattributes` lists the binary types: Unreal packages, plus source art, audio, video, fonts and archives in either letter case. A new binary type needs a line there, then `git add --renormalize .` to move files of that type that are already committed.
-- The game starts on the main menu, `/Game/Online/Lvl_MainMenu` (Game Default Map), whose World Settings override the game mode with `BP_MainMenuGameMode`. The editor starts on `/Game/ThirdPerson/Lvl_ThirdPerson`, the world that Host opens, so PIE plays the world as before. The global game mode is `BP_ThirdPersonGameMode`.
+- The game starts on the main menu, `/Game/Online/Lvl_MainMenu` (Game Default Map), whose World Settings override the game mode with `BP_MainMenuGameMode`. Host opens Game Map (Project Settings > Game > Raf Online), the generated world `/Game/World/Lvl_WorldGenTest` (the user's call), and the editor starts on that level too. The global game mode is `BP_ThirdPersonGameMode`.
 - `Content/Landing_Craft_2` is a marketplace vehicle art pack. Its `SM_Body` uses complex-as-simple collision, so it can serve as passenger collision but not as a physics hull.
 
 ## Unreal MCP
@@ -64,7 +64,7 @@ The project enables Epic's experimental `ModelContextProtocol`, `AllToolsets` an
 - **Features are components.** Characters and vehicles get features through components (`URafVehiclePassengerComponent`, `URafInteractorComponent`) rather than more code in `ARafCharacter`.
 - **Comments.** Every `UPROPERTY` and `UFUNCTION` gets a `/** */` comment, which the editor shows as its tooltip. Inline comments say why, not what.
 - **Logging:** the log category is `LogRaf`, declared in `Raf.h`.
-- **Input and HUD.** `RafCharacter` binds Enhanced Input actions and routes them through public `Do*` functions (`DoMove`, `DoLook`, `DoJumpStart`/`DoJumpEnd`, `DoInteract`, `DoToggleInventory`), so touch UI can drive the same logic. New actions follow that pattern; one that must work without the pawn's input, like the in-game menu's (`ARafPlayerController::DoGameMenu`), binds on the controller instead. `RafPlayerController` adds input mapping contexts, the HUD and in-game menu widgets (`HUDWidgetClass`, `GameMenuWidgetClass`) and mobile touch controls for local players only, carries the inventory screen and the in-game menu (`URafInventoryScreenComponent`, `URafGameMenuComponent`, see UI), and uses `ARafPlayerCameraManager` for the field of view setting (see Settings). New actions players should be able to rebind need Player Mappable Key Settings (see Settings). `RafGameMode` is a stub.
+- **Input and HUD.** `RafCharacter` binds Enhanced Input actions and routes them through public `Do*` functions (`DoMove`, `DoLook`, `DoJumpStart`/`DoJumpEnd`, `DoInteract`, `DoToggleInventory`), so touch UI can drive the same logic. New actions follow that pattern; one that must work without the pawn's input, like the in-game menu's (`ARafPlayerController::DoGameMenu`), binds on the controller instead. `RafPlayerController` adds input mapping contexts, the HUD and in-game menu widgets (`HUDWidgetClass`, `GameMenuWidgetClass`) and mobile touch controls for local players only, carries the inventory screen and the in-game menu (`URafInventoryScreenComponent`, `URafGameMenuComponent`, see UI), and uses `ARafPlayerCameraManager` for the field of view setting (see Settings). New actions players should be able to rebind need Player Mappable Key Settings (see Settings). `RafGameMode` drives the world save (see Save).
 - **Template variants.** `Variant_Combat`, `Variant_Platforming` and `Variant_SideScrolling` came with the template. Each is a self-contained set (GameMode, PlayerController, Character, plus content and a level under `Content/Variant_*`). Their characters derive from `ACharacter`, not `ARafCharacter`, so they don't get `RafCharacter` additions such as vehicle boarding. Leave them alone unless asked.
 
 ## Vehicles (`Source/Raf/Vehicles`)
@@ -161,8 +161,8 @@ The settings screen, `WBP_Settings`, has Graphics and Controls tabs and shows in
 
 The endless terrain, generated at runtime from a seed. `Source/Raf/World/README.md` has the details; the cross-file essentials are below.
 
-- **Design (the user's call).** Each session gets a new world from its seed. The world is endless and static: nothing digs into it or builds onto it. Caves are carved by Perlin worms. There's no distant terrain: the world ends at the generation radius, and fog hides the edge.
-- **Only the seed replicates.** `ARafWorldGenerator` is abstract; its Blueprint `BP_WorldGenerator` (`Content/World`) is what gets placed in a level, and it's always relevant. The server picks `Seed` at play start, and every machine builds identical chunks from it.
+- **Design (the user's call).** Each new world gets its own seed, and a saved world keeps it (see Save). The world is endless and static: nothing digs into it or builds onto it. Caves are carved by Perlin worms. There's no distant terrain: the world ends at the generation radius, and fog hides the edge.
+- **Only the seed replicates.** `ARafWorldGenerator` is abstract; its Blueprint `BP_WorldGenerator` (`Content/World`) is what gets placed in a level, and it's always relevant. The server picks `Seed` at play start, the saved world's seed first, and every machine builds identical chunks from it.
 - **Keep generation deterministic.** It uses only the seed, the settings and positions. It has its own seeded double-precision noise (not `FMath::PerlinNoise`), builds each chunk on one thread, and does no GPU work. The terrain settings, `ChunkSize` and `CellSize` must be the same on every machine.
 - **Chunks are Static `UDynamicMeshComponent`s** with `BlockAll` collision, and each machine builds its own.
   - Every machine names a chunk's component after its coordinates (`TerrainChunk_X_Y`) and makes it addressable by name. A reference to a chunk, such as the ground under a character, then arrives as the receiving machine's own copy, or stays empty until that machine has built it.
@@ -171,9 +171,34 @@ The endless terrain, generated at runtime from a seed. `Source/Raf/World/README.
   - Don't make chunks Movable. A new collision preset that should stand on terrain must block WorldStatic.
 - **Who generates where.** Every machine generates visible terrain around its own players and collision-only terrain around every vehicle. The server also keeps collision-only terrain around every other player.
 
+## Save (`Source/Raf/Save`)
+
+The world save: the host's world keeps its actors and players between sessions. `Source/Raf/Save/README.md` has the details; the cross-file essentials are below.
+
+- **The host owns it (the user's call).** Only the server reads and writes it, one file per world: `Saved/SaveGames/Worlds/<world>/World.sav`. Player records live in the host's world, keyed by platform ID; in development builds `URafLocalPlayer` sends a stable test key (`PIE-<window>`), since PIE IDs change every run. Clients get the restored state through replication, like late joiners.
+- **Which world (the user's call).**
+  - The main menu's Host starts a new world, `World_<n>`, kept alongside the others.
+  - Load lists the saved worlds (`URafSaveSubsystem::ListWorlds`) and hosts the one picked on its own map (`URafSessionSubsystem::HostWorld`). The travel URL's `World` option names it.
+  - PIE playing a map directly continues that map's own world (`PIE_<map>`, marked `bPIEWorld` and left out of the Load list), unless the per-user Editor Preferences > General > Raf Save > Save In PIE is off.
+- **What's saved.**
+  - Actors with a `URafSaveComponent` (`ARafVehicle` and `ARafItemDrop` have `Save`): transform, the root's physics velocities, and the SaveGame fields of the actor, its components and its attachments.
+  - Placed actors that were destroyed stay destroyed.
+  - Players: their place, relative to their vehicle when aboard, their view, and their pawn's SaveGame fields (`Inventory`, `Hotbar`).
+  - The world generator's seed.
+- **Waiting for ground.** In levels with a world generator, restored characters and gravity bodies are held still until a trace finds ground under them, because the terrain's collision exists only a little after play starts. A vehicle deck counts as ground. The wait's tunables are in Project Settings > Game > Raf Save.
+- **New persistent state gets the `SaveGame` flag**, including members of saved structs. After a load, the object does what its RepNotify does on clients, in `IRafSaveable::OnRafLoaded`, since C++ RepNotifies don't run on the server.
+- **Saves refer to names, like assets do:** SaveGame field names, component and mount names, placed actors' names, item and class paths. Renaming one drops that state from existing saves unless a `[CoreRedirects]` entry covers it.
+- **`ARafGameMode` drives it.**
+  - `InitGame` opens the world.
+  - `PlayerCanRestart` holds players until `StartPlay` has restored it, because the engine spawns the host's pawn before `BeginPlay`.
+  - `RestartPlayer` spawns returning players at their saved place.
+  - `ARafPlayerController::Destroyed` stores a player's record while the pawn is still possessed. By `Logout` a leaving client's pawn is gone. When PIE stops or the game quits, the host's own controller is destroyed before the world closes.
+  - It saves on the autosave timer (`AutosaveInterval`), when a player leaves, and when the world begins tearing down.
+- **Not done yet:** deleting or renaming worlds, saving the terrain settings with a world, and holding new (not restored) players until their ground exists.
+
 ## Multiplayer
 
-Players host and join over Steam (see Online). Vehicles replicate their physics state with Predictive Interpolation and apply their own forces on every machine (see Vehicles), and interaction is networked: `URafInteractorComponent` sends a Server RPC, and interactables replicate their state (`bInteractionEnabled`, `URafToggleInteractableComponent::bIsOn`). Inventories and item drops are server-owned and replicated, with requests checked by the server (see Inventory). Vehicle attachments replicate, and their parts run on the server and replicate their on/off state, health and thrust, which every machine pushes the hull with (see Vehicle parts). The world generator replicates only its seed, and every machine builds the same terrain from it (see World). Nothing else is networked yet.
+Players host and join over Steam (see Online). Vehicles replicate their physics state with Predictive Interpolation and apply their own forces on every machine (see Vehicles), and interaction is networked: `URafInteractorComponent` sends a Server RPC, and interactables replicate their state (`bInteractionEnabled`, `URafToggleInteractableComponent::bIsOn`). Inventories and item drops are server-owned and replicated, with requests checked by the server (see Inventory). Vehicle attachments replicate, and their parts run on the server and replicate their on/off state, health and thrust, which every machine pushes the hull with (see Vehicle parts). The world generator replicates only its seed, and every machine builds the same terrain from it (see World). The world save runs only on the server, and what it restores reaches clients through those replicated properties (see Save). Nothing else is networked yet.
 
 Before writing a gameplay feature, decide and state what runs on the server, on the owning client and on every machine, what replicates, and how a client that joins late gets the current state. Then:
 - **State lives in replicated properties** (`Replicated` or `ReplicatedUsing`), not multicast RPCs, which late joiners and clients outside relevancy range miss. Multicasts are for one-off cosmetic events.

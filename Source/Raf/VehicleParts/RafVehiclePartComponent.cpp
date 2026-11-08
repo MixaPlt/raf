@@ -142,6 +142,21 @@ void URafVehiclePartComponent::BeginPlay()
 	}
 }
 
+void URafVehiclePartComponent::OnRafLoaded_Implementation()
+{
+	// MaxHealth may have been tuned down since the save
+	Health = FMath::Clamp(Health, 0.0f, MaxHealth);
+
+	// the host's own effects follow these, as a client's follow the RepNotifies
+	OnSwitched.Broadcast(bIsOn);
+	OnHealthChanged.Broadcast(Health, MaxHealth);
+
+	if (IsBroken())
+	{
+		UE_LOG(LogRaf, Log, TEXT("Vehicle part '%s' on '%s' was saved broken"), *GetPartId().ToString(), *GetNameSafe(GetOwner()));
+	}
+}
+
 void URafVehiclePartComponent::OnRep_IsOn()
 {
 	OnSwitched.Broadcast(bIsOn);

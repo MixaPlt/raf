@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/PrimitiveComponent.h"
+#include "RafSaveable.h"
 #include "RafVehiclePartComponent.generated.h"
 
 class AController;
@@ -42,9 +43,12 @@ using FRafVehiclePartInputs = TArray<FRafVehiclePartInput, TInlineAllocator<4>>;
  *  will drive its inputs through the vehicle's links. The vehicle's Parts component (URafVehiclePartsComponent)
  *  finds every part on the vehicle and its attachments, updates them on the server and applies their forces on
  *  every machine.
+ *
+ *  The on/off state and health are saved with the vehicle (see Source/Raf/Save). Subclasses mark their own
+ *  state SaveGame.
  */
 UCLASS(Abstract, ClassGroup=(Raf))
-class URafVehiclePartComponent : public UPrimitiveComponent
+class URafVehiclePartComponent : public UPrimitiveComponent, public IRafSaveable
 {
 	GENERATED_BODY()
 
@@ -122,6 +126,9 @@ public:
 	/** Replicates health and the on/off state */
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	/** After the world save restored the part: keeps health within MaxHealth, then broadcasts OnSwitched and OnHealthChanged as replication would */
+	virtual void OnRafLoaded_Implementation() override;
+
 protected:
 
 	/** Starts at full health on every machine, before replication can say otherwise */
@@ -130,12 +137,12 @@ protected:
 	/** Starts taking point damage that hits the part's pieces, on the server */
 	virtual void BeginPlay() override;
 
-	/** Whether the part is switched on. Set the starting state here. Replicated. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_IsOn, Category="Vehicle Part")
+	/** Whether the part is switched on. Set the starting state here. Replicated, and saved with the vehicle. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_IsOn, SaveGame, Category="Vehicle Part")
 	bool bIsOn = false;
 
-	/** Current health. Replicated. */
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing=OnRep_Health, Category="Vehicle Part")
+	/** Current health. Replicated, and saved with the vehicle. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing=OnRep_Health, SaveGame, Category="Vehicle Part")
 	float Health = 100.0f;
 
 	/** Passes the replicated on/off state on to OnSwitched */

@@ -63,3 +63,8 @@ void URafToggleInteractableComponent::OnRep_IsOn()
 {
 	OnToggled.Broadcast(bIsOn);
 }
+
+void URafToggleInteractableComponent::OnRafLoaded_Implementation()
+{
+	OnToggled.Broadcast(bIsOn);
+}

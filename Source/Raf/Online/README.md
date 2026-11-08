@@ -8,7 +8,8 @@ Players host a game from the main menu, and Steam friends join through the Steam
 |---|---|
 | `RafSessionSubsystem` | Game instance subsystem that hosts, joins and leaves sessions, and turns network failures into a message for the menu. |
 | `RafOnlineSettings` | Project Settings > Game > Raf Online: the map Host opens, and the player cap. |
-| `RafMainMenuWidget` | Base class for the main menu widget: Host, Settings and Quit buttons, a status line, and the settings panel. |
+| `RafMainMenuWidget` | Base class for the main menu widget: Host, Load, Settings and Quit buttons, a status line, the load panel and the settings panel. |
+| `RafWorldEntryWidget` | One saved world in the load panel: a button with the world's name, map, time played and when it was last played. Without a Blueprint it builds a plain button styled like Host. |
 | `RafMainMenuPlayerController` | Shows the menu on the main menu level, and hands input back to the game when the level unloads. |
 
 ## How it works
@@ -44,7 +45,7 @@ Don't use `OnlineSubsystemSteam.SteamNetDriver` from older tutorials. In 5.8 tha
 
 | Where | What happens |
 |---|---|
-| Host | `HostGame` creates the lobby, then opens Game Map with `?listen?MaxPlayers=N`. `AGameSession` registers players with the session and turns away players past Max Players ("Server full."). |
+| Host | `HostGame` (Host: a new world) or `HostWorld` (a world picked under Load) creates the lobby, then opens the map with `?listen?MaxPlayers=N?World=<id>`. A new world plays on Game Map, a saved one on its own map. The World option names the world the save opens (`Source/Raf/Save`). `AGameSession` registers players with the session and turns away players past Max Players ("Server full."). |
 | Joining machine | Steam reports "Join Game" and accepted invites as `OnSessionUserInviteAccepted`. The subsystem leaves its current session, joins the lobby, and travels to the host with `UGameInstance::ClientTravelToSession`. |
 | Every machine | Session state is local to each machine and isn't replicated. Gameplay replication is unchanged: late joiners get the world's state from replicated properties. |
 
@@ -77,14 +78,14 @@ Don't use `OnlineSubsystemSteam.SteamNetDriver` from older tutorials. In 5.8 tha
 | `Content/Online/Lvl_MainMenu` | Empty level with a Player Start. World Settings > GameMode Override: `BP_MainMenuGameMode`. It's the Game Default Map. |
 | `Content/Online/BP_MainMenuGameMode` | Parent `GameModeBase`. Default Pawn Class: None. Player Controller Class: `BP_MainMenuPlayerController`. |
 | `Content/Online/BP_MainMenuPlayerController` | Parent `RafMainMenuPlayerController`. Menu Widget Class: `WBP_MainMenu`. |
-| `Content/Online/WBP_MainMenu` | Parent `RafMainMenuWidget`. Buttons named `HostButton`, `SettingsButton` and `QuitButton`, each with a text label, and a TextBlock named `StatusText`. `SettingsPanel` (a Border anchored to the whole screen, above the buttons, Collapsed) holds a title, `SettingsScreen` (`WBP_Settings`, see `Source/Raf/Settings/README.md`) and `SettingsBackButton`. Settings shows the panel; Back and Esc hide it, asking first about unapplied changes. |
+| `Content/Online/WBP_MainMenu` | Parent `RafMainMenuWidget`. Buttons named `HostButton`, `LoadButton`, `SettingsButton` and `QuitButton`, each with a text label, and a TextBlock named `StatusText`. Two Borders anchored to the whole screen, above the buttons and Collapsed, hold the panels. **Load:** `LoadPanel` holds a title, `NoWorldsText`, a ScrollBox around the VerticalBox `WorldList` (which gets an entry per saved world), and `LoadBackButton`. **Settings:** `SettingsPanel` holds a title, `SettingsScreen` (`WBP_Settings`, see `Source/Raf/Settings/README.md`) and `SettingsBackButton`. Back and Esc hide a panel; the settings ask first about unapplied changes. **World Entry Class** in the Class Defaults can name a Widget Blueprint based on `RafWorldEntryWidget` (a Button `EntryButton`, TextBlocks `NameText` and `DetailsText`) to style the entries; empty uses plain buttons styled like Host. |
 
-Project Settings > Game > Raf Online has **Game Map** (`Lvl_ThirdPerson`) and **Max Players** (0 means no limit, up to 250). The editor's startup map stays `Lvl_ThirdPerson`, so PIE starts in the world as before.
+Project Settings > Game > Raf Online has **Game Map** and **Max Players** (0 means no limit, up to 250). Game Map is `Lvl_WorldGenTest` (`Content/World`), the generated world (the user's call, 2026-11-08). New worlds start there, and Load takes them back there. The editor starts on that level too, so PIE without the menu plays it directly.
 
 ## Testing
 
 - **Steam never runs in PIE.** PIE uses the Null subsystem and the IP driver, so "Play As Listen Server" works as before but can't test Steam. "Standalone Game" and packaged builds run Steam when the Steam client is running.
-- **The menu in PIE:** play `Lvl_MainMenu` and press Host, and the world opens as a listen server on the Null subsystem. In "Play As Listen Server" mode the other PIE windows start out connected to the first window's menu, so pressing Host in one of them drops that connection. Test joining with Standalone instances instead.
+- **The menu in PIE:** play `Lvl_MainMenu` and press Host, and a new world opens as a listen server on the Null subsystem. Load lists the saved worlds and hosts the one you pick (`Source/Raf/Save/README.md` has the test). In "Play As Listen Server" mode the other PIE windows start out connected to the first window's menu, so pressing Host in one of them drops that connection. Test joining with Standalone instances instead.
 - **One PC, no Steam:** run two Standalone instances with `-nosteam` (Editor Preferences > Level Editor > Play > Additional Launch Parameters). On A, press Host. On B, open the console and run `open 127.0.0.1`. When A closes, B returns to the menu with "Lost connection to the host." When A uses Leave Session instead, B's menu says "Host has left the game."
 - **Leaving in PIE:** in "Play As Listen Server", Leave Session on a client takes that window to the main menu while the host plays on. On the host, it takes every window there.
 - **Steam needs two PCs and two Steam accounts that are friends.** Steam ignores lobby events for your own lobby, and P2P to yourself doesn't work. Run the same packaged Development build on both. A build-ID mismatch hides the lobby, and the joiner logs "Couldn't read the game to join".

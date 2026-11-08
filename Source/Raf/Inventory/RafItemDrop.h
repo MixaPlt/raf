@@ -4,12 +4,14 @@
 #include "GameFramework/Actor.h"
 #include "RafInteractable.h"
 #include "RafItemStack.h"
+#include "RafSaveable.h"
 #include "RafItemDrop.generated.h"
 
 class APawn;
 class UStaticMeshComponent;
 class URafInteractorComponent;
 class URafItemDefinition;
+class URafSaveComponent;
 
 /**
  *  An item stack lying in the world. It simulates physics and replicates, and players pick it up with
@@ -23,15 +25,22 @@ class URafItemDefinition;
  *
  *  Aboard vehicles drops aren't handled yet (deferred): a vehicle's hull is one solid physics shape and its
  *  decks are query only, so nothing aboard holds a drop.
+ *
+ *  Drops are saved with the world (Save, see Source/Raf/Save): what they hold, where they lie, and placed drops
+ *  that were picked up stay gone.
  */
 UCLASS(Blueprintable)
-class ARafItemDrop : public AActor, public IRafInteractable
+class ARafItemDrop : public AActor, public IRafInteractable, public IRafSaveable
 {
 	GENERATED_BODY()
 
 	/** The item's mesh. It's the root and simulates physics. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	/** Saves the drop with the world */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafSaveComponent> Save;
 
 public:
 
@@ -73,6 +82,9 @@ public:
 	virtual void EndFocus_Implementation(URafInteractorComponent* Interactor) override;
 	//~ End IRafInteractable
 
+	/** After the world save restored the item: shows its mesh, or removes the drop when its item asset is gone */
+	virtual void OnRafLoaded_Implementation() override;
+
 	/** Replicates the item */
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -84,8 +96,8 @@ protected:
 	/** On the server, warns about a drop that holds nothing or has no mesh */
 	virtual void BeginPlay() override;
 
-	/** What the drop holds. Set it on drops placed in a level. Replicated. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_Item, Category="Item Drop")
+	/** What the drop holds. Set it on drops placed in a level. Replicated, and saved with the world. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_Item, SaveGame, Category="Item Drop")
 	FRafItemStack Item;
 
 	/** Shows the replicated item's mesh */

@@ -11,6 +11,7 @@
 #include "Blueprint/UserWidget.h"
 #include "RafInventoryScreenComponent.h"
 #include "RafPlayerCameraManager.h"
+#include "RafSaveSubsystem.h"
 #include "RafSessionSubsystem.h"
 #include "Raf.h"
 #include "Widgets/Input/SVirtualJoystick.h"
@@ -166,6 +167,22 @@ void ARafPlayerController::ClientReturnToMainMenuWithTextReason_Implementation(c
 	}
 
 	Super::ClientReturnToMainMenuWithTextReason_Implementation(ReturnReason);
+}
+
+void ARafPlayerController::Destroyed()
+{
+	// next, the pawn is destroyed (a client that left) or unpossessed (the host's own player, whose local player is
+	// removed before the world closes), and then Logout runs, so this is the last moment to read the pawn
+	if (HasAuthority())
+	{
+		if (URafSaveSubsystem* const Saves = URafSaveSubsystem::Get(this))
+		{
+			Saves->StorePlayer(this);
+			Saves->SaveWorld(TEXT("player left"));
+		}
+	}
+
+	Super::Destroyed();
 }
 
 bool ARafPlayerController::ShouldUseTouchControls() const

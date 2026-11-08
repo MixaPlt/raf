@@ -6,7 +6,7 @@ Physics-driven vehicles that characters can ride inside or on top of. Example: a
 
 | File | What it is |
 |---|---|
-| `RafVehicle` | Abstract base actor: a simulated `Hull` (the root, a static mesh whose simple collision is the physics shape), a `BoardingVolume`, and `Parts`, which runs the vehicle's parts such as thrusters (`Source/Raf/VehicleParts/README.md`). Sets up how the hull replicates (see "Networking"). Subclass it in Blueprint to make a vehicle. |
+| `RafVehicle` | Abstract base actor: a simulated `Hull` (the root, a static mesh whose simple collision is the physics shape), a `BoardingVolume`, `Parts`, which runs the vehicle's parts such as thrusters (`Source/Raf/VehicleParts/README.md`), and `Save`, which saves it with the world (see "Saving"). Sets up how the hull replicates (see "Networking"). Subclass it in Blueprint to make a vehicle. |
 | `RafVehiclePassengerComponent` | Lives on characters (already on `ARafCharacter`). Binds the character to a vehicle while it's inside that vehicle's boarding volume. |
 | `RafVehicleTestMotionComponent` | Debug driver: pushes the vehicle back and forth and swings its yaw, with optional self-righting and delayed gravity. The self-righting runs on every machine; the drift and delayed gravity only on the server. |
 | `RafGreyboxVehicle` | Test vehicle: a floating room built from engine cubes, with a sliding door at the back that players open and close through the interaction system, a ceiling light and a test motion component. Its hull is a box swapped in from C++. `BP_GreyboxVehicle` (`Content/Vehicles`) is the one to place: it mounts two `BP_Thruster` attachments, each with its own switch, and turns the test motion's drifting off. |
@@ -55,6 +55,14 @@ The hull simulates on every machine, and the server's physics state (location, r
 - **Finer replicated movement.** Rotation replicates as 16-bit components, and location and velocities to one decimal. The engine's defaults step rotation by 1.4°, which is about 12 cm at 5 m from the center, and round angular velocity to whole degrees per second.
 
 Epic recommends one replication mode for all physics objects that interact; item drops still use Default. Physics Prediction (Project Settings) and async physics are off, though Epic recommends them for the best Predictive Interpolation results.
+
+### Saving
+
+Every vehicle has a Raf Save component, `Save`, so the world save (`Source/Raf/Save`) keeps:
+- the hull's transform and its linear and angular velocity, so a flying vehicle carries on after a load
+- the SaveGame state of its components and attachments: the parts' on/off state, health and thrust, the links, and toggles such as the greybox door
+
+Players aboard are saved relative to the vehicle, so a player who returns after it flew on comes back on its deck. Nothing about saving runs on clients: the restored hull reaches them through physics replication.
 
 ## Making a vehicle
 

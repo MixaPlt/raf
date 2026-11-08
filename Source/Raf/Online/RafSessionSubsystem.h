@@ -29,7 +29,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FRafSessionStatusChanged);
 /**
  *  Hosts and joins games over Steam. Without Steam (and in PIE) it uses the Null online subsystem, which only allows LAN and direct IP connections.
  *
- *  HostGame creates a friends-only Steam lobby, then opens the game map as a listen server.
+ *  HostGame (a new world) and HostWorld (a saved one) create a friends-only Steam lobby, then open the map as a listen server.
  *  Friends join through the Steam overlay: "Join Game" in the friends list and accepted invites both arrive as an accepted invite,
  *  also when Steam starts the game for one (+connect_lobby on the command line).
  *  When a game ends, the engine loads the default map (the main menu), and this subsystem leaves the Steam lobby.
@@ -49,9 +49,13 @@ public:
 	/** Stops listening */
 	virtual void Deinitialize() override;
 
-	/** Creates a session that friends can join, then opens the game map as a listen server. Leaves the current session first. */
+	/** Starts a new world that friends can join: creates a session, then opens the game map as a listen server. Leaves the current session first. */
 	UFUNCTION(BlueprintCallable, Category="Online")
 	void HostGame();
+
+	/** Hosts a saved world (see URafSaveSubsystem::ListWorlds): creates a session, then opens the world's own map as a listen server. Leaves the current session first. */
+	UFUNCTION(BlueprintCallable, Category="Online")
+	void HostWorld(const FString& WorldId);
 
 	/**
 	 *  Leaves the game for the main menu, where this subsystem leaves the Steam lobby. A host takes everyone along: the engine
@@ -98,6 +102,9 @@ private:
 	/** Changes the status text and tells listeners */
 	void SetStatus(const FText& NewStatus);
 
+	/** Hosts WorldId on MapPackage: creates the session, after leaving the current one */
+	void StartHosting(const FString& WorldId, const FString& MapPackage);
+
 	/** Leaves the game session, then continues with a pending host or join */
 	void StartDestroy();
 
@@ -136,6 +143,12 @@ private:
 
 	/** Host once the current session is destroyed */
 	bool bHostAfterDestroy = false;
+
+	/** World being hosted: the World option the game map opens with */
+	FString HostWorldId;
+
+	/** Package of the map being hosted, such as /Game/ThirdPerson/Lvl_ThirdPerson */
+	FString HostMapPackage;
 
 	/** Join this session once the current session is destroyed */
 	TOptional<FOnlineSessionSearchResult> JoinAfterDestroy;

@@ -25,6 +25,7 @@ public class Raf : ModuleRules
 			"PhysicsCore",
 			"OnlineSubsystem",
 			"OnlineSubsystemUtils",
+			"CoreOnline",
 			"DeveloperSettings",
 			"SlateCore",
 			"GameplayTags",
@@ -41,6 +42,7 @@ public class Raf : ModuleRules
 			"Raf/Inventory",
 			"Raf/UI",
 			"Raf/Settings",
+			"Raf/Save",
 			"Raf/World"
 		});
 
