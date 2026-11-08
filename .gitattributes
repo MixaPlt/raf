@@ -1,0 +1,72 @@
+# Git LFS rules for Raf (Unreal Engine 5.8).
+#
+# Binary files are stored in Git LFS; text files (C++, C#, .ini, .uproject,
+# .md, .json) stay in plain Git.
+#   Check a path:       git check-attr filter -- <path>
+#   List files in LFS:  git lfs ls-files
+#   Add a file type:    add a line below, then run `git add --renormalize .`
+#                       to move already-committed files of that type into LFS.
+#
+# Unreal writes its own files in lower case. The other patterns spell each
+# letter as [xX] so upper-case extensions (.TGA, .FBX, .WAV) also match on
+# Linux, where Git matches these patterns case-sensitively.
+
+# Unreal Engine: assets and levels (including the one-file-per-actor packages
+# in Content/__ExternalActors__ and Content/__ExternalObjects__), and compiled
+# localization
+*.uasset                 filter=lfs diff=lfs merge=lfs -text
+*.umap                   filter=lfs diff=lfs merge=lfs -text
+*.locres                 filter=lfs diff=lfs merge=lfs -text
+*.locmeta                filter=lfs diff=lfs merge=lfs -text
+
+# Images and textures
+*.[pP][nN][gG]           filter=lfs diff=lfs merge=lfs -text
+*.[jJ][pP][gG]           filter=lfs diff=lfs merge=lfs -text
+*.[jJ][pP][eE][gG]       filter=lfs diff=lfs merge=lfs -text
+*.[tT][gG][aA]           filter=lfs diff=lfs merge=lfs -text
+*.[bB][mM][pP]           filter=lfs diff=lfs merge=lfs -text
+*.[gG][iI][fF]           filter=lfs diff=lfs merge=lfs -text
+*.[tT][iI][fF]           filter=lfs diff=lfs merge=lfs -text
+*.[tT][iI][fF][fF]       filter=lfs diff=lfs merge=lfs -text
+*.[pP][sS][dD]           filter=lfs diff=lfs merge=lfs -text
+*.[eE][xX][rR]           filter=lfs diff=lfs merge=lfs -text
+*.[hH][dD][rR]           filter=lfs diff=lfs merge=lfs -text
+*.[dD][dD][sS]           filter=lfs diff=lfs merge=lfs -text
+*.[iI][cC][oO]           filter=lfs diff=lfs merge=lfs -text
+*.[wW][eE][bB][pP]       filter=lfs diff=lfs merge=lfs -text
+
+# 3D and material source files (.obj isn't here: .gitignore ignores it as a
+# compiled object file)
+*.[fF][bB][xX]           filter=lfs diff=lfs merge=lfs -text
+*.[aA][bB][cC]           filter=lfs diff=lfs merge=lfs -text
+*.[gG][lL][bB]           filter=lfs diff=lfs merge=lfs -text
+*.[uU][sS][dD]           filter=lfs diff=lfs merge=lfs -text
+*.[uU][sS][dD][cC]       filter=lfs diff=lfs merge=lfs -text
+*.[uU][sS][dD][zZ]       filter=lfs diff=lfs merge=lfs -text
+*.[bB][lL][eE][nN][dD]   filter=lfs diff=lfs merge=lfs -text
+*.[mM][aA][xX]           filter=lfs diff=lfs merge=lfs -text
+*.[mM][aA]               filter=lfs diff=lfs merge=lfs -text
+*.[mM][bB]               filter=lfs diff=lfs merge=lfs -text
+*.3[dD][sS]              filter=lfs diff=lfs merge=lfs -text
+*.[sS][bB][sS][aA][rR]   filter=lfs diff=lfs merge=lfs -text
+*.[sS][pP][pP]           filter=lfs diff=lfs merge=lfs -text
+
+# Audio and video
+*.[wW][aA][vV]           filter=lfs diff=lfs merge=lfs -text
+*.[mM][pP]3              filter=lfs diff=lfs merge=lfs -text
+*.[oO][gG][gG]           filter=lfs diff=lfs merge=lfs -text
+*.[fF][lL][aA][cC]       filter=lfs diff=lfs merge=lfs -text
+*.[aA][iI][fF]           filter=lfs diff=lfs merge=lfs -text
+*.[aA][iI][fF][fF]       filter=lfs diff=lfs merge=lfs -text
+*.[mM][pP]4              filter=lfs diff=lfs merge=lfs -text
+*.[mM][oO][vV]           filter=lfs diff=lfs merge=lfs -text
+*.[aA][vV][iI]           filter=lfs diff=lfs merge=lfs -text
+*.[wW][eE][bB][mM]       filter=lfs diff=lfs merge=lfs -text
+*.[bB][kK]2              filter=lfs diff=lfs merge=lfs -text
+
+# Fonts, archives and documents
+*.[tT][tT][fF]           filter=lfs diff=lfs merge=lfs -text
+*.[oO][tT][fF]           filter=lfs diff=lfs merge=lfs -text
+*.[zZ][iI][pP]           filter=lfs diff=lfs merge=lfs -text
+*.7[zZ]                  filter=lfs diff=lfs merge=lfs -text
+*.[pP][dD][fF]           filter=lfs diff=lfs merge=lfs -text

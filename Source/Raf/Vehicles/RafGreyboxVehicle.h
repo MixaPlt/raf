@@ -1,0 +1,75 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RafVehicle.h"
+#include "RafGreyboxVehicle.generated.h"
+
+class UPointLightComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+class URafToggleInteractableComponent;
+class URafVehicleTestMotionComponent;
+
+/**
+ *  Ready-to-place test vehicle: a closed room with a sliding door at the back, floating like a
+ *  submarine and moved around by a test motion component. Built from engine cubes, so it needs no assets.
+ *  Players open and close the door through the interaction system.
+ *  Its hull is a box sized in code: the constructor swaps the base class's static mesh hull for a UBoxComponent.
+ *  BP_GreyboxVehicle (Content/Vehicles) adds two engines with switches and turns the test motion off.
+ */
+UCLASS()
+class ARafGreyboxVehicle : public ARafVehicle
+{
+	GENERATED_BODY()
+
+	/** Moves the vehicle around for testing */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafVehicleTestMotionComponent> TestMotion;
+
+	/** Lights the room, which is closed apart from the doorway */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UPointLightComponent> InteriorLight;
+
+	/** Sliding door in the doorway */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UStaticMeshComponent> Door;
+
+	/** Opens and closes the door when players interact with it. On means open. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafToggleInteractableComponent> DoorToggle;
+
+	/** Floor, walls, roof and door: visible, and the collision characters walk on */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
+
+public:
+
+	/** Constructor */
+	ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializer);
+
+	/** Puts the door where its state says, so the editor shows it too */
+	virtual void OnConstruction(const FTransform& Transform) override;
+
+protected:
+
+	/** Starts following the door's state */
+	virtual void BeginPlay() override;
+
+private:
+
+	/** Adds one box-shaped piece of the room, centred at Center relative to the hull */
+	UStaticMeshComponent* AddPiece(FName Name, UStaticMesh* Cube, const FVector& Center, const FVector& Size);
+
+	/** Moves the door when it opens or closes */
+	UFUNCTION()
+	void OnDoorToggled(bool bIsOpen);
+
+	/** Puts the door in its open or closed spot */
+	void UpdateDoor();
+
+	/** Door position, relative to the hull, while closed */
+	FVector DoorClosedLocation = FVector::ZeroVector;
+
+	/** Door position, relative to the hull, while open */
+	FVector DoorOpenLocation = FVector::ZeroVector;
+};

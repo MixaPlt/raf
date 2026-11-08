@@ -1,0 +1,157 @@
+# Vehicle parts
+
+Parts that vehicles carry, such as engines and thrusters, built as attachment Blueprints that mount on a vehicle.
+- Each part works on its own: it has its own on/off state and health.
+- Its own switch turns it on and off.
+- It stops working when it's switched off or broken.
+
+It works for a listen server and its clients.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `RafVehicleAttachment` | Abstract base actor for attachment Blueprints such as `BP_Thruster`, which mount on a vehicle with a Child Actor component. |
+| `RafVehiclePartComponent` | Abstract base for parts: ID, on/off state, health and damage, inputs, and the force a part applies. A primitive with no shape of its own. |
+| `RafThrusterComponent` | Part that pushes the vehicle along its own +X axis while it's on and not broken. |
+| `RafPartSwitchComponent` | A part's own switch: an interactable that switches the part above it on and off directly. |
+| `RafVehiclePartsComponent` | Lives on every `ARafVehicle` as `Parts`. Finds the parts on the vehicle and its attachments, updates them on the server and applies their forces on every machine. Also holds the links for remote controls (`FRafVehicleLink`). |
+| `RafVehicleControl` | `IRafVehicleControl`: a remote control with outputs that links read. Control panels and helms will implement it; nothing does yet. |
+| `RafVehiclePartsDebug.cpp` | Console commands `raf.VehicleParts.Damage` and `raf.VehicleParts.List`. Not in shipping builds. |
+
+## How it works
+
+### Attachments and mounts
+
+```
+BP_GreyboxVehicle (ARafVehicle)
+├─ Hull
+│  ├─ LeftEngine     Child Actor component: class BP_Thruster, Set Owner on
+│  └─ RightEngine    Child Actor component: class BP_Thruster, Set Owner on
+└─ Parts
+
+BP_Thruster (ARafVehicleAttachment, Content/VehicleParts)
+└─ Thruster          Raf Thruster (root): pushes along its +X axis
+   ├─ Mesh           engine cube, VehiclePassenger: what players see, stand on and aim at
+   ├─ Nozzle         engine cone on the back, wide end out, VehiclePassenger
+   ├─ Switch         Raf Part Switch: "start engine" / "stop engine"
+   └─ ThrustDirection Arrow, editor only: points the way the thruster pushes the vehicle
+```
+
+- **An attachment is an actor Blueprint** based on `RafVehicleAttachment`, holding its parts, meshes and switch. Each attachment type gets one Blueprint, which any vehicle can mount.
+- **A mount is a Child Actor component** under the vehicle's hull. Set its Child Actor Class to the attachment and tick **Set Owner**.
+  - The server spawns the attachment at the mount. It replicates, so clients get it on the same mount without spawning their own.
+  - Set Owner makes the vehicle the attachment's owner, so network relevancy follows the vehicle.
+  - The editor shows the attachment at the mount.
+- **The attachment follows the vehicle** through attachment replication; its own movement doesn't replicate.
+- **Players walk on attachments** as they do on the vehicle: the meshes use `VehiclePassenger`, and a character standing on one is based on the vehicle's hull.
+
+### Welding (not yet)
+
+Attachments aren't welded into the vehicle's physics body, so they add no shape or mass to it. Until they are:
+- **No physics collision on attachments.** Keep every primitive in an attachment on `VehiclePassenger` or `NoCollision`. Physics collision would be a separate body that moves with the vehicle and pushes against it, and `RafVehicleAttachment` logs a warning about it at play start.
+- **Their parts still push the vehicle.** Forces don't need welding (see "How the vehicle gets forces").
+
+To add welding later:
+- **The attachment's root must be a primitive, attached to a primitive.** A part component is a primitive with no shape, so it can be the root. A Child Actor component isn't a primitive, and welding only walks up through primitives, so the root has to attach to the hull itself or to a primitive mount with no shape.
+- **Weld on the server and again on each client.** On the server, weld when attaching (`bWeldSimulatedBodies`). On clients, `AActor::OnRep_AttachmentReplication` re-attaches with `KeepRelativeTransform`, which doesn't weld, so the attachment has to weld itself there.
+- **Then add hull shapes.** `VehicleHull` shapes go in the attachment under its root, and `ARafVehicle`'s weld warning should check attached actors too.
+
+### Spawning attachments during play (not yet)
+
+Nothing spawns attachments during play yet. Whatever does later, such as players mounting parts or a debug tool, has to follow these rules for the attachment to reach every player:
+- **Spawn it on the server.** An attachment that a client spawns exists only on that client. A player's request to mount one goes to the server, which spawns it.
+- **Make the vehicle its owner,** with the spawn parameters' Owner, as Set Owner does on mounts. An actor owned by the actor it's attached to stays relevant exactly as long as that actor does. Without an owner, the attachment uses its own net cull distance (150 m by default), so distant players could see the vehicle without it.
+- **Attach it to a component that every machine has:** `Hull`, or a component from the vehicle's C++ class or Blueprint.
+  - A component added during play, including a Child Actor component, can't be referenced over the network unless it replicates itself.
+  - Clients then attach the attachment to the vehicle's root instead, with the offset meant for the other component, so it shows up in the wrong place.
+- **Keep part IDs unique.** A part's default ID is named after the component its attachment is attached to, so two thrusters attached straight to `Hull` are both `Hull.Thruster`:
+  - Links and console commands find only the first one.
+  - The server checks for duplicate IDs only on the vehicle's first tick.
+  - `Part Id` doesn't replicate, so setting it on a spawned attachment gives the server and clients different IDs.
+
+  Mount points built into the vehicle Blueprint avoid this. Placing attachments anywhere will need IDs that the server assigns and replicates.
+
+The attachment's movement replication can stay off: attachment replication still sends the component it's attached to and its relative transform. The vehicle's `Parts` component finds it on its next server tick.
+
+### Parts
+
+- **On/off:** each part has a replicated `Is On` state; set the starting state in the Blueprint. `OnSwitched` fires on every machine.
+- **Its own switch:** a Raf Part Switch attached under the part, or under one of its meshes, switches the nearest part above it on and off, on the server.
+  - Under Interaction's coverage rule it covers the part's meshes, so players aim at the part itself.
+  - Its prompt follows the part's state.
+  - It never goes through the vehicle.
+- **Health and damage:** parts start at `Max Health` and stop working at 0.
+  - Point damage that hits a part's pieces goes to that part, for example from `UGameplayStatics::ApplyPointDamage`. Each part takes the hits whose nearest part above the hit component is itself.
+  - `ApplyDamage` with a negative amount repairs.
+  - A part breaking, or working again, logs a `LogRaf` line.
+- **IDs:** links and console commands find parts by ID.
+  - The ID is the part's `Part Id`.
+  - When that's empty, a part in an attachment is named `<mount>.<component>`, such as `LeftEngine.Thruster`, and a part directly on the vehicle uses its component name.
+  - IDs must be unique within the vehicle; the server warns about duplicates.
+
+### How the vehicle gets forces
+
+The vehicle asks its parts for forces. Every tick before physics, its `Parts` component:
+1. collects the parts on the vehicle and on every actor attached to it, recursively, so mounted attachments count without registering
+2. on the server only: resets the parts' inputs, applies the links and calls `UpdatePart`, which advances each part's replicated state, such as a thruster's thrust
+3. on every machine: asks each part for its force with `GetForce`, in newtons, and adds it to the hull at the part's world position with `AddForceAtLocation`, converting to Unreal's force units (×100)
+
+`GetForce` works from replicated state only, so each client pushes its own copy of the hull the way the server pushes the real one. Physics replication then has little left to correct (see "Networking" in `Source/Raf/Vehicles/README.md`). Attachments never push the vehicle themselves, and forces don't need welding.
+
+### Links (remote controls, later)
+
+Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote control's output to a part's input by ID, for example `Helm.Throttle → LeftEngine.Thruster.Throttle`. That's how players will wire control panels and helms to parts. Nothing implements `IRafVehicleControl` yet, so the links are empty.
+- An input with no link reads its default.
+- Values from several links into one input add up, clamped to the input's range.
+- On its first tick, the server warns about duplicate IDs and about links to unknown controls, outputs, parts or inputs.
+
+### Thrusters
+
+- **When it works:** while it's on and not broken.
+- **Thrust:** ramps towards `Throttle` over `Spool Time`. It pushes along the thruster's +X axis with up to `Max Thrust` newtons, so point its X axis the way it should push the vehicle.
+- **`Throttle` input:** reads `Default Throttle` until a link drives it. The range is 0 to 1, or -1 to 1 with `Can Reverse`.
+- **Replication:** `Thrust Fraction` replicates. Every machine pushes the hull with it, and `On Thrust Changed` is the place for exhaust and sound.
+
+### Who runs what
+
+| Where | What happens |
+|---|---|
+| Server | Child Actor components spawn the attachments. Flipping a switch goes through Interaction's `ServerInteract` and sets its part's `Is On`. The Parts component applies the links and updates the parts. Damage changes health. |
+| Every machine | Attachments replicate, and so do their parts' on/off state, health and thrust. The Parts component pushes that machine's copy of the hull with the parts' forces. `OnSwitched`, `OnHealthChanged` and `OnThrustChanged` fire on every machine. |
+
+## Making an attachment
+
+1. Create a Blueprint based on **RafVehicleAttachment** in `Content/VehicleParts/`.
+2. Add a part component, for example **Raf Thruster**, and make it the root. Rotate parts so their X axis points the way they act.
+3. Under it, add:
+   - the meshes players see and stand on, with the `VehiclePassenger` preset
+   - a **Raf Part Switch**, with its prompts
+   - optionally an **Arrow** component along the part's X axis, so the editor shows which way the part acts. Arrows are hidden in game and have no collision.
+4. Set the part's tunables: `Max Health` and `Is On`, and for thrusters `Max Thrust`, `Spool Time`, `Can Reverse` and `Default Throttle`.
+5. In the vehicle Blueprint, add a **Child Actor** component under `Hull` where the attachment goes. Set **Child Actor Class** to the attachment and tick **Set Owner**. The component's name becomes the first half of the attachment's part IDs.
+
+New part types subclass `URafVehiclePartComponent` in C++ and override:
+- `GetInputs`, to list their inputs
+- `UpdatePart`, which runs on the server and advances the part's replicated state
+- `GetForce`, which runs on every machine and returns the force for that state. Build it from replicated properties, or from what every machine can work out, like the vehicle's velocity for a wing. Anything only the server knows makes clients push their hulls differently, and replication has to correct it.
+
+## Testing
+
+`BP_GreyboxVehicle` (`Content/Vehicles`) mounts two `BP_Thruster` attachments inside its room near the back corners, with Child Actor components named `LeftEngine` and `RightEngine`. Its test motion component only keeps it level, so only the engines move it.
+- **Engines:** look at an engine and the prompt reads "start engine". Either engine alone pushes the vehicle forward and turns it; both together push it straight.
+- **Debug drawing:** `raf.VehicleParts.Debug 1` draws, from that machine's state:
+  - each part's ID, on/off state, health and thrust
+  - an arrow showing which way each thruster pushes
+  - the hull's mass
+- **Damage:** `raf.VehicleParts.Damage <PartId> <Amount>` damages parts on the server; a negative amount repairs. From a client window, use for example `raf.Debug.ExecOn 0 raf.VehicleParts.Damage LeftEngine.Thruster 100`.
+- **Listing:** `raf.VehicleParts.List` lists parts, controls and links.
+
+## Not done yet
+
+- **Welding attachments** into the vehicle's body (see "Welding (not yet)").
+- **Helms and control panels,** and **players rewiring links.**
+- **Wings and turrets,** and part outputs such as gauges.
+- **Repair by players,** and **collision damage.**
+- **Mounting attachments during play,** and **attachments breaking off.** Attachments are actors and the vehicle collects its parts every tick, so these mainly need the gameplay for spawning, attaching and detaching, following "Spawning attachments during play". Placing attachments anywhere also needs IDs that the server assigns and replicates.
+- **Async physics:** parts update in the game-thread tick. If the project turns on async physics, they should move to the async physics tick.

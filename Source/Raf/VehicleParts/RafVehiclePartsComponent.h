@@ -1,0 +1,93 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "RafVehiclePartsComponent.generated.h"
+
+class IRafVehicleControl;
+class UPrimitiveComponent;
+class URafVehiclePartComponent;
+
+/** Connects a control's output to a part's input. Both are found by ID within the vehicle. */
+USTRUCT(BlueprintType)
+struct FRafVehicleLink
+{
+	GENERATED_BODY()
+
+	/** ID of the control that sends the value, for example Helm */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Link")
+	FName Control;
+
+	/** Which of the control's outputs, for example Throttle */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Link")
+	FName Output;
+
+	/** ID of the part that receives the value, for example LeftEngine.Thruster */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Link")
+	FName Part;
+
+	/** Which of the part's inputs, for example Throttle */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Link")
+	FName Input;
+};
+
+/**
+ *  Runs a vehicle's parts. ARafVehicle creates it as "Parts".
+ *
+ *  It finds the parts (URafVehiclePartComponent) and remote controls (IRafVehicleControl) on the vehicle and on
+ *  every actor attached to it, such as attachments mounted with Child Actor components. Every tick before
+ *  physics, the server sets each part's inputs from the links and updates the parts. Then every machine pushes
+ *  its own copy of the hull with the parts' forces, which come from replicated state, so clients' hulls move as
+ *  the server's does. Links connect control outputs to part inputs by ID; they're data, so players will be able
+ *  to rewire them. A part's own switch doesn't use them: it acts on its part directly.
+ */
+UCLASS(ClassGroup=(Raf))
+class URafVehiclePartsComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+
+	/** Which remote control outputs drive which part inputs. Owned by the server and replicated. Values from several links into one input add up. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category="Vehicle|Parts")
+	TArray<FRafVehicleLink> Links;
+
+	/** Constructor */
+	URafVehiclePartsComponent();
+
+	/** Collects the parts on the vehicle and on every actor attached to it */
+	void GetParts(TArray<URafVehiclePartComponent*>& OutParts) const;
+
+	/** Collects the remote controls on the vehicle and on every actor attached to it */
+	void GetControls(TArray<IRafVehicleControl*>& OutControls) const;
+
+	/** Returns the part with this ID on the vehicle or its attachments, or null */
+	UFUNCTION(BlueprintPure, Category="Vehicle|Parts")
+	URafVehiclePartComponent* FindPart(FName PartId) const;
+
+	/** Returns the remote control with this ID on the vehicle or its attachments, or null */
+	IRafVehicleControl* FindControl(FName ControlId) const;
+
+	/** Server: runs the links and updates the parts. Every machine: applies the parts' forces, and debug drawing. */
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	/** Replicates the links */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+
+	/** Server: sets part inputs from the links and updates the parts */
+	void UpdateParts(float DeltaTime, const TArray<URafVehiclePartComponent*>& CurrentParts);
+
+	/** Every machine: adds each part's force to the hull at the part's location */
+	void ApplyForces(UPrimitiveComponent& Hull, const TArray<URafVehiclePartComponent*>& CurrentParts) const;
+
+	/** Logs duplicate IDs, links to unknown IDs or ports, and controls that no link uses */
+	void ValidateSetup() const;
+
+	/** Draws each part's ID, health, on/off state and thrust, and the hull's mass, for raf.VehicleParts.Debug */
+	void DrawDebug(const UPrimitiveComponent& Hull) const;
+
+	/** True once ValidateSetup has run */
+	bool bValidated = false;
+};
