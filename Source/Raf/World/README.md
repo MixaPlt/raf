@@ -9,6 +9,7 @@ The terrain players swim over. It's generated at runtime from a seed, with hills
 - chunks are cubes, so the world has no top or bottom. Underwater nobody sees far, so terrain is generated only within a sphere around each player.
 - the rock is sharp and faceted: 4 m cells, flat shading, and ridged cave walls, with the seafloor left smooth
 - 12% of the Voronoi cells are hollow: large open caves that the tunnels lead into. They keep a roof of rock, so they never break through the seafloor.
+- the user then doubled the draw distance: `BP_WorldGenerator` generates within 300 m, in 64 m chunks, and `Lvl_WorldGenTest`'s fog thins to match. The C++ defaults are still 150 m and 32 m.
 
 ## Files
 
@@ -64,7 +65,7 @@ The terrain is a density field: positive inside rock, negative in water, and zer
 
 ### Chunks
 
-A chunk is a cube, **Chunk Size** on each side (32 m by default), so the world has no top or bottom.
+A chunk is a cube, **Chunk Size** on each side (32 m by default, 64 m on `BP_WorldGenerator`), so the world has no top or bottom.
 - **Meshing.** Marching cubes runs at **Cell Size** (4 m) over the chunk. The user coarsened it twice, from 1 m to 2 m and then to 4 m, for a sharper look with about a sixteenth of the triangles: the triangle count grows with the square of how many cells fit in a meter. Most chunks hold only water or only rock and come out empty, without it:
   - A chunk above the ground is all water, whatever the caves do. The ground heights alone show it, so these take a fraction of a millisecond.
   - A chunk below the ground is all rock unless a cave comes near it, which its cave grid shows. One inside a hollow cell is all water.
@@ -99,15 +100,27 @@ A chunk is a cube, **Chunk Size** on each side (32 m by default), so the world h
 
 Runtime meshes can't be Nanite: the engine builds Nanite data only in the editor. Each Dynamic Mesh Component gets Lumen cards from its bounds and takes part in hardware ray tracing. Draw cost grows with Generation Radius, because chunks have a single level of detail. Generation cost grows with its cube: twice the radius means about eight times the chunks.
 
+Bigger chunks pay for a bigger radius. Each chunk is a component and at least one draw call, and at 4 m cells most hold only a few hundred triangles, so the number of chunks costs more than their triangles. `BP_WorldGenerator`'s 64 m chunks each take about 20 ms on a worker thread instead of about 4 ms, but there are an eighth as many. Measured in single-player PIE on 2026-11-09 (Ryzen 9 9950X, seed 806850508), from 25 m above the seafloor at the spawn:
+
+| | 150 m, 32 m chunks | 300 m, 32 m chunks | 300 m, 64 m chunks (`BP_WorldGenerator`) |
+|---|---|---|---|
+| First fill | 666 chunks in 0.8 s | 4,348 chunks in 4.6 s | 673 chunks in 1.6 s |
+| Game / render thread | 5.1 / 3.3 ms | 5.5 / 3.9 ms | 4.8 / 3.2 ms |
+| GPU | 5.5 ms | 5.7 ms | 5.5 ms |
+| Draw calls, triangles | 314, 22k | 477, 45k | 318, 76k |
+| Memory | baseline | +142 MB | +73 MB |
+
+A 2 km jump rebuilds the whole sphere at once. In all three it gave two or three frames over 16.7 ms, the worst 115–131 ms, while 99% of frames stayed under 10 ms. So the jump itself causes that hitch, not the radius or the chunk size.
+
 With a **Biome Library**, every chunk is painted with the surfaces of its biomes as it's built: UV1 and UV2 name the surface table columns each triangle blends, and vertex color holds their weights. Every chunk shares one instance of **Terrain Material** that has the surface table set. `Source/Raf/Biomes/README.md` explains the paint, the surface table and what the material must read.
 
 ## Setting it up
 
-1. **Blueprint.** Create a Blueprint Class with parent **Raf World Generator**, saved as `Content/World/BP_WorldGenerator`. Set **Biome Library** to `DA_BiomeLibrary` and **Terrain Material** to `M_Terrain` (both in `Content/Biomes`; see `Source/Raf/Biomes/README.md`). It also sets the cave sizes in **Terrain** (see Terrain shape). Without a library, any **Terrain Material** works: a world-aligned (triplanar) material suits the mesh, which has normals and UVs in meters but no tangents. Without a material, the engine's default grid material shows.
+1. **Blueprint.** Create a Blueprint Class with parent **Raf World Generator**, saved as `Content/World/BP_WorldGenerator`. Set **Biome Library** to `DA_BiomeLibrary` and **Terrain Material** to `M_Terrain` (both in `Content/Biomes`; see `Source/Raf/Biomes/README.md`). It also sets the cave sizes in **Terrain** (see Terrain shape), and a **Generation Radius** of 300 m with a **Chunk Size** of 64 m (see Rendering). Without a library, any **Terrain Material** works: a world-aligned (triplanar) material suits the mesh, which has normals and UVs in meters but no tangents. Without a material, the engine's default grid material shows.
 2. **Test level.** File > New Level > Basic. Delete the floor and save the level as `Content/World/Lvl_WorldGenTest`.
 3. **Generator.** Place `BP_WorldGenerator` anywhere. It never moves, and it generates in world coordinates.
 4. **Vehicle and spawn.** Place `BP_GreyboxVehicle` clear of the ground but well within Generation Radius of it, so the terrain shows from inside, and move the Player Start inside it.
-5. **Fog.** The terrain's edge is Generation Radius away in every direction, so the fog must hide it looking up and down as well as across. On the Exponential Height Fog, set **Fog Height Falloff** to its minimum (0.001), which makes the fog even at every height, and raise **Fog Density** until the edge fades out. `Lvl_WorldGenTest` uses 0.5, which fogs 45% at 25 m, 90% at 100 m and 97% at 150 m. There's no sky for the fog to take its color from (see Lighting), so **Fog Inscattering Luminance** sets it: a dark teal, (0.008, 0.022, 0.026) in `Lvl_WorldGenTest`, so the edge fades into dark water. Keep it near the brightness of lit rock, or the water glows like daylight.
+5. **Fog.** The terrain's edge is Generation Radius away in every direction, so the fog must hide it looking up and down as well as across. On the Exponential Height Fog, set **Fog Height Falloff** to its minimum (0.001), which makes the fog even at every height, and raise **Fog Density** until the edge fades out. `Lvl_WorldGenTest` uses 0.25 for its 300 m radius, which fogs 45% at 50 m, 90% at 200 m and 97% at 300 m. Halving the density doubles how far players see, so scale it with the radius: 0.5 suits 150 m. There's no sky for the fog to take its color from (see Lighting), so **Fog Inscattering Luminance** sets it: a dark teal, (0.008, 0.022, 0.026) in `Lvl_WorldGenTest`, so the edge fades into dark water. Keep it near the brightness of lit rock, or the water glows like daylight.
 6. **Lighting (the user's call): no sun.** The world is underwater, so the level has no Directional Light, Sky Atmosphere or Volumetric Cloud. A Sky Light gives every surface a faint, even fill instead:
    - **Source Type** Specified Cubemap with `/Engine/EngineResources/GrayTextureCube` (a uniform grey), and **Real Time Capture** off. **Light Color** then sets the tint and **Intensity** the brightness. `Lvl_WorldGenTest` uses a dark blue-green (0.27, 0.63, 0.67) at 0.5, the user's "dim, shapes readable".
    - On the unbound Post Process Volume, Lumen Global Illumination > **Skylight Leaking** 1 lets that fill reach caves and the vehicle's inside, which Lumen would otherwise shadow.
