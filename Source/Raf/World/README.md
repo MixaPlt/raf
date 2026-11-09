@@ -118,6 +118,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 - `raf.World.DebugCaves 1` draws orange points inside the caves within 150 m of the view, in every direction, so the tunnel lattice shows through the rock. Dive with `raf.Debug.Noclip` to follow it down. Both windows draw the same lattice.
 - Cave walls show sharp ridges and flat facets, and the seafloor shows flat facets without ridges, the same in both windows. To compare, untick **Flat Shading** on `BP_WorldGenerator` between plays for smooth shading, or set **Cave Wall Roughness** to 0 for smooth walls.
 - `raf.World.ChunkHash X Y [Z]` builds the chunk at that position from scratch (without Z, the one the ground passes through) and logs its hash, and with a Biome Library its paint hash. Run it with the same position on both machines, for example `raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000` and then instance 1. Equal hashes mean both machines build and paint the same terrain there.
+- `LogPhysics` shows no `UBodySetup::GetCookInfo: Triangle data … invalid` warnings. Each came from a chunk that held only slivers, which now comes out empty (see Chunks), so `raf.World.ChunkHash` there reports 0 vertices on both machines.
 - `raf.World.Seed 12345` before starting PIE gives every new world that seed. PIE continues the map's saved world by default, which keeps its own seed, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_Lvl_WorldGenTest`.
 
 ## Not done yet
