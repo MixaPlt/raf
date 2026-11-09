@@ -53,19 +53,22 @@ namespace RafWorldDebug
 			Location = Pawn->GetActorLocation();
 		}
 
+		// painted with the surfaces whatever raf.Biomes.View shows, so the paint hash compares the same thing on every machine
 		const FIntPoint Chunk = Generator->GetChunkAt(Location);
-		const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(*Field, Chunk, Generator->GetActiveChunkSize(), Generator->GetActiveCellSize());
+		const TSharedPtr<const FRafBiomeField> Biomes = Generator->GetBiomeField();
+		const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(*Field, Biomes.Get(), ERafBiomeView::Surfaces, Chunk, Generator->GetActiveChunkSize(), Generator->GetActiveCellSize());
 
-		const FString Message = FString::Printf(TEXT("%s raf.World.ChunkHash: seed %d, chunk (%d, %d) at X %.0f Y %.0f: %d vertices, %d triangles, hash %08X, built in %.1f ms"),
+		const FString PaintText = Biomes.IsValid() ? FString::Printf(TEXT(", paint hash %08X"), ChunkMesh->PaintHash) : FString();
+		const FString Message = FString::Printf(TEXT("%s raf.World.ChunkHash: seed %d, chunk (%d, %d) at X %.0f Y %.0f: %d vertices, %d triangles, hash %08X%s, built in %.1f ms"),
 			MachineTag(World), Field->GetSeed(), Chunk.X, Chunk.Y, Location.X, Location.Y,
-			ChunkMesh->Mesh.VertexCount(), ChunkMesh->Mesh.TriangleCount(), ChunkMesh->Hash, ChunkMesh->BuildSeconds * 1000.0);
+			ChunkMesh->Mesh.VertexCount(), ChunkMesh->Mesh.TriangleCount(), ChunkMesh->Hash, *PaintText, ChunkMesh->BuildSeconds * 1000.0);
 		Ar.Log(Message);
 		UE_LOG(LogRaf, Log, TEXT("%s"), *Message);
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice ChunkHashCommand(
 		TEXT("raf.World.ChunkHash"),
-		TEXT("raf.World.ChunkHash [X Y]: builds the terrain chunk at a world position (default: under your pawn) and logs its hash. Run it on the host and a client with the same X Y, for example through raf.Debug.ExecOn; equal hashes mean both machines build the same terrain."),
+		TEXT("raf.World.ChunkHash [X Y]: builds the terrain chunk at a world position (default: under your pawn) and logs its hash, and with biomes its paint hash. Run it on the host and a client with the same X Y, for example through raf.Debug.ExecOn; equal hashes mean both machines build and paint the same terrain."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&ChunkHash));
 }
 

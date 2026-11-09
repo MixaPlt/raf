@@ -135,7 +135,7 @@ Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote c
 New part types subclass `URafVehiclePartComponent` in C++ and override:
 - `GetInputs`, to list their inputs
 - `UpdatePart`, which runs on the server and advances the part's replicated state
-- `GetForce`, which runs on every machine and returns the force for that state. Build it from replicated properties, or from what every machine can work out, like the vehicle's velocity for a wing. Anything only the server knows makes clients push their hulls differently, and replication has to correct it.
+- `GetForce`, which runs on every machine and returns the force for that state. Build it from replicated properties, or from what every machine can work out, like the vehicle's velocity for a fin. Anything only the server knows makes clients push their hulls differently, and replication has to correct it.
 
 Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, and override `OnRafLoaded_Implementation` (calling Super) to broadcast its change events after a load.
 
@@ -154,7 +154,7 @@ Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, 
 
 - **Welding attachments** into the vehicle's body (see "Welding (not yet)").
 - **Helms and control panels,** and **players rewiring links.**
-- **Wings and turrets,** and part outputs such as gauges.
+- **Fins and turrets,** and part outputs such as gauges.
 - **Repair by players,** and **collision damage.**
 - **Mounting attachments during play,** and **attachments breaking off.** Attachments are actors and the vehicle collects its parts every tick, so these mainly need the gameplay for spawning, attaching and detaching, following "Spawning attachments during play". Placing attachments anywhere also needs IDs that the server assigns and replicates.
 - **Async physics:** parts update in the game-thread tick. If the project turns on async physics, they should move to the async physics tick.

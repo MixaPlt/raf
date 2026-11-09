@@ -2,12 +2,16 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "RafBiomeField.h"
 #include "RafTerrainField.h"
 #include "Tasks/Task.h"
 #include "RafWorldGenerator.generated.h"
 
 class UDynamicMeshComponent;
+class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class URafBiomeLibrary;
+class UTexture2D;
 struct FRafTerrainChunkMesh;
 
 /**
@@ -24,6 +28,9 @@ struct FRafTerrainChunkMesh;
  *  per frame as Dynamic Mesh Components. They're Static ground with the BlockAll collision preset. Every machine names
  *  them after their coordinates and makes them addressable by name. So when the network refers to a chunk, for
  *  example as the ground under a character, each machine finds its own copy of it.
+ *
+ *  With a Biome Library, the workers also paint each chunk with the surfaces of its biomes (RafTerrainMesher::PaintChunk),
+ *  and the generator gives the terrain material the surface table to read them from. See Source/Raf/Biomes/README.md.
  */
 UCLASS(Abstract)
 class ARafWorldGenerator : public AActor
@@ -44,11 +51,27 @@ public:
 	FRafTerrainSettings Terrain;
 
 	/**
-	 *  Material of the terrain. The mesh has normals and one UV channel, in meters along world X and Y, but no tangents, so
-	 *  a world-aligned (triplanar) material suits it best. Without one, the engine's default material shows.
+	 *  Material of the terrain. The mesh has normals and UV0, in meters along world X and Y, but no tangents, so a
+	 *  world-aligned (triplanar) material suits it best. Without one, the engine's default material shows. With a Biome
+	 *  Library, the generator gives it the surface table (texture parameter SurfaceTable, scalar SurfaceTableWidth), UV1
+	 *  and UV2 hold the table columns each triangle mixes, and vertex color their weights; M_Terrain reads them.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
 	TObjectPtr<UMaterialInterface> TerrainMaterial;
+
+	/**
+	 *  Sea level, depth zones, biomes and surfaces, which paint the terrain and answer URafBiomeSubsystem's questions.
+	 *  Without one the world has no biomes and the terrain shows Terrain Material as it is. Like the terrain settings,
+	 *  it must be the same on every machine.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
+	TObjectPtr<URafBiomeLibrary> BiomeLibrary;
+
+	/** Name of the terrain material's texture parameter that gets the surface table */
+	static const FName SurfaceTableParameterName;
+
+	/** Name of the terrain material's scalar parameter that gets the surface table's width, in columns */
+	static const FName SurfaceTableWidthParameterName;
 
 	/** Seed for new worlds instead of a random one. 0 picks a random seed for each new world. The raf.World.Seed console variable overrides it, and a saved world always keeps its own seed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
@@ -96,6 +119,15 @@ public:
 
 	/** Returns the terrain field, or null until the seed is known */
 	TSharedPtr<const FRafTerrainField> GetTerrainField() const { return Field; }
+
+	/** Returns the compiled biomes, or null without a Biome Library or until the seed is known */
+	TSharedPtr<const FRafBiomeField> GetBiomeField() const { return BiomeField; }
+
+	/**
+	 *  Compiles the Biome Library again and repaints every chunk on this machine, so edits to biome assets show during
+	 *  play. Returns what it did, for raf.Biomes.Rebuild.
+	 */
+	FString RebuildBiomes();
 
 	/** Returns the chunk size in use: Chunk Size rounded down to a multiple of Cell Size. 0 before play starts. */
 	int32 GetActiveChunkSize() const { return ActiveChunkSize; }
@@ -176,6 +208,19 @@ private:
 	/** Builds the terrain field for the current seed and starts streaming chunks, unless it already has */
 	void StartGenerating();
 
+	/**
+	 *  Compiles the Biome Library for the current seed, makes the surface table and the terrain material instance, and
+	 *  hands the biomes to URafBiomeSubsystem. Chunks painted before are repainted when they're next added or by
+	 *  RepaintChunks.
+	 */
+	void BuildBiomes();
+
+	/** Repaints every chunk this machine has with the current biomes and view, without touching their collision */
+	void RepaintChunks();
+
+	/** Returns the material chunks use: the terrain material instance with the surface table, or else Terrain Material */
+	UMaterialInterface* GetChunkMaterial() const;
+
 	/** Removes every chunk and drops the queue. Running builds finish on their own and are thrown away. */
 	void ClearChunks();
 
@@ -214,6 +259,23 @@ private:
 
 	/** The terrain's shape for the current seed; null until the seed is known */
 	TSharedPtr<const FRafTerrainField> Field;
+
+	/** The biomes for the current seed; null without a Biome Library or until the seed is known */
+	TSharedPtr<const FRafBiomeField> BiomeField;
+
+	/** The surface table the terrain material reads, made from BiomeField */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> SurfaceTable;
+
+	/** Terrain Material with the surface table set, which every chunk uses */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TerrainMaterialInstance;
+
+	/** What chunks are painted with: the surfaces, or a debug view */
+	ERafBiomeView PaintView = ERafBiomeView::Surfaces;
+
+	/** Goes up whenever the biomes or the view change, so chunks built before are repainted when they're added */
+	int32 PaintVersion = 0;
 
 	/** Chunks this machine has or is building */
 	TMap<FIntPoint, FChunk> Chunks;

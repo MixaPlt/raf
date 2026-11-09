@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Raf is a co-op multiplayer game: players explore the world on slow flying vehicles, which are physics-driven craft they can walk around inside and on top of while flying. It's an Unreal Engine 5.8 C++ project (one runtime module, `Raf`) started from the Third Person template. The user works in Rider.
+Raf is a co-op multiplayer game about underwater research: players crew a submarine, a physics-driven craft they walk around inside while it moves. Biomes can change vertically, with depth, as well as across the world. It's an Unreal Engine 5.8 C++ project (one runtime module, `Raf`) started from the Third Person template. The user works in Rider.
 
 What that means for code:
 - Every gameplay feature has to work for a listen server and its clients.
 - Players spend most of their time standing on moving physics bodies.
+- A place's biome depends on its depth too, so code that asks which biome a point is in passes the full position, not only X and Y.
 
 ## Working rules
 
@@ -80,14 +81,14 @@ This is the core gameplay system. `Source/Raf/Vehicles/README.md` has the detail
 - **Hull shape.** `Hull` is a `UStaticMeshComponent` by default, and only its mesh's simple collision is used (complex-as-simple meshes can't simulate). C++ subclasses swap its class with `ObjectInitializer.SetDefaultSubobjectClass<T>(ARafVehicle::HullComponentName)`; `ARafGreyboxVehicle` uses a `UBoxComponent`. So `GetHull()` returns a `UPrimitiveComponent*`.
 - **Boarding.** `ARafVehicle`'s boarding volume calls `URafVehiclePassengerComponent::EnterVehicle`/`ExitVehicle` on characters that have that component (`ARafCharacter` does). While aboard, the character's movement component uses `bStayBasedInAir`, `bBaseOnAttachmentRoot` and `bBasedMovementIgnorePhysicsBase`, so jumps keep the vehicle's momentum. The settings are restored on exit.
 - **Don't move character ticks to `TG_PostPhysics`.** Character movement already defers its based movement to a post-physics tick when the base simulates physics.
-- **Test vehicle.** `ARafGreyboxVehicle` is a floating test room built in C++: gravity off, drag, and self-righting and back-and-forth motion from `URafVehicleTestMotionComponent`. Its Blueprint `BP_GreyboxVehicle` (`Content/Vehicles`, the one placed in `Lvl_ThirdPerson`) mounts two `BP_Thruster` attachments (see Vehicle parts) and turns the back-and-forth motion off. It's the current prototype of a slow flying vehicle. Its sliding door at the back is the test interactable.
+- **Test vehicle.** `ARafGreyboxVehicle` is a floating test room built in C++: gravity off, drag, and self-righting and back-and-forth motion from `URafVehicleTestMotionComponent`. Its Blueprint `BP_GreyboxVehicle` (`Content/Vehicles`, the one placed in `Lvl_ThirdPerson`) mounts two `BP_Thruster` attachments (see Vehicle parts) and turns the back-and-forth motion off. It's the current prototype of the submarine. Its sliding door at the back is the test interactable.
 - **Networking today.** `ARafVehicle` replicates the hull's physics state with Predictive Interpolation and finer-than-default quantization. Every machine applies the vehicle's own forces (part thrust, the test motion's self-righting) from replicated state, so clients' hulls move as the server's does between updates. Each machine decides boarding locally from overlaps, and nothing about passengers is replicated.
 - **Deferred on purpose (the user's call):** impact inertia, gravity alignment to vehicle tilt, and further multiplayer smoothing (Physics Prediction, async physics, resimulation). The user's smoothing idea for passengers is to position simulated proxies relative to the vehicle; the character movement component's `ReplicatedBasedMovement` already covers much of that.
 - **Known gaps:** physics props, item drops, ragdolls and projectiles inside a vehicle hit the hull. There's no AI navigation on vehicles and no helm yet.
 
 ## Vehicle parts (`Source/Raf/VehicleParts`)
 
-Engines and thrusters now, wings and turrets later. `Source/Raf/VehicleParts/README.md` has the details; the cross-file essentials are below.
+Engines and thrusters now, fins and turrets later. `Source/Raf/VehicleParts/README.md` has the details; the cross-file essentials are below.
 
 - **Attachments are actors (the user's call).** Each attachment type is one Blueprint based on `ARafVehicleAttachment` (for example `BP_Thruster` in `Content/VehicleParts`), holding its parts, meshes and switch. Vehicles mount attachments with Child Actor components under the hull, with Set Owner ticked: the server spawns the attachment and it replicates to clients.
 - **Not welded yet (the user's call).** Attachments add no shape or mass to the vehicle, so they must have no physics collision; `ARafVehicleAttachment` warns about it. The README's "Welding (not yet)" section lists what adding welding involves, including welding again on clients.
@@ -163,13 +164,24 @@ The endless terrain, generated at runtime from a seed. `Source/Raf/World/README.
 
 - **Design (the user's call).** Each new world gets its own seed, and a saved world keeps it (see Save). The world is endless and static: nothing digs into it or builds onto it. Caves are carved by Perlin worms. There's no distant terrain: the world ends at the generation radius, and fog hides the edge.
 - **Only the seed replicates.** `ARafWorldGenerator` is abstract; its Blueprint `BP_WorldGenerator` (`Content/World`) is what gets placed in a level, and it's always relevant. The server picks `Seed` at play start, the saved world's seed first, and every machine builds identical chunks from it.
-- **Keep generation deterministic.** It uses only the seed, the settings and positions. It has its own seeded double-precision noise (not `FMath::PerlinNoise`), builds each chunk on one thread, and does no GPU work. The terrain settings, `ChunkSize` and `CellSize` must be the same on every machine.
+- **Keep generation deterministic.** It uses only the seed, the settings and positions. It has its own seeded double-precision noise (`RafTerrainNoise.h`, not `FMath::PerlinNoise`), builds each chunk on one thread, and does no GPU work. The terrain settings, `ChunkSize` and `CellSize` must be the same on every machine.
 - **Chunks are Static `UDynamicMeshComponent`s** with `BlockAll` collision, and each machine builds its own.
   - Every machine names a chunk's component after its coordinates (`TerrainChunk_X_Y`) and makes it addressable by name. A reference to a chunk, such as the ground under a character, then arrives as the receiving machine's own copy, or stays empty until that machine has built it.
   - Removing a chunk renames its component first, to free the name.
   - `ARafCharacter::PreReplication` leaves static ground that can't be referenced by name out of a character's replicated base. It's a safety net for other ground made at runtime.
   - Don't make chunks Movable. A new collision preset that should stand on terrain must block WorldStatic.
 - **Who generates where.** Every machine generates visible terrain around its own players and collision-only terrain around every vehicle. The server also keeps collision-only terrain around every other player.
+- **The deep world is next after the biomes (the user's call):** large-scale depth in the terrain (shelves, drop-offs, trenches, about 1–2 km deep).
+
+## Biomes (`Source/Raf/Biomes`)
+
+Depth zones, biomes and the surfaces that paint the terrain. `Source/Raf/Biomes/README.md` has the details; the cross-file essentials are below.
+
+- **Design (the user's call).** Depth zones (shallows down to abyss) hold everywhere, and within a zone the Temperature and Richness maps pick one of its biomes. Caves have biomes of their own. The look is realistic. Biomes change surfaces only, not the terrain's shape. Phase 1 (data, painting, greybox look, debug views) is built; the realistic material, water by depth and the deep world come next.
+- **Only the seed replicates.** `ARafWorldGenerator::BiomeLibrary` (`Content/Biomes/DA_BiomeLibrary`) is compiled with the seed into an `FRafBiomeField` on every machine, so the library must be the same on every machine. Keep it deterministic like the terrain: Raf's noise in double precision, equal weights ordered by index, and seeds from asset names rather than list order.
+- **Chunks are painted.** Worker threads paint each chunk as they build it (`RafTerrainMesher::PaintChunk`): each triangle names its four strongest surface table columns in UV1 and UV2, the same at all three corners, with weights in vertex color. Repainting changes only those, never collision. The generator gives the terrain material the surface table through the parameters `SurfaceTable` and `SurfaceTableWidth`, which are an API like reflected names.
+- **Ask the subsystem.** `URafBiomeSubsystem` (`GetBiomeAt`, `GetSurfaceAt`, `GetDepth`, `GetDepthZoneNameAt`) gives the same answers on every machine, so server RPCs can check a client's claims about a place with it. Pass full positions: depth matters.
+- **Surface rules run in C++**, so gameplay gets what's drawn. After editing biome assets during PIE, `raf.Biomes.Rebuild` repaints; `raf.Biomes.View` shows surfaces, biomes, zones or caves in debug colors.
 
 ## Save (`Source/Raf/Save`)
 
@@ -198,7 +210,7 @@ The world save: the host's world keeps its actors and players between sessions. 
 
 ## Multiplayer
 
-Players host and join over Steam (see Online). Vehicles replicate their physics state with Predictive Interpolation and apply their own forces on every machine (see Vehicles), and interaction is networked: `URafInteractorComponent` sends a Server RPC, and interactables replicate their state (`bInteractionEnabled`, `URafToggleInteractableComponent::bIsOn`). Inventories and item drops are server-owned and replicated, with requests checked by the server (see Inventory). Vehicle attachments replicate, and their parts run on the server and replicate their on/off state, health and thrust, which every machine pushes the hull with (see Vehicle parts). The world generator replicates only its seed, and every machine builds the same terrain from it (see World). The world save runs only on the server, and what it restores reaches clients through those replicated properties (see Save). Nothing else is networked yet.
+Players host and join over Steam (see Online). Vehicles replicate their physics state with Predictive Interpolation and apply their own forces on every machine (see Vehicles), and interaction is networked: `URafInteractorComponent` sends a Server RPC, and interactables replicate their state (`bInteractionEnabled`, `URafToggleInteractableComponent::bIsOn`). Inventories and item drops are server-owned and replicated, with requests checked by the server (see Inventory). Vehicle attachments replicate, and their parts run on the server and replicate their on/off state, health and thrust, which every machine pushes the hull with (see Vehicle parts). The world generator replicates only its seed, and every machine builds the same terrain and biomes from it (see World and Biomes). The world save runs only on the server, and what it restores reaches clients through those replicated properties (see Save). Nothing else is networked yet.
 
 Before writing a gameplay feature, decide and state what runs on the server, on the owning client and on every machine, what replicates, and how a client that joins late gets the current state. Then:
 - **State lives in replicated properties** (`Replicated` or `ReplicatedUsing`), not multicast RPCs, which late joiners and clients outside relevancy range miss. Multicasts are for one-off cosmetic events.

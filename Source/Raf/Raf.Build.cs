@@ -43,7 +43,8 @@ public class Raf : ModuleRules
 			"Raf/UI",
 			"Raf/Settings",
 			"Raf/Save",
-			"Raf/World"
+			"Raf/World",
+			"Raf/Biomes"
 		});
 
 		// Uncomment if you are using Slate UI

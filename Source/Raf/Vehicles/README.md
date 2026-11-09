@@ -59,7 +59,7 @@ Epic recommends one replication mode for all physics objects that interact; item
 ### Saving
 
 Every vehicle has a Raf Save component, `Save`, so the world save (`Source/Raf/Save`) keeps:
-- the hull's transform and its linear and angular velocity, so a flying vehicle carries on after a load
+- the hull's transform and its linear and angular velocity, so a swimming vehicle carries on after a load
 - the SaveGame state of its components and attachments: the parts' on/off state, health and thrust, the links, and toggles such as the greybox door
 
 Players aboard are saved relative to the vehicle, so a player who returns after it flew on comes back on its deck. Nothing about saving runs on clients: the restored hull reaches them through physics replication.

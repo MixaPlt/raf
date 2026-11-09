@@ -32,7 +32,7 @@ struct FRafVehiclePartInput
 using FRafVehiclePartInputs = TArray<FRafVehiclePartInput, TInlineAllocator<4>>;
 
 /**
- *  Base class for vehicle parts: engines and thrusters now, wings and turrets later. Parts usually live in an
+ *  Base class for vehicle parts: engines and thrusters now, fins and turrets later. Parts usually live in an
  *  attachment Blueprint (ARafVehicleAttachment) mounted on the vehicle, but can sit directly on a vehicle too.
  *
  *  A part is a primitive with no shape of its own that groups the part's pieces under it: meshes players see,

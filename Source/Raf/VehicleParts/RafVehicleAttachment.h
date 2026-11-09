@@ -7,7 +7,7 @@
 class ARafVehicle;
 
 /**
- *  Base class for vehicle attachments: engines and thrusters now, wings and turrets later. Make one Blueprint
+ *  Base class for vehicle attachments: engines and thrusters now, fins and turrets later. Make one Blueprint
  *  per attachment type and put its parts (URafVehiclePartComponent), meshes and switches in it.
  *
  *  Mount it on a vehicle with a Child Actor component under the vehicle's hull, with Set Owner ticked. The

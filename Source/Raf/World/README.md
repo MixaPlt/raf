@@ -1,6 +1,6 @@
 # World
 
-The terrain players fly over. It's generated at runtime from a seed, with hills, mountains and caves carved by Perlin worms. Every machine builds the same terrain from the seed the server picks, so the seed is the only thing that replicates. These are the user's design decisions:
+The terrain players swim over. It's generated at runtime from a seed, with hills, mountains and caves carved by Perlin worms. Every machine builds the same terrain from the seed the server picks, so the seed is the only thing that replicates. These are the user's design decisions:
 - every new world gets its own seed, and a saved world keeps it (see `Source/Raf/Save`)
 - the world is endless
 - the terrain is static: nothing digs into it or builds onto it
@@ -10,9 +10,10 @@ The terrain players fly over. It's generated at runtime from a seed, with hills,
 
 | File | What it is |
 |---|---|
-| `RafWorldGenerator` | `ARafWorldGenerator`, the actor placed in a level as `BP_WorldGenerator`. It holds the settings and the replicated seed, works out which chunks this machine needs, starts their builds and adds the finished ones as components. |
+| `RafWorldGenerator` | `ARafWorldGenerator`, the actor placed in a level as `BP_WorldGenerator`. It holds the settings and the replicated seed, works out which chunks this machine needs, starts their builds and adds the finished ones as components. With a **Biome Library**, it also compiles the biomes, makes the surface table and the terrain material instance, and repaints chunks. |
 | `RafTerrainField` | `FRafTerrainSettings` (the tunables) and `FRafTerrainField`, the terrain's shape as a density field: seeded noise for the ground, Perlin worms for the caves. |
-| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread. |
+| `RafTerrainNoise.h` | Raf's seeded noise in double precision, shared by the terrain and the biomes. Changing it changes every world, saved ones included. |
+| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, and `PaintChunk`, which paints a chunk with its biomes' surfaces (see `Source/Raf/Biomes/README.md`). |
 | `RafWorldDebug` | The `raf.World.ChunkHash` console command. Not in shipping builds. |
 
 ## How it works
@@ -26,7 +27,7 @@ The terrain players fly over. It's generated at runtime from a seed, with hills,
 | Server | Also keeps hidden, collision-only terrain within **Collision Radius** of every other player, because it runs their movement. |
 
 Nothing about chunks replicates. Each machine builds its own, and they come out identical because everything depends only on the seed, the settings and the position:
-- The noise is Raf's own: seeded, hash-based and in double precision. `FMath::PerlinNoise2D/3D` works in float, can't be seeded and repeats every 256 units.
+- The noise is Raf's own (`RafTerrainNoise.h`): seeded, hash-based and in double precision. `FMath::PerlinNoise2D/3D` works in float, can't be seeded and repeats every 256 units.
 - Each chunk is built on one thread, so the order of its triangles never depends on timing.
 - No GPU work.
 - **Chunk Size** and **Cell Size** are whole centimeters, so every sample position is exact.
@@ -72,9 +73,11 @@ A chunk is a square column, **Chunk Size** wide (32 m by default), from its deep
 
 Runtime meshes can't be Nanite: the engine builds Nanite data only in the editor. Each Dynamic Mesh Component gets Lumen cards from its bounds and takes part in hardware ray tracing. Draw cost grows with Generation Radius, because chunks have a single level of detail.
 
+With a **Biome Library**, every chunk is painted with the surfaces of its biomes as it's built: UV1 and UV2 name the surface table columns each triangle blends, and vertex color holds their weights. Every chunk shares one instance of **Terrain Material** that has the surface table set. `Source/Raf/Biomes/README.md` explains the paint, the surface table and what the material must read.
+
 ## Setting it up
 
-1. **Blueprint.** Create a Blueprint Class with parent **Raf World Generator**, saved as `Content/World/BP_WorldGenerator`. Set **Terrain Material** if you have one: a world-aligned (triplanar) material suits the mesh, which has normals and UVs in meters but no tangents. Without one, the engine's default grid material shows.
+1. **Blueprint.** Create a Blueprint Class with parent **Raf World Generator**, saved as `Content/World/BP_WorldGenerator`. Set **Biome Library** to `DA_BiomeLibrary` and **Terrain Material** to `M_Terrain` (both in `Content/Biomes`; see `Source/Raf/Biomes/README.md`). Without a library, any **Terrain Material** works: a world-aligned (triplanar) material suits the mesh, which has normals and UVs in meters but no tangents. Without a material, the engine's default grid material shows.
 2. **Test level.** File > New Level > Basic. Delete the floor and save the level as `Content/World/Lvl_WorldGenTest`.
 3. **Generator.** Place `BP_WorldGenerator` anywhere. It never moves, and it generates in world coordinates.
 4. **Vehicle and spawn.** Place `BP_GreyboxVehicle` about 300 m up (Z 30000), clear of the highest mountains, and move the Player Start inside it.
@@ -87,7 +90,7 @@ Tune the terrain in the generator's **Terrain** settings, and the radii and budg
 In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest`:
 - `LogRaf` shows the host's `world seed N (random)` and the client's `received world seed N`. Each machine then logs `the terrain around the players is ready`, with the chunk count and the average build time.
 - `raf.World.Debug 1` draws this machine's chunks: green shown, blue collision only, yellow building. It also lists the counts on screen. Run it in each window with `raf.Debug.ExecOn 0 …` and `raf.Debug.ExecOn 1 …`. The host shows blue chunks around the client.
-- `raf.World.ChunkHash X Y` builds the chunk at X, Y from scratch and logs its hash. Run it with the same X Y on both machines, for example `raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000` and then instance 1. Equal hashes mean both machines build the same terrain there.
+- `raf.World.ChunkHash X Y` builds the chunk at X, Y from scratch and logs its hash, and with a Biome Library its paint hash. Run it with the same X Y on both machines, for example `raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000` and then instance 1. Equal hashes mean both machines build and paint the same terrain there.
 - `raf.World.Seed 12345` before starting PIE gives every new world that seed. PIE continues the map's saved world by default, which keeps its own seed, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_Lvl_WorldGenTest`.
 
 ## Not done yet
@@ -96,5 +99,6 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 - **Holding players until the ground exists.** The world save holds the players and drops it restores until their ground has collision. A new player who spawns or joins far from generated terrain, or moves faster than chunks build, can still fall before their ground has collision.
 - **Ground under item drops nobody is near.** The server keeps ground only around players and vehicles, so a drop left farther away falls when its chunk unloads.
 - **Scattered detail:** rocks, plants and ruins, for example with PCG runtime generation placing prebuilt Nanite meshes on the terrain.
-- **A terrain material,** water and biomes.
+- **The realistic terrain material and water** that changes with depth: the next phases of `Source/Raf/Biomes`.
+- **The deep world (the user's call):** large-scale depth in the terrain (shelves, drop-offs, abyssal plains and trenches, about 1–2 km deep), after the biome system. Streaming by 3D distance will matter then, since a vehicle can be far above the seafloor.
 - **AI navigation on terrain:** chunks don't affect navigation.

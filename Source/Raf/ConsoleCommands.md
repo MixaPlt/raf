@@ -5,15 +5,18 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 ## Using them
 
 - **Open the console** with the backtick key (`` ` ``) in a PIE window or a development build. Shipping builds have no console, and the commands and the Inventory and Save variables are compiled out of them.
-- **Variables** (`raf.<System>.Debug` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
+- **Variables** (`raf.<System>.Debug`, `raf.Biomes.View` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
 - **Each PIE window's console acts for that window's player** and that window's world. So a command that reads "this machine" shows what that window's machine has, and one that says "host only" must run in the listen server's window.
 - **Drive every window from one console** with `raf.Debug.ExecOn <PIE instance> <command>`: instance 0 is the listen server's window, 1 the first client's, and so on.
-- **Where results go.** Commands reply in the console. The `List`, `Info` and `ChunkHash` commands also write to `LogRaf`, with `[host]` or `[client]` in front, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP).
+- **Where results go.** Commands reply in the console. The `List`, `Info`, `ChunkHash` and `Rebuild` commands also write to `LogRaf`, with `[host]` or `[client]` in front, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP).
 
 ## Quick reference
 
 | Name | Kind | Runs on | What it does |
 | --- | --- | --- | --- |
+| `raf.Biomes.Debug` | Variable | Local player | Shows the depth, zone, biomes and surfaces at the view. |
+| `raf.Biomes.View <0-4>` | Variable | Any | Paints the terrain with surfaces, or debug colors per surface, biome, zone or cave. |
+| `raf.Biomes.Rebuild` | Command | Any | Compiles the biome library again and repaints the terrain. |
 | `raf.Debug.ExecOn <instance> <command>` | Command | Editor | Runs a command as another PIE window's player. |
 | `raf.Debug.Ghost [player] [speed]` | Command | Host | Noclip for any player, at a fly speed if given. |
 | `raf.Debug.Fly [player] [speed]` | Command | Host | Flying, with collision, for any player, at a fly speed if given. |
@@ -40,7 +43,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.VehicleParts.List` | Command | Any | Lists every vehicle's parts, controls and links. |
 | `raf.World.Debug` | Variable | Any | Draws this machine's terrain chunks. |
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
-| `raf.World.ChunkHash [X Y]` | Command | Any | Builds a chunk and logs its hash. |
+| `raf.World.ChunkHash [X Y]` | Command | Any | Builds a chunk and logs its hash and paint hash. |
 
 ## General
 
@@ -69,6 +72,32 @@ raf.Debug.Walk 1
 A ghost has no collision, so it stops overlapping a vehicle's boarding volume and probably counts as having left the vehicle; Walk inside the volume should board it again.
 
 The engine's own cheats do the same for the player who types them. Outside the editor, cheats are off in multiplayer, so turn them on first: the host types `EnableCheats` then `ghost`, and a client types `ServerExec EnableCheats` then `ServerExec ghost` (without `ServerExec`, only the client's copy changes and the server pulls it back).
+
+## Biomes
+
+Source: `Source/Raf/Biomes/RafBiomeSubsystem.cpp` and `RafBiomesDebug.cpp`. See `Source/Raf/Biomes/README.md`. All three need a world generator with a Biome Library.
+
+### `raf.Biomes.Debug` (0/1)
+
+Shows, for the window's own player: the depth below sea level at the view, the depth zone, the Temperature and Richness map values, how far inside a cave the view is, and the biomes there. Where the view meets the terrain (within 200 m, through any vehicle around it), it adds the slope, the ground shape, the biomes and the surfaces, and marks the spot in yellow. With a debug view on, it lists the view's colors, each name in its color.
+
+### `raf.Biomes.View <0-4>`
+
+Repaints the terrain this machine has: 0 (the default) with the surfaces, 1 a debug color per surface, 2 per biome, 3 per depth zone, 4 caves (blue seafloor, orange caves). Magenta is ground that no biome covers. Single-process PIE windows share console variables, so every window switches.
+
+```
+raf.Biomes.View 3
+raf.Biomes.View 0
+```
+
+### `raf.Biomes.Rebuild`
+
+Compiles the world generator's Biome Library again and repaints this machine's terrain, without touching its collision, so edits to surface, biome and library assets made during PIE show at once. `LogRaf` gets any warnings about the library. Each window has its own terrain:
+
+```
+raf.Debug.ExecOn 0 raf.Biomes.Rebuild
+raf.Debug.ExecOn 1 raf.Biomes.Rebuild
+```
 
 ## Interaction
 
@@ -210,7 +239,7 @@ The seed the server uses for the next new world, instead of the world generator'
 
 ### `raf.World.ChunkHash [X Y]`
 
-Builds the terrain chunk at world position X, Y from scratch (default: under the local pawn) and logs its seed, vertex and triangle counts, hash and build time. Run it with the same X Y on the host and a client: equal hashes mean both machines build the same terrain there.
+Builds the terrain chunk at world position X, Y from scratch (default: under the local pawn) and logs its seed, vertex and triangle counts, hash and build time. With a Biome Library it also paints the chunk with its surfaces, whatever `raf.Biomes.View` shows, and logs the paint hash. Run it with the same X Y on the host and a client: equal hashes mean both machines build and paint the same terrain there.
 
 ```
 raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000

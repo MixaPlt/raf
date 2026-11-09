@@ -1,8 +1,11 @@
 #include "RafWorldGenerator.h"
+#include "RafBiomeLibrary.h"
+#include "RafBiomeSubsystem.h"
 #include "RafSaveSubsystem.h"
 #include "RafTerrainMesher.h"
 #include "RafVehicle.h"
 #include "Raf.h"
+#include "Async/ParallelFor.h"
 #include "Components/DynamicMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
@@ -14,6 +17,8 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/DateTime.h"
 #include "Net/UnrealNetwork.h"
@@ -36,6 +41,9 @@ namespace RafWorld
 		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
 	}
 }
+
+const FName ARafWorldGenerator::SurfaceTableParameterName(TEXT("SurfaceTable"));
+const FName ARafWorldGenerator::SurfaceTableWidthParameterName(TEXT("SurfaceTableWidth"));
 
 ARafWorldGenerator::ARafWorldGenerator()
 {
@@ -117,6 +125,11 @@ void ARafWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ClearChunks();
 	Field.Reset();
+	BiomeField.Reset();
+	if (URafBiomeSubsystem* const Biomes = URafBiomeSubsystem::Get(this))
+	{
+		Biomes->SetFields(nullptr, nullptr, FRafBiomeAssets(), 0);
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -180,9 +193,145 @@ void ARafWorldGenerator::StartGenerating()
 	}
 
 	Field = MakeShared<const FRafTerrainField>(Terrain, Seed);
+	BuildBiomes();
 	StreamingCountdown = 0.0f;
 	GenerationStartTime = FPlatformTime::Seconds();
 	bReportedFirstArea = false;
+}
+
+void ARafWorldGenerator::BuildBiomes()
+{
+	BiomeField.Reset();
+	FRafBiomeAssets Assets;
+
+	if (BiomeLibrary && Field.IsValid())
+	{
+		BiomeField = MakeShared<const FRafBiomeField>(*BiomeLibrary, Seed, Assets);
+
+		// one float pixel per column and row, read point by point, never filtered or compressed
+		const int32 Width = BiomeField->GetTableWidth();
+		const TArray<FLinearColor>& Pixels = BiomeField->GetTable();
+		SurfaceTable = UTexture2D::CreateTransient(Width, FRafBiomeField::TableRows, PF_A32B32G32R32F);
+		if (SurfaceTable)
+		{
+			SurfaceTable->SRGB = false;
+			SurfaceTable->Filter = TF_Nearest;
+			SurfaceTable->AddressX = TA_Clamp;
+			SurfaceTable->AddressY = TA_Clamp;
+			FTexture2DMipMap& Mip = SurfaceTable->GetPlatformData()->Mips[0];
+			void* const Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
+			FMemory::Memcpy(Data, Pixels.GetData(), Pixels.Num() * sizeof(FLinearColor));
+			Mip.BulkData.Unlock();
+			SurfaceTable->UpdateResource();
+		}
+
+		if (!TerrainMaterial)
+		{
+			UE_LOG(LogRaf, Warning, TEXT("%s: Biome Library is set but Terrain Material isn't, so the terrain shows the engine's default material instead of its surfaces. Use M_Terrain."), *GetName());
+		}
+		else
+		{
+			UTexture* ExistingTable = nullptr;
+			if (!TerrainMaterial->GetTextureParameterValue(FHashedMaterialParameterInfo(SurfaceTableParameterName), ExistingTable))
+			{
+				UE_LOG(LogRaf, Warning, TEXT("%s: Terrain Material %s has no %s texture parameter, so it can't show the biomes' surfaces. Use M_Terrain."),
+					*GetName(), *TerrainMaterial->GetName(), *SurfaceTableParameterName.ToString());
+			}
+
+			if (!TerrainMaterialInstance || TerrainMaterialInstance->Parent != TerrainMaterial)
+			{
+				TerrainMaterialInstance = UMaterialInstanceDynamic::Create(TerrainMaterial, this);
+			}
+			TerrainMaterialInstance->SetTextureParameterValue(SurfaceTableParameterName, SurfaceTable);
+			TerrainMaterialInstance->SetScalarParameterValue(SurfaceTableWidthParameterName, static_cast<float>(Width));
+		}
+
+		UE_LOG(LogRaf, Log, TEXT("%s %s: biomes from %s: %d depth zones, %d biomes, %d surfaces, sea level at %.0f m."),
+			RafWorld::MachineTag(GetWorld()), *GetName(), *BiomeLibrary->GetName(), BiomeField->GetNumZones(), BiomeField->GetNumBiomes(),
+			BiomeField->GetNumSurfaces(), BiomeField->GetSeaLevel() / 100.0);
+	}
+
+	++PaintVersion;
+
+	if (URafBiomeSubsystem* const Biomes = URafBiomeSubsystem::Get(this))
+	{
+		Biomes->SetFields(Field, BiomeField, Assets, ActiveCellSize);
+	}
+}
+
+FString ARafWorldGenerator::RebuildBiomes()
+{
+	if (!Field.IsValid())
+	{
+		return FString::Printf(TEXT("%s: there's no seed yet, so there's nothing to rebuild."), *GetName());
+	}
+	if (!BiomeLibrary)
+	{
+		return FString::Printf(TEXT("%s has no Biome Library."), *GetName());
+	}
+
+	BuildBiomes();
+	RepaintChunks();
+	return FString::Printf(TEXT("%s: compiled %s again and repainted the terrain. Warnings, if any, are in LogRaf."), *GetName(), *BiomeLibrary->GetName());
+}
+
+UMaterialInterface* ARafWorldGenerator::GetChunkMaterial() const
+{
+	if (TerrainMaterialInstance)
+	{
+		return TerrainMaterialInstance;
+	}
+	return TerrainMaterial;
+}
+
+void ARafWorldGenerator::RepaintChunks()
+{
+	if (!Field.IsValid() || !BiomeField.IsValid())
+	{
+		return;
+	}
+
+	const double StartTime = FPlatformTime::Seconds();
+	UMaterialInterface* const Material = GetChunkMaterial();
+
+	TArray<UDynamicMeshComponent*> Components;
+	TArray<UE::Geometry::FDynamicMesh3*> Meshes;
+	TArray<FVector> Origins;
+	for (const TPair<FIntPoint, FChunk>& Pair : Chunks)
+	{
+		UDynamicMeshComponent* const Component = Pair.Value.Component.Get();
+		UE::Geometry::FDynamicMesh3* const Mesh = Component ? Component->GetMesh() : nullptr;
+		if (Mesh)
+		{
+			Components.Add(Component);
+			Meshes.Add(Mesh);
+			Origins.Emplace(Pair.Key.X * static_cast<double>(ActiveChunkSize), Pair.Key.Y * static_cast<double>(ActiveChunkSize), 0.0);
+		}
+	}
+
+	// Each chunk's paint depends only on its own mesh and the fields, so they're painted in parallel. Only the paint
+	// overlays change, so the render proxy is rebuilt but the collision isn't.
+	const TSharedRef<const FRafTerrainField> TerrainField = Field.ToSharedRef();
+	const TSharedRef<const FRafBiomeField> Biomes = BiomeField.ToSharedRef();
+	const ERafBiomeView View = PaintView;
+	const int32 ChunkWidth = ActiveChunkSize;
+	const int32 Cell = ActiveCellSize;
+	ParallelFor(Meshes.Num(), [&Meshes, &Origins, &TerrainField, &Biomes, View, ChunkWidth, Cell](int32 Index)
+	{
+		RafTerrainMesher::PaintChunk(*TerrainField, *Biomes, View, Origins[Index], ChunkWidth, Cell, *Meshes[Index]);
+	});
+
+	for (UDynamicMeshComponent* const Component : Components)
+	{
+		if (Material && Component->GetMaterial(0) != Material)
+		{
+			Component->SetMaterial(0, Material);
+		}
+		Component->NotifyMeshUpdated();
+	}
+
+	UE_LOG(LogRaf, Log, TEXT("%s %s: repainted %d chunks in %.0f ms."),
+		RafWorld::MachineTag(GetWorld()), *GetName(), Components.Num(), (FPlatformTime::Seconds() - StartTime) * 1000.0);
 }
 
 void ARafWorldGenerator::ClearChunks()
@@ -208,6 +357,15 @@ void ARafWorldGenerator::Tick(float DeltaSeconds)
 
 	if (Field.IsValid())
 	{
+		// raf.Biomes.View repaints the chunks this machine has, and new ones are painted with it too
+		const ERafBiomeView RequestedView = URafBiomeSubsystem::GetRequestedView();
+		if (BiomeField.IsValid() && RequestedView != PaintView)
+		{
+			PaintView = RequestedView;
+			++PaintVersion;
+			RepaintChunks();
+		}
+
 		AddFinishedChunks();
 
 		StreamingCountdown -= DeltaSeconds;
@@ -373,9 +531,11 @@ void ARafWorldGenerator::LaunchQueuedChunks()
 		++BuildingCount;
 
 		Chunk.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION,
-			[TerrainField = Field, Key = Queued.Key, ChunkWidth = ActiveChunkSize, Cell = ActiveCellSize]() -> TSharedPtr<FRafTerrainChunkMesh>
+			[TerrainField = Field, Biomes = BiomeField, View = PaintView, Version = PaintVersion, Key = Queued.Key, ChunkWidth = ActiveChunkSize, Cell = ActiveCellSize]() -> TSharedPtr<FRafTerrainChunkMesh>
 			{
-				return RafTerrainMesher::BuildChunk(*TerrainField, Key, ChunkWidth, Cell);
+				const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(*TerrainField, Biomes.Get(), View, Key, ChunkWidth, Cell);
+				ChunkMesh->PaintVersion = Version;
+				return ChunkMesh;
 			},
 			UE::Tasks::ETaskPriority::BackgroundNormal);
 	}
@@ -432,6 +592,13 @@ void ARafWorldGenerator::AddFinishedChunks()
 				*GetName(), Key.X, Key.Y, ChunkMesh->RejectedTriangleCount);
 		}
 
+		if (Chunk.TriangleCount > 0 && BiomeField.IsValid() && ChunkMesh->PaintVersion != PaintVersion)
+		{
+			// the biomes or the view changed while the chunk was building
+			RafTerrainMesher::PaintChunk(*Field, *BiomeField, PaintView, ChunkMesh->Origin, ActiveChunkSize, ActiveCellSize, ChunkMesh->Mesh);
+			ChunkMesh->PaintVersion = PaintVersion;
+		}
+
 		if (Chunk.TriangleCount > 0)
 		{
 			const UE::Geometry::FAxisAlignedBox3d MeshBounds = ChunkMesh->Mesh.GetBounds();
@@ -481,9 +648,9 @@ UDynamicMeshComponent* ARafWorldGenerator::CreateChunkComponent(FRafTerrainChunk
 	Component->SetTangentsType(EDynamicMeshComponentTangentsMode::NoTangents);
 	Component->SetCanEverAffectNavigation(false);
 	Component->SetVisibility(bVisible);
-	if (TerrainMaterial)
+	if (UMaterialInterface* const Material = GetChunkMaterial())
 	{
-		Component->SetMaterial(0, TerrainMaterial);
+		Component->SetMaterial(0, Material);
 	}
 
 	Component->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);

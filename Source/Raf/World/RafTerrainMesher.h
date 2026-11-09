@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "RafBiomeField.h"
 
 class FRafTerrainField;
 
@@ -26,17 +27,33 @@ struct FRafTerrainChunkMesh
 	/** Hash of the vertex positions and triangles, for checking that two machines built the same terrain */
 	uint32 Hash = 0;
 
-	/** Seconds the build took */
+	/** Hash of the paint, for checking that two machines paint the same biomes. 0 when the chunk wasn't painted. */
+	uint32 PaintHash = 0;
+
+	/** Paint version of the world generator the chunk was painted for; see ARafWorldGenerator */
+	int32 PaintVersion = INDEX_NONE;
+
+	/** Seconds the build took, painting included */
 	double BuildSeconds = 0.0;
 };
 
-/** Builds terrain chunk meshes from a FRafTerrainField with marching cubes */
+/** Builds terrain chunk meshes from a FRafTerrainField with marching cubes, and paints them with biomes */
 namespace RafTerrainMesher
 {
 	/**
-	 *  Builds the chunk at Chunk. ChunkSize and CellSize are in centimeters, and ChunkSize must be a multiple of CellSize.
-	 *  Whole numbers keep every sample position exact, so neighbouring chunks sample the same points on their shared
-	 *  faces and meet without cracks. Safe to call on any thread, and the result depends only on the arguments.
+	 *  Builds the chunk at Chunk, and paints it with View when Biomes isn't null. ChunkSize and CellSize are in
+	 *  centimeters, and ChunkSize must be a multiple of CellSize. Whole numbers keep every sample position exact, so
+	 *  neighbouring chunks sample the same points on their shared faces and meet without cracks. Safe to call on any
+	 *  thread, and the result depends only on the arguments.
 	 */
-	TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, FIntPoint Chunk, int32 ChunkSize, int32 CellSize);
+	TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, const FRafBiomeField* Biomes, ERafBiomeView View, FIntPoint Chunk, int32 ChunkSize, int32 CellSize);
+
+	/**
+	 *  Paints a chunk's mesh, replacing any earlier paint. Each triangle gets the surface table columns of the strongest
+	 *  FRafBiomeField::MaxPaintWeights surfaces at its corners (or biomes or zones, in the debug views): UV1 holds the
+	 *  first two columns and UV2 the other two, the same at all three corners, and vertex color holds each corner's
+	 *  weights for them. Origin is the chunk's corner, which the mesh's vertices are relative to. Changes only UV1, UV2
+	 *  and the colors, so the chunk's collision stays as it is. Safe to call on any thread. Returns a hash of the paint.
+	 */
+	uint32 PaintChunk(const FRafTerrainField& Field, const FRafBiomeField& Biomes, ERafBiomeView View, const FVector& Origin, int32 ChunkSize, int32 CellSize, UE::Geometry::FDynamicMesh3& Mesh);
 }
