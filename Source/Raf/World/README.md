@@ -60,6 +60,7 @@ A chunk is a cube, **Chunk Size** on each side (32 m by default), so the world h
 - **Meshing.** Marching cubes runs at **Cell Size** (4 m) over the chunk. The user coarsened it twice, from 1 m to 2 m and then to 4 m, for a sharper look with about a sixteenth of the triangles: the triangle count grows with the square of how many cells fit in a meter. Most chunks hold only water or only rock and come out empty, without it:
   - A chunk above the ground is all water, whatever the caves do. The ground heights alone show it, so these take a fraction of a millisecond.
   - A chunk below the ground is all rock unless a tunnel comes near it, which its cave grid shows.
+  - Where the surface only grazes a cell's corner, marching cubes leaves slivers with next to no area. Physics leaves them out of the collision, and cooking the collision of a chunk with nothing else logs a warning, so `BuildChunk` leaves them out first, with the same tests. A chunk of only slivers comes out empty.
   - Empty chunks get no component, but the generator keeps track of them until they're out of range, so they aren't built again.
 - **Precision.** Vertices are relative to the chunk's corner, so meshes stay precise far from the world origin.
 - **Seams.** Neighbouring chunks sample identical points on their shared faces, so they meet without cracks. The vertices' normals come from the density field itself, so smooth shading shows no seams either, and the paint, which reads them, matches across chunks.

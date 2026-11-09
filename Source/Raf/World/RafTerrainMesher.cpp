@@ -161,6 +161,22 @@ namespace RafTerrainMesher
 			return FCrc::MemCrc32(Rounded, sizeof(Rounded), Hash);
 		}
 
+		/**
+		 *  Returns whether physics keeps the triangle A B C when it cooks a chunk's collision. The corners are relative to
+		 *  the chunk and in floats, which is how the component hands them over. These are the tests of
+		 *  UDynamicMeshComponent::GetPhysicsTriMeshData and then Chaos::CleanTrimesh. Chaos takes the first two corners the
+		 *  other way round, because it flips the winding, and in floats that can change the area it works out.
+		 */
+		bool IsCollidable(const FVector3f& A, const FVector3f& B, const FVector3f& C)
+		{
+			if (A == B || A == C || B == C)
+			{
+				return false;
+			}
+			return FVector3f::CrossProduct(A - B, A - C).SizeSquared() >= UE_SMALL_NUMBER
+				&& FVector3f::CrossProduct(B - A, B - C).SizeSquared() > UE_SMALL_NUMBER;
+		}
+
 		/** Adds Weight to Column's entry among Candidates, adding the entry when there isn't one */
 		void AddCandidate(FRafBiomeWeights& Candidates, int32 Column, float Weight)
 		{
@@ -270,10 +286,22 @@ namespace RafTerrainMesher
 			}
 			for (const FIndex3i& Triangle : MarchingCubes.Triangles)
 			{
+				// Where the surface only grazes a cell's corner, marching cubes leaves slivers with next to no area. Physics
+				// drops them from the collision, and a chunk left with nothing to collide with logs a warning, so they're
+				// dropped here as well. Too thin to see, they leave no hole in the drawn mesh either.
+				if (!IsCollidable(FVector3f(Mesh.GetVertex(Triangle.A)), FVector3f(Mesh.GetVertex(Triangle.B)), FVector3f(Mesh.GetVertex(Triangle.C))))
+				{
+					continue;
+				}
 				if (Mesh.AppendTriangle(Triangle.A, Triangle.B, Triangle.C) < 0)
 				{
 					++Result->RejectedTriangleCount;
 				}
+			}
+			if (Mesh.TriangleCount() == 0)
+			{
+				// slivers alone leave nothing to show or stand on, so the chunk is empty, like one of only water or only rock
+				Mesh.Clear();
 			}
 		}
 

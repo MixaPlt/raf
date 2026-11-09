@@ -15,7 +15,7 @@ struct FRafTerrainChunkMesh
 	/** World position of the chunk's lowest corner. Vertices are relative to it, so the mesh keeps its precision far from the world origin. */
 	FVector Origin = FVector::ZeroVector;
 
-	/** The surface, relative to Origin, with normals and UVs. Empty when the chunk is all water or all rock. */
+	/** The surface, relative to Origin, with normals and UVs. Empty when the chunk is all water or all rock, or holds only slivers too thin to collide with. */
 	UE::Geometry::FDynamicMesh3 Mesh;
 
 	/** Triangles the mesh refused because they would have made an edge with more than two faces. Each one leaves a small hole. */
@@ -41,7 +41,8 @@ namespace RafTerrainMesher
 	 *  Builds the chunk at Chunk, and paints it with View when Biomes isn't null. ChunkSize and CellSize are in
 	 *  centimeters, and ChunkSize must be a multiple of CellSize. Whole numbers keep every sample position exact, so
 	 *  neighbouring chunks sample the same points on their shared faces and meet without cracks. A chunk that's all
-	 *  water or all rock comes back empty, and quickly. With bFlatShading each triangle is lit as one flat face; either
+	 *  water or all rock comes back empty, and quickly. Triangles too thin for the collision to keep are left out, so a
+	 *  chunk holding only those comes back empty too. With bFlatShading each triangle is lit as one flat face; either
 	 *  way the vertices keep the field's smooth normals, which the paint uses. Safe to call on any thread, and the
 	 *  result depends only on the arguments.
 	 */
