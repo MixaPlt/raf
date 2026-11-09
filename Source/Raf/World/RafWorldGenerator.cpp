@@ -30,6 +30,20 @@ namespace RafWorld
 		false,
 		TEXT("Draws the terrain chunks this machine has: green shown, blue collision only, yellow building. Lists the seed and chunk counts on screen."));
 
+	TAutoConsoleVariable<bool> CVarDebugCaves(
+		TEXT("raf.World.DebugCaves"),
+		false,
+		TEXT("Draws orange points inside the caves within 150 m of the local player's view, in every direction, so the tunnel lattice shows through the rock. They're found again each time the view moves 40 m."));
+
+	/** How far from the local player's view raf.World.DebugCaves draws the caves */
+	constexpr double CaveDebugRadius = 15000.0;
+
+	/** Spacing of the points raf.World.DebugCaves tests */
+	constexpr double CaveDebugStep = 600.0;
+
+	/** How far the view moves before raf.World.DebugCaves finds its points again */
+	constexpr double CaveDebugRefresh = 4000.0;
+
 	TAutoConsoleVariable<int32> CVarWorldSeed(
 		TEXT("raf.World.Seed"),
 		0,
@@ -83,10 +97,16 @@ ARafWorldGenerator* ARafWorldGenerator::Find(const UWorld* World)
 	return nullptr;
 }
 
-FIntPoint ARafWorldGenerator::GetChunkAt(const FVector& Location) const
+FIntVector ARafWorldGenerator::GetChunkAt(const FVector& Location) const
 {
 	const double Size = ActiveChunkSize > 0 ? ActiveChunkSize : FMath::Max(ChunkSize, 1);
-	return FIntPoint(FMath::FloorToInt32(Location.X / Size), FMath::FloorToInt32(Location.Y / Size));
+	return FIntVector(FMath::FloorToInt32(Location.X / Size), FMath::FloorToInt32(Location.Y / Size), FMath::FloorToInt32(Location.Z / Size));
+}
+
+FVector ARafWorldGenerator::GetChunkOrigin(const FIntVector& Key) const
+{
+	const double Size = ActiveChunkSize;
+	return FVector(Key.X * Size, Key.Y * Size, Key.Z * Size);
 }
 
 void ARafWorldGenerator::BeginPlay()
@@ -297,7 +317,7 @@ void ARafWorldGenerator::RepaintChunks()
 	TArray<UDynamicMeshComponent*> Components;
 	TArray<UE::Geometry::FDynamicMesh3*> Meshes;
 	TArray<FVector> Origins;
-	for (const TPair<FIntPoint, FChunk>& Pair : Chunks)
+	for (const TPair<FIntVector, FChunk>& Pair : Chunks)
 	{
 		UDynamicMeshComponent* const Component = Pair.Value.Component.Get();
 		UE::Geometry::FDynamicMesh3* const Mesh = Component ? Component->GetMesh() : nullptr;
@@ -305,7 +325,7 @@ void ARafWorldGenerator::RepaintChunks()
 		{
 			Components.Add(Component);
 			Meshes.Add(Mesh);
-			Origins.Emplace(Pair.Key.X * static_cast<double>(ActiveChunkSize), Pair.Key.Y * static_cast<double>(ActiveChunkSize), 0.0);
+			Origins.Add(GetChunkOrigin(Pair.Key));
 		}
 	}
 
@@ -336,7 +356,7 @@ void ARafWorldGenerator::RepaintChunks()
 
 void ARafWorldGenerator::ClearChunks()
 {
-	for (const TPair<FIntPoint, FChunk>& Pair : Chunks)
+	for (const TPair<FIntVector, FChunk>& Pair : Chunks)
 	{
 		if (UDynamicMeshComponent* const Component = Pair.Value.Component.Get())
 		{
@@ -381,6 +401,10 @@ void ARafWorldGenerator::Tick(float DeltaSeconds)
 	if (RafWorld::CVarDebugWorld.GetValueOnGameThread())
 	{
 		DrawDebug();
+	}
+	if (RafWorld::CVarDebugCaves.GetValueOnGameThread())
+	{
+		DrawCaveDebug();
 	}
 }
 
@@ -442,37 +466,41 @@ void ARafWorldGenerator::UpdateStreaming()
 		bool bLoad = false;
 		bool bVisible = false;
 	};
-	TMap<FIntPoint, FWanted> Wanted;
+	TMap<FIntVector, FWanted> Wanted;
 
 	for (const FSource& Source : Sources)
 	{
 		const double KeepRadius = Source.Radius + UnloadMargin;
-		const FIntPoint Center = GetChunkAt(Source.Location);
+		const FIntVector Center = GetChunkAt(Source.Location);
 		const int32 Reach = FMath::CeilToInt32(KeepRadius / ActiveChunkSize);
 
-		for (int32 OffsetY = -Reach; OffsetY <= Reach; ++OffsetY)
+		// a sphere: the world has no top or bottom, so what's above and below counts as much as what's around
+		for (int32 OffsetZ = -Reach; OffsetZ <= Reach; ++OffsetZ)
 		{
-			for (int32 OffsetX = -Reach; OffsetX <= Reach; ++OffsetX)
+			for (int32 OffsetY = -Reach; OffsetY <= Reach; ++OffsetY)
 			{
-				const FIntPoint Key(Center.X + OffsetX, Center.Y + OffsetY);
-				const double Distance = GetDistanceToChunk(Source.Location, Key);
-				if (Distance > KeepRadius)
+				for (int32 OffsetX = -Reach; OffsetX <= Reach; ++OffsetX)
 				{
-					continue;
-				}
+					const FIntVector Key = Center + FIntVector(OffsetX, OffsetY, OffsetZ);
+					const double Distance = GetDistanceToChunk(Source.Location, Key);
+					if (Distance > KeepRadius)
+					{
+						continue;
+					}
 
-				FWanted& Entry = Wanted.FindOrAdd(Key);
-				Entry.Distance = FMath::Min(Entry.Distance, Distance);
-				// new chunks load within the radius, and existing ones stay until they're past the margin
-				Entry.bLoad |= Distance <= Source.Radius;
-				Entry.bVisible |= Source.bVisible;
+					FWanted& Entry = Wanted.FindOrAdd(Key);
+					Entry.Distance = FMath::Min(Entry.Distance, Distance);
+					// new chunks load within the radius, and existing ones stay until they're past the margin
+					Entry.bLoad |= Distance <= Source.Radius;
+					Entry.bVisible |= Source.bVisible;
+				}
 			}
 		}
 	}
 
 	// remove the chunks nobody is near any more, and show or hide the rest
-	TArray<FIntPoint> Unwanted;
-	for (TPair<FIntPoint, FChunk>& Pair : Chunks)
+	TArray<FIntVector> Unwanted;
+	for (TPair<FIntVector, FChunk>& Pair : Chunks)
 	{
 		const FWanted* const Entry = Wanted.Find(Pair.Key);
 		if (!Entry)
@@ -492,14 +520,14 @@ void ARafWorldGenerator::UpdateStreaming()
 			}
 		}
 	}
-	for (const FIntPoint& Key : Unwanted)
+	for (const FIntVector& Key : Unwanted)
 	{
 		RemoveChunk(Key);
 	}
 
 	// queue the missing chunks, nearest first
 	TArray<TPair<double, FQueuedChunk>> Missing;
-	for (const TPair<FIntPoint, FWanted>& Pair : Wanted)
+	for (const TPair<FIntVector, FWanted>& Pair : Wanted)
 	{
 		if (Pair.Value.bLoad && !Chunks.Contains(Pair.Key))
 		{
@@ -532,9 +560,9 @@ void ARafWorldGenerator::LaunchQueuedChunks()
 		++BuildingCount;
 
 		Chunk.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION,
-			[TerrainField = Field, Biomes = BiomeField, View = PaintView, Version = PaintVersion, Key = Queued.Key, ChunkWidth = ActiveChunkSize, Cell = ActiveCellSize]() -> TSharedPtr<FRafTerrainChunkMesh>
+			[TerrainField = Field, Biomes = BiomeField, View = PaintView, Version = PaintVersion, Key = Queued.Key, ChunkWidth = ActiveChunkSize, Cell = ActiveCellSize, bFlat = bFlatShading]() -> TSharedPtr<FRafTerrainChunkMesh>
 			{
-				const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(*TerrainField, Biomes.Get(), View, Key, ChunkWidth, Cell);
+				const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(*TerrainField, Biomes.Get(), View, Key, ChunkWidth, Cell, bFlat);
 				ChunkMesh->PaintVersion = Version;
 				return ChunkMesh;
 			},
@@ -544,8 +572,8 @@ void ARafWorldGenerator::LaunchQueuedChunks()
 
 void ARafWorldGenerator::AddFinishedChunks()
 {
-	TArray<FIntPoint> Finished;
-	for (const TPair<FIntPoint, FChunk>& Pair : Chunks)
+	TArray<FIntVector> Finished;
+	for (const TPair<FIntVector, FChunk>& Pair : Chunks)
 	{
 		if (Pair.Value.bBuilding && Pair.Value.Task.IsCompleted())
 		{
@@ -558,10 +586,10 @@ void ARafWorldGenerator::AddFinishedChunks()
 	}
 
 	// nearest first, so the ground under the players appears before the far edge
-	Finished.Sort([this](const FIntPoint& A, const FIntPoint& B) { return GetDistanceToNearestSource(A) < GetDistanceToNearestSource(B); });
+	Finished.Sort([this](const FIntVector& A, const FIntVector& B) { return GetDistanceToNearestSource(A) < GetDistanceToNearestSource(B); });
 
 	int32 AddedCount = 0;
-	for (const FIntPoint& Key : Finished)
+	for (const FIntVector& Key : Finished)
 	{
 		FChunk& Chunk = Chunks.FindChecked(Key);
 		if (!Chunk.bDiscard && AddedCount >= MaxChunksAddedPerFrame)
@@ -585,12 +613,17 @@ void ARafWorldGenerator::AddFinishedChunks()
 		TotalBuildSeconds += ChunkMesh->BuildSeconds;
 		Chunk.Hash = ChunkMesh->Hash;
 		Chunk.TriangleCount = ChunkMesh->Mesh.TriangleCount();
+		if (Chunk.TriangleCount > 0)
+		{
+			++MeshedCount;
+			MeshedBuildSeconds += ChunkMesh->BuildSeconds;
+		}
 
 		if (ChunkMesh->RejectedTriangleCount > 0 && !bReportedRejectedTriangles)
 		{
 			bReportedRejectedTriangles = true;
-			UE_LOG(LogRaf, Warning, TEXT("%s: chunk (%d, %d) dropped %d triangles that would have given an edge more than two faces, leaving small holes. Later chunks don't report this again."),
-				*GetName(), Key.X, Key.Y, ChunkMesh->RejectedTriangleCount);
+			UE_LOG(LogRaf, Warning, TEXT("%s: chunk (%d, %d, %d) dropped %d triangles that would have given an edge more than two faces, leaving small holes. Later chunks don't report this again."),
+				*GetName(), Key.X, Key.Y, Key.Z, ChunkMesh->RejectedTriangleCount);
 		}
 
 		if (Chunk.TriangleCount > 0 && BiomeField.IsValid() && ChunkMesh->PaintVersion != PaintVersion)
@@ -612,14 +645,17 @@ void ARafWorldGenerator::AddFinishedChunks()
 	if (!bReportedFirstArea && BuildingCount == 0 && QueueIndex >= Queue.Num() && BuiltCount > 0)
 	{
 		bReportedFirstArea = true;
-		UE_LOG(LogRaf, Log, TEXT("%s %s: the terrain around the players is ready: %d chunks in %.1f s, %.1f ms per chunk on a worker thread."),
-			RafWorld::MachineTag(GetWorld()), *GetName(), BuiltCount, FPlatformTime::Seconds() - GenerationStartTime, TotalBuildSeconds * 1000.0 / BuiltCount);
+		const int32 EmptyCount = BuiltCount - MeshedCount;
+		UE_LOG(LogRaf, Log, TEXT("%s %s: the terrain around the players is ready: %d chunks in %.1f s. On worker threads, the %d with terrain took %.1f ms each, and the %d empty ones %.2f ms each."),
+			RafWorld::MachineTag(GetWorld()), *GetName(), BuiltCount, FPlatformTime::Seconds() - GenerationStartTime,
+			MeshedCount, MeshedCount > 0 ? MeshedBuildSeconds * 1000.0 / MeshedCount : 0.0,
+			EmptyCount, EmptyCount > 0 ? (TotalBuildSeconds - MeshedBuildSeconds) * 1000.0 / EmptyCount : 0.0);
 	}
 }
 
-FName ARafWorldGenerator::GetChunkComponentName(const FIntPoint& Chunk)
+FName ARafWorldGenerator::GetChunkComponentName(const FIntVector& Chunk)
 {
-	return FName(*FString::Printf(TEXT("TerrainChunk_%d_%d"), Chunk.X, Chunk.Y));
+	return FName(*FString::Printf(TEXT("TerrainChunk_%d_%d_%d"), Chunk.X, Chunk.Y, Chunk.Z));
 }
 
 UDynamicMeshComponent* ARafWorldGenerator::CreateChunkComponent(FRafTerrainChunkMesh& ChunkMesh, bool bVisible)
@@ -663,7 +699,7 @@ UDynamicMeshComponent* ARafWorldGenerator::CreateChunkComponent(FRafTerrainChunk
 	return Component;
 }
 
-void ARafWorldGenerator::RemoveChunk(const FIntPoint& Key)
+void ARafWorldGenerator::RemoveChunk(const FIntVector& Key)
 {
 	FChunk* const Chunk = Chunks.Find(Key);
 	if (!Chunk)
@@ -692,17 +728,13 @@ void ARafWorldGenerator::DestroyChunkComponent(UDynamicMeshComponent* Component)
 	Component->Rename(nullptr, nullptr, REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
 }
 
-double ARafWorldGenerator::GetDistanceToChunk(const FVector& Location, const FIntPoint& Key) const
+double ARafWorldGenerator::GetDistanceToChunk(const FVector& Location, const FIntVector& Key) const
 {
-	const double Size = ActiveChunkSize;
-	const double MinX = Key.X * Size;
-	const double MinY = Key.Y * Size;
-	const double DistanceX = FMath::Max3(MinX - Location.X, 0.0, Location.X - (MinX + Size));
-	const double DistanceY = FMath::Max3(MinY - Location.Y, 0.0, Location.Y - (MinY + Size));
-	return FMath::Sqrt(DistanceX * DistanceX + DistanceY * DistanceY);
+	const FVector Min = GetChunkOrigin(Key);
+	return FMath::Sqrt(FBox(Min, Min + FVector(static_cast<double>(ActiveChunkSize))).ComputeSquaredDistanceToPoint(Location));
 }
 
-double ARafWorldGenerator::GetDistanceToNearestSource(const FIntPoint& Key) const
+double ARafWorldGenerator::GetDistanceToNearestSource(const FIntVector& Key) const
 {
 	double Nearest = TNumericLimits<double>::Max();
 	for (const FSource& Source : Sources)
@@ -723,27 +755,16 @@ void ARafWorldGenerator::DrawDebug() const
 	int32 BuildingNow = 0;
 	int64 TriangleTotal = 0;
 
-	for (const TPair<FIntPoint, FChunk>& Pair : Chunks)
+	for (const TPair<FIntVector, FChunk>& Pair : Chunks)
 	{
 		const FChunk& Chunk = Pair.Value;
 		if (Chunk.bBuilding)
 		{
 			++BuildingNow;
 
-			// a chunk being built has no bounds yet, so mark its footprint at the height of the nearest source
-			double Height = GetActorLocation().Z;
-			double Nearest = TNumericLimits<double>::Max();
-			for (const FSource& Source : Sources)
-			{
-				const double Distance = GetDistanceToChunk(Source.Location, Pair.Key);
-				if (Distance < Nearest)
-				{
-					Nearest = Distance;
-					Height = Source.Location.Z;
-				}
-			}
-			const FVector Center((Pair.Key.X + 0.5) * Size, (Pair.Key.Y + 0.5) * Size, Height);
-			DrawDebugBox(World, Center, FVector(Size * 0.5, Size * 0.5, 50.0), FColor::Yellow);
+			// a chunk being built has no mesh yet, so draw its whole cube
+			const FVector HalfSize(Size * 0.5);
+			DrawDebugBox(World, GetChunkOrigin(Pair.Key) + HalfSize, HalfSize, FColor::Yellow);
 			continue;
 		}
 
@@ -768,11 +789,69 @@ void ARafWorldGenerator::DrawDebug() const
 	if (GEngine)
 	{
 		const FString Message = Field.IsValid()
-			? FString::Printf(TEXT("%s world seed %d: %d chunks shown, %d collision only, %d empty, %d building, %d queued, %lld triangles, %.1f ms per chunk"),
+			? FString::Printf(TEXT("%s world seed %d: %d chunks shown, %d collision only, %d empty, %d building, %d queued, %lld triangles, %.1f ms per chunk with terrain, %.2f ms per empty one"),
 				RafWorld::MachineTag(World), Seed, ShownCount, CollisionOnlyCount, EmptyCount, BuildingNow, Queue.Num() - QueueIndex, TriangleTotal,
-				BuiltCount > 0 ? TotalBuildSeconds * 1000.0 / BuiltCount : 0.0)
+				MeshedCount > 0 ? MeshedBuildSeconds * 1000.0 / MeshedCount : 0.0,
+				BuiltCount > MeshedCount ? (TotalBuildSeconds - MeshedBuildSeconds) * 1000.0 / (BuiltCount - MeshedCount) : 0.0)
 			: FString::Printf(TEXT("%s world generator: waiting for the seed"), RafWorld::MachineTag(World));
 		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), 0.0f, FColor::Green, Message);
+	}
+#endif
+}
+
+void ARafWorldGenerator::DrawCaveDebug()
+{
+#if ENABLE_DRAW_DEBUG
+	const UWorld* const World = GetWorld();
+	const APlayerController* const PlayerController = GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
+	if (!Field.IsValid() || !Field->GetSettings().bCaves || !PlayerController)
+	{
+		return;
+	}
+
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	PlayerController->GetPlayerViewPoint(ViewLocation, ViewRotation);
+
+	// Sampling the caves is slow, so the points are found again only for a new field or once the view has moved on
+	if (CaveDebugField.Pin() != Field || FVector::Dist(ViewLocation, CaveDebugCenter) > RafWorld::CaveDebugRefresh)
+	{
+		CaveDebugField = Field;
+		CaveDebugCenter = ViewLocation;
+		CaveDebugPoints.Reset();
+
+		const FRafTerrainSettings& Settings = Field->GetSettings();
+		const double Step = RafWorld::CaveDebugStep;
+		const double Radius = RafWorld::CaveDebugRadius;
+		const int32 Reach = FMath::CeilToInt32(Radius / Step);
+		const FVector Center = FVector(FMath::FloorToDouble(ViewLocation.X / Step), FMath::FloorToDouble(ViewLocation.Y / Step), FMath::FloorToDouble(ViewLocation.Z / Step)) * Step;
+		FRafTerrainField::FCaveCells Cells;
+		Field->GatherCaveCells(Center - FVector(Reach * Step), Center + FVector(Reach * Step), Cells);
+		for (int32 OffsetY = -Reach; OffsetY <= Reach; ++OffsetY)
+		{
+			for (int32 OffsetX = -Reach; OffsetX <= Reach; ++OffsetX)
+			{
+				const double X = Center.X + OffsetX * Step;
+				const double Y = Center.Y + OffsetY * Step;
+				const double Ground = Field->GetGroundHeight(X, Y);
+
+				// only the rock below where the caves begin holds caves to draw
+				const double CavesTop = Ground - Settings.CaveMinDepth;
+				for (int32 OffsetZ = -Reach; OffsetZ <= Reach; ++OffsetZ)
+				{
+					const FVector Point(X, Y, Center.Z + OffsetZ * Step);
+					if (Point.Z <= CavesTop && FVector::DistSquared(Point, ViewLocation) <= Radius * Radius && Field->GetCaveDistance(Point, Ground, &Cells) < 0.0)
+					{
+						CaveDebugPoints.Add(Point);
+					}
+				}
+			}
+		}
+	}
+
+	for (const FVector& Point : CaveDebugPoints)
+	{
+		DrawDebugPoint(World, Point, 6.0f, FColor::Orange);
 	}
 #endif
 }

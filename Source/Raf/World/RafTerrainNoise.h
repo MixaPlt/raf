@@ -211,7 +211,7 @@ namespace RafTerrainNoise
 		return FMath::Min(A, B) - H * H * Smoothing * 0.25;
 	}
 
-	/** Small deterministic random number generator (SplitMix64), for placing worms */
+	/** Small deterministic random number generator (SplitMix64) */
 	struct FRandom
 	{
 		uint64 State;

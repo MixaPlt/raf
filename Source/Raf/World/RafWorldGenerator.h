@@ -21,11 +21,13 @@ struct FRafTerrainChunkMesh;
  *  The server picks the seed at play start and replicates it, and every machine builds the same terrain from it. Only
  *  the seed replicates: the chunks are built by each machine for itself and never sent. Each machine generates
  *  visible terrain within Generation Radius of its local players, and hidden, collision-only terrain within Collision
- *  Radius of what it simulates without seeing: on the server other players, and on every machine vehicles.
+ *  Radius of what it simulates without seeing: on the server other players, and on every machine vehicles. Both
+ *  radii reach in every direction, up and down too.
  *
- *  The world is generated in chunks: square columns Chunk Size wide, from the deepest cave to the highest peak.
- *  Worker threads build each chunk with marching cubes (RafTerrainMesher), and the generator adds a few finished ones
- *  per frame as Dynamic Mesh Components. They're Static ground with the BlockAll collision preset. Every machine names
+ *  The world is generated in chunks: cubes Chunk Size on each side, so it has no top or bottom. Chunks of only water
+ *  or only rock have nothing to show and get no component. Worker threads build each chunk with marching cubes
+ *  (RafTerrainMesher), and the generator adds a few finished ones per frame as Dynamic Mesh Components. They're Static
+ *  ground with the BlockAll collision preset. Every machine names
  *  them after their coordinates and makes them addressable by name. So when the network refers to a chunk, for
  *  example as the ground under a character, each machine finds its own copy of it.
  *
@@ -77,23 +79,36 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
 	int32 FixedSeed = 0;
 
-	/** Width of a chunk, the square column of terrain the world is generated, loaded and removed in. Rounded down to a multiple of Cell Size. Must be the same on every machine. */
+	/** Size of a chunk, the cube of terrain the world is generated, loaded and removed in. Rounded down to a multiple of Cell Size. Must be the same on every machine. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="800", ClampMax="12800"))
 	int32 ChunkSize = 3200;
 
-	/** Size of the cells the surface is built from. Smaller cells give more detail and cost more to generate, draw and collide with. Must be the same on every machine. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="25", ClampMax="200"))
-	int32 CellSize = 100;
+	/**
+	 *  Size of the cells the surface is built from. Smaller cells give more detail and cost more to generate, draw and
+	 *  collide with: the triangle count grows with the square of how many cells fit in a meter, so 2 m cells make about
+	 *  four times as many triangles as 4 m cells. Must be the same on every machine.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="25", ClampMax="800"))
+	int32 CellSize = 400;
 
 	/**
-	 *  Terrain is generated and shown within this distance of each local player, measured flat. There's no terrain beyond
-	 *  it, so fog should hide the edge. Keep it above the distance at which characters replicate (150 m by default), so a
-	 *  client has built the ground under every character it sees.
+	 *  Lights each terrain triangle as one flat face, so the rock shows hard facets and edges instead of smooth curves.
+	 *  It costs the same as smooth shading: the engine draws every triangle of a dynamic mesh with its own three
+	 *  vertices either way. Only the look changes, so machines may differ.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation")
+	bool bFlatShading = true;
+
+	/**
+	 *  Terrain is generated and shown within this distance of each local player, in every direction. There's no terrain
+	 *  beyond it, so fog should hide the edge. Keep it at least the distance at which characters replicate (150 m by
+	 *  default), so a client has built the ground under every character it sees. The number of chunks grows with the
+	 *  cube of this radius.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="3200"))
-	float GenerationRadius = 25000.0f;
+	float GenerationRadius = 15000.0f;
 
-	/** Hidden, collision-only terrain is kept within this distance of what a machine simulates without seeing: on the server other players, and on every machine vehicles */
+	/** Hidden, collision-only terrain is kept within this distance, in every direction, of what a machine simulates without seeing: on the server other players, and on every machine vehicles */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="3200"))
 	float CollisionRadius = 9600.0f;
 
@@ -136,7 +151,7 @@ public:
 	int32 GetActiveCellSize() const { return ActiveCellSize; }
 
 	/** Returns the coordinates of the chunk containing Location */
-	FIntPoint GetChunkAt(const FVector& Location) const;
+	FIntVector GetChunkAt(const FVector& Location) const;
 
 	/** Returns the first world generator in World, or null */
 	static ARafWorldGenerator* Find(const UWorld* World);
@@ -198,7 +213,7 @@ private:
 	/** A chunk waiting for a free worker */
 	struct FQueuedChunk
 	{
-		FIntPoint Key = FIntPoint::ZeroValue;
+		FIntVector Key = FIntVector::ZeroValue;
 		bool bVisible = false;
 	};
 
@@ -242,23 +257,34 @@ private:
 	/** Destroys a chunk's component and frees its name, so the chunk can come back under the same name */
 	void DestroyChunkComponent(UDynamicMeshComponent* Component);
 
-	/** Returns the name every machine gives the component of the chunk at Chunk, such as TerrainChunk_12_-3 */
-	static FName GetChunkComponentName(const FIntPoint& Chunk);
+	/** Returns the name every machine gives the component of the chunk at Chunk, such as TerrainChunk_12_-3_-1 */
+	static FName GetChunkComponentName(const FIntVector& Chunk);
 
 	/** Removes the chunk at Key, or marks it to be thrown away if it's still building */
-	void RemoveChunk(const FIntPoint& Key);
+	void RemoveChunk(const FIntVector& Key);
 
-	/** Returns the flat distance from Location to the nearest point of the chunk at Key */
-	double GetDistanceToChunk(const FVector& Location, const FIntPoint& Key) const;
+	/** Returns the world position of the lowest corner of the chunk at Key */
+	FVector GetChunkOrigin(const FIntVector& Key) const;
 
-	/** Returns the flat distance from the chunk at Key to the nearest source */
-	double GetDistanceToNearestSource(const FIntPoint& Key) const;
+	/** Returns the distance from Location to the nearest point of the chunk at Key */
+	double GetDistanceToChunk(const FVector& Location, const FIntVector& Key) const;
+
+	/** Returns the distance from the chunk at Key to the nearest source */
+	double GetDistanceToNearestSource(const FIntVector& Key) const;
 
 	/** Draws the chunks and lists the counts on screen, for raf.World.Debug */
 	void DrawDebug() const;
 
+	/** Draws points inside the caves around the local player, for raf.World.DebugCaves */
+	void DrawCaveDebug();
+
 	/** The terrain's shape for the current seed; null until the seed is known */
 	TSharedPtr<const FRafTerrainField> Field;
+
+	/** Points inside the caves for raf.World.DebugCaves, found around CaveDebugCenter in CaveDebugField */
+	TArray<FVector> CaveDebugPoints;
+	FVector CaveDebugCenter = FVector::ZeroVector;
+	TWeakPtr<const FRafTerrainField> CaveDebugField;
 
 	/** The biomes for the current seed; null without a Biome Library or until the seed is known */
 	TSharedPtr<const FRafBiomeField> BiomeField;
@@ -277,8 +303,8 @@ private:
 	/** Goes up whenever the biomes or the view change, so chunks built before are repainted when they're added */
 	int32 PaintVersion = 0;
 
-	/** Chunks this machine has or is building */
-	TMap<FIntPoint, FChunk> Chunks;
+	/** Chunks this machine has or is building, empty ones included */
+	TMap<FIntVector, FChunk> Chunks;
 
 	/** Chunks waiting for a free worker, nearest first, and the next one to start */
 	TArray<FQueuedChunk> Queue;
@@ -297,9 +323,11 @@ private:
 	/** Number of chunks building on worker threads */
 	int32 BuildingCount = 0;
 
-	/** Totals for the log and raf.World.Debug */
+	/** Totals for the log and raf.World.Debug: every chunk built, and the ones among them with a surface */
 	int32 BuiltCount = 0;
 	double TotalBuildSeconds = 0.0;
+	int32 MeshedCount = 0;
+	double MeshedBuildSeconds = 0.0;
 	double GenerationStartTime = 0.0;
 	bool bReportedFirstArea = false;
 	bool bReportedRejectedTriangles = false;

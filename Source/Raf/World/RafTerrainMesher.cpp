@@ -16,29 +16,131 @@ namespace RafTerrainMesher
 		/** Offset of the finite differences that give vertex normals */
 		constexpr double NormalSampleOffset = 10.0;
 
-		/** Half-height of the box used to gather cave segments at every height of a footprint */
-		constexpr double HugeHeight = 1.0e12;
-
 		/** UVs per centimeter: one UV unit per meter. Chunk sizes are whole meters, so tiling textures continue across chunks. */
 		constexpr double UVScale = 1.0 / 100.0;
 
 		/** Columns a painted triangle mixes */
 		constexpr int32 PaintSlots = FRafBiomeField::MaxPaintWeights;
 
-		/** Returns the surface normal at Position: the direction in which the density falls fastest, toward the air */
-		FVector3f ComputeNormal(const FRafTerrainField& Field, const FVector& Position, TConstArrayView<FRafCaveSegment> Segments)
+		/**
+		 *  Cave distances (FRafTerrainField::GetCaveDistance) on a grid of FRafTerrainField::CaveGridStep around a chunk,
+		 *  blended between its points. The grid is aligned to the world, not the chunk, so neighbouring chunks blend the
+		 *  same points along their shared faces and their surfaces meet.
+		 */
+		struct FCaveGrid
 		{
-			const auto DensityAt = [&Field, Segments](const FVector& Sample)
+			int64 FirstX = 0;
+			int64 FirstY = 0;
+			int64 FirstZ = 0;
+			int32 CountX = 0;
+			int32 CountY = 0;
+			int32 CountZ = 0;
+			TArray<float> Distances;
+
+			/** Samples the caves at every grid point from Min to Max */
+			void Build(const FRafTerrainField& Field, const FVector& Min, const FVector& Max)
 			{
-				return Field.GetDensity(Sample, Field.GetGroundHeight(Sample.X, Sample.Y), Segments);
+				constexpr double Step = FRafTerrainField::CaveGridStep;
+				FirstX = FMath::FloorToInt64(Min.X / Step);
+				FirstY = FMath::FloorToInt64(Min.Y / Step);
+				FirstZ = FMath::FloorToInt64(Min.Z / Step);
+				CountX = static_cast<int32>(FMath::CeilToInt64(Max.X / Step) - FirstX) + 1;
+				CountY = static_cast<int32>(FMath::CeilToInt64(Max.Y / Step) - FirstY) + 1;
+				CountZ = static_cast<int32>(FMath::CeilToInt64(Max.Z / Step) - FirstZ) + 1;
+				Distances.SetNumUninitialized(CountX * CountY * CountZ);
+
+				// every grid point looks at the same few Voronoi cells, so their points are found once
+				FRafTerrainField::FCaveCells Cells;
+				Field.GatherCaveCells(
+					FVector(static_cast<double>(FirstX), static_cast<double>(FirstY), static_cast<double>(FirstZ)) * Step,
+					FVector(static_cast<double>(FirstX + CountX - 1), static_cast<double>(FirstY + CountY - 1), static_cast<double>(FirstZ + CountZ - 1)) * Step,
+					Cells);
+
+				for (int32 Y = 0; Y < CountY; ++Y)
+				{
+					for (int32 X = 0; X < CountX; ++X)
+					{
+						const double WorldX = static_cast<double>(FirstX + X) * Step;
+						const double WorldY = static_cast<double>(FirstY + Y) * Step;
+						const double Ground = Field.GetGroundHeight(WorldX, WorldY);
+						for (int32 Z = 0; Z < CountZ; ++Z)
+						{
+							const double WorldZ = static_cast<double>(FirstZ + Z) * Step;
+							Distances[GetIndex(X, Y, Z)] = static_cast<float>(Field.GetCaveDistance(FVector(WorldX, WorldY, WorldZ), Ground, &Cells));
+						}
+					}
+				}
+			}
+
+			int32 GetIndex(int32 X, int32 Y, int32 Z) const
+			{
+				return X + CountX * (Y + CountY * Z);
+			}
+
+			/** Returns the cave distance at Position, blended from the eight grid points around it */
+			double Sample(const FVector& Position) const
+			{
+				constexpr double Step = FRafTerrainField::CaveGridStep;
+				const double GridX = Position.X / Step - static_cast<double>(FirstX);
+				const double GridY = Position.Y / Step - static_cast<double>(FirstY);
+				const double GridZ = Position.Z / Step - static_cast<double>(FirstZ);
+				const int32 X = FMath::Clamp(FMath::FloorToInt32(GridX), 0, CountX - 2);
+				const int32 Y = FMath::Clamp(FMath::FloorToInt32(GridY), 0, CountY - 2);
+				const int32 Z = FMath::Clamp(FMath::FloorToInt32(GridZ), 0, CountZ - 2);
+				const double Tx = FMath::Clamp(GridX - X, 0.0, 1.0);
+				const double Ty = FMath::Clamp(GridY - Y, 0.0, 1.0);
+				const double Tz = FMath::Clamp(GridZ - Z, 0.0, 1.0);
+
+				// written so a grid point gives back exactly its own value
+				const auto At = [this](int32 PointX, int32 PointY, int32 PointZ) { return static_cast<double>(Distances[GetIndex(PointX, PointY, PointZ)]); };
+				const auto AlongX = [&](int32 PointY, int32 PointZ) { return (1.0 - Tx) * At(X, PointY, PointZ) + Tx * At(X + 1, PointY, PointZ); };
+				const double Low = (1.0 - Ty) * AlongX(Y, Z) + Ty * AlongX(Y + 1, Z);
+				const double High = (1.0 - Ty) * AlongX(Y, Z + 1) + Ty * AlongX(Y + 1, Z + 1);
+				return (1.0 - Tz) * Low + Tz * High;
+			}
+
+			/** Returns the lowest cave distance among the grid points in and just around the box from Min to Max */
+			double GetMinimum(const FVector& Min, const FVector& Max) const
+			{
+				constexpr double Step = FRafTerrainField::CaveGridStep;
+				const int32 X0 = FMath::Clamp(static_cast<int32>(FMath::FloorToInt64(Min.X / Step) - FirstX), 0, CountX - 1);
+				const int32 Y0 = FMath::Clamp(static_cast<int32>(FMath::FloorToInt64(Min.Y / Step) - FirstY), 0, CountY - 1);
+				const int32 Z0 = FMath::Clamp(static_cast<int32>(FMath::FloorToInt64(Min.Z / Step) - FirstZ), 0, CountZ - 1);
+				const int32 X1 = FMath::Clamp(static_cast<int32>(FMath::CeilToInt64(Max.X / Step) - FirstX), 0, CountX - 1);
+				const int32 Y1 = FMath::Clamp(static_cast<int32>(FMath::CeilToInt64(Max.Y / Step) - FirstY), 0, CountY - 1);
+				const int32 Z1 = FMath::Clamp(static_cast<int32>(FMath::CeilToInt64(Max.Z / Step) - FirstZ), 0, CountZ - 1);
+
+				double Lowest = FRafTerrainField::FarFromCaves;
+				for (int32 Z = Z0; Z <= Z1; ++Z)
+				{
+					for (int32 Y = Y0; Y <= Y1; ++Y)
+					{
+						for (int32 X = X0; X <= X1; ++X)
+						{
+							Lowest = FMath::Min(Lowest, static_cast<double>(Distances[GetIndex(X, Y, Z)]));
+						}
+					}
+				}
+				return Lowest;
+			}
+		};
+
+		/** Returns the surface normal at Position: the direction in which the density falls fastest, toward the air */
+		FVector3f ComputeNormal(const FRafTerrainField& Field, const FVector& Position, TFunctionRef<double(const FVector&)> CaveDistanceAt)
+		{
+			const auto DensityAt = [&Field, &CaveDistanceAt](const FVector& Sample)
+			{
+				return Field.GetDensity(Sample, Field.GetGroundHeight(Sample.X, Sample.Y), CaveDistanceAt(Sample));
 			};
 
-			// sampling the field itself, not the chunk's grid, gives a vertex on a shared face the same normal in both chunks
+			// sampling the field and the world-aligned cave grid, not the chunk's cells, gives a vertex on a shared face the
+			// same normal in both chunks
 			const double GroundHere = Field.GetGroundHeight(Position.X, Position.Y);
 			const FVector Up(0.0, 0.0, NormalSampleOffset);
 			const double GradientX = DensityAt(Position + FVector(NormalSampleOffset, 0.0, 0.0)) - DensityAt(Position - FVector(NormalSampleOffset, 0.0, 0.0));
 			const double GradientY = DensityAt(Position + FVector(0.0, NormalSampleOffset, 0.0)) - DensityAt(Position - FVector(0.0, NormalSampleOffset, 0.0));
-			const double GradientZ = Field.GetDensity(Position + Up, GroundHere, Segments) - Field.GetDensity(Position - Up, GroundHere, Segments);
+			const double GradientZ = Field.GetDensity(Position + Up, GroundHere, CaveDistanceAt(Position + Up))
+				- Field.GetDensity(Position - Up, GroundHere, CaveDistanceAt(Position - Up));
 
 			FVector Normal(-GradientX, -GradientY, -GradientZ);
 			if (!Normal.Normalize())
@@ -85,7 +187,7 @@ namespace RafTerrainMesher
 		};
 	}
 
-	TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, const FRafBiomeField* Biomes, ERafBiomeView View, FIntPoint Chunk, int32 ChunkSize, int32 CellSize)
+	TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, const FRafBiomeField* Biomes, ERafBiomeView View, FIntVector Chunk, int32 ChunkSize, int32 CellSize, bool bFlatShading)
 	{
 		const double StartTime = FPlatformTime::Seconds();
 
@@ -95,7 +197,8 @@ namespace RafTerrainMesher
 		const double Size = ChunkSize;
 		const double Cell = CellSize;
 		const int32 Samples = ChunkSize / CellSize + 1;
-		const FVector Origin(Chunk.X * Size, Chunk.Y * Size, 0.0);
+		const FVector Origin(Chunk.X * Size, Chunk.Y * Size, Chunk.Z * Size);
+		const FVector Top = Origin + FVector(Size);
 		Result->Origin = Origin;
 
 		// ground heights at every cell corner of the footprint, including the edges it shares with its neighbours
@@ -114,69 +217,41 @@ namespace RafTerrainMesher
 			}
 		}
 
-		// every cave segment that can reach the footprint, at any height
-		TArray<FRafCaveSegment> Segments;
-		Field.GatherCaveSegments(FBox(FVector(Origin.X, Origin.Y, -HugeHeight), FVector(Origin.X + Size, Origin.Y + Size, HugeHeight)), Segments);
+		// Above the ground there's only water, whatever the caves do, and below it only rock, except where a cave comes
+		// near enough to round into the rock. So a chunk holds a surface only where it reaches the ground or a cave, and
+		// the rest are all water or all rock. Chunks above the ground are the most common and are done here.
+		const bool bAboveGround = Origin.Z > MaxGround + Cell;
+		bool bHasSurface = !bAboveGround && Top.Z >= MinGround - Cell;
 
-		// The surface lies within the ground's height range or along a tunnel wall, so every other cube is all air or all
-		// rock. Tunnels carve nothing above the ground, so their boxes stop there.
-		const double SurfaceTop = MaxGround + Cell;
-		const double GroundBottom = MinGround - Cell;
-		const double TunnelMargin = Field.GetSettings().CaveEdgeRounding + Cell;
-		TArray<FBox> TunnelBoxes;
-		double SurfaceBottom = GroundBottom;
-		for (const FRafCaveSegment& Segment : Segments)
+		// cave distances on a grid over the chunk, a step beyond it so the normals' samples stay inside
+		const bool bCaves = Field.GetSettings().bCaves && !bAboveGround;
+		FCaveGrid Caves;
+		if (bCaves)
 		{
-			const double Grow = FMath::Max(Segment.StartRadius, Segment.EndRadius) + TunnelMargin;
-			FBox TunnelBox = FBox(Segment.Start.ComponentMin(Segment.End), Segment.Start.ComponentMax(Segment.End)).ExpandBy(Grow);
-			TunnelBox.Max.Z = FMath::Min(TunnelBox.Max.Z, SurfaceTop);
-			if (TunnelBox.Max.Z > TunnelBox.Min.Z)
-			{
-				TunnelBoxes.Add(TunnelBox);
-				SurfaceBottom = FMath::Min(SurfaceBottom, TunnelBox.Min.Z);
-			}
+			constexpr double Margin = FRafTerrainField::CaveGridStep;
+			Caves.Build(Field, Origin - FVector(Margin), Top + FVector(Margin));
+
+			// blending never goes below the lowest grid point around it, so a chunk no cave comes near is all rock
+			const double CaveNear = Field.GetSettings().CaveEdgeRounding + FRafTerrainField::CaveGridStep;
+			bHasSurface = bHasSurface || Caves.GetMinimum(Origin, Top) <= CaveNear;
 		}
+		const auto CaveDistanceAt = [&Caves, bCaves](const FVector& Position)
+		{
+			return bCaves ? Caves.Sample(Position) : FRafTerrainField::FarFromCaves;
+		};
 
 		FDynamicMesh3& Mesh = Result->Mesh;
-		TArray<FRafCaveSegment> CubeSegments;
-		const int64 LowestCube = FMath::FloorToInt64(SurfaceBottom / Size);
-		const int64 HighestCube = FMath::FloorToInt64(SurfaceTop / Size);
-
-		for (int64 Cube = LowestCube; Cube <= HighestCube; ++Cube)
+		if (bHasSurface)
 		{
-			const double Bottom = static_cast<double>(Cube) * Size;
-			const FBox CubeBox(FVector(Origin.X, Origin.Y, Bottom), FVector(Origin.X + Size, Origin.Y + Size, Bottom + Size));
-
-			bool bHasSurface = Bottom <= SurfaceTop && Bottom + Size >= GroundBottom;
-			for (int32 Index = 0; !bHasSurface && Index < TunnelBoxes.Num(); ++Index)
-			{
-				bHasSurface = TunnelBoxes[Index].Intersect(CubeBox);
-			}
-			if (!bHasSurface)
-			{
-				continue;
-			}
-
-			CubeSegments.Reset();
-			for (const FRafCaveSegment& Segment : Segments)
-			{
-				if (Segment.Bounds.Intersect(CubeBox))
-				{
-					CubeSegments.Add(Segment);
-				}
-			}
-
 			FMarchingCubes MarchingCubes;
-			// marching cubes makes (width / cube size) + 1 cells along each axis, so stopping one cell short covers exactly the cube
-			MarchingCubes.Bounds = FAxisAlignedBox3d(
-				FVector3d(Origin.X, Origin.Y, Bottom),
-				FVector3d(Origin.X + Size - Cell, Origin.Y + Size - Cell, Bottom + Size - Cell));
+			// marching cubes makes (width / cube size) + 1 cells along each axis, so stopping one cell short covers exactly the chunk
+			MarchingCubes.Bounds = FAxisAlignedBox3d(Origin, Top - FVector(Cell));
 			MarchingCubes.CubeSize = Cell;
 			MarchingCubes.IsoValue = 0.0;
 			MarchingCubes.RootMode = ERootfindingModes::SingleLerp;
 			// the whole chunk is already one worker task, and one thread keeps the output order the same on every machine
 			MarchingCubes.bParallelCompute = false;
-			MarchingCubes.Implicit = [&Field, &GroundHeights, &CubeSegments, Origin, Cell, Samples](FVector3d Position) -> double
+			MarchingCubes.Implicit = [&Field, &GroundHeights, &CaveDistanceAt, Origin, Cell, Samples](FVector3d Position) -> double
 			{
 				// corners lie exactly on the footprint's sample grid, where the ground height is already known
 				const int32 X = FMath::RoundToInt32((Position.X - Origin.X) / Cell);
@@ -184,21 +259,18 @@ namespace RafTerrainMesher
 				const bool bOnGrid = X >= 0 && X < Samples && Y >= 0 && Y < Samples
 					&& Position.X == Origin.X + Cell * X && Position.Y == Origin.Y + Cell * Y;
 				const double Ground = bOnGrid ? GroundHeights[X + Y * Samples] : Field.GetGroundHeight(Position.X, Position.Y);
-				return Field.GetDensity(Position, Ground, CubeSegments);
+				return Field.GetDensity(Position, Ground, CaveDistanceAt(Position));
 			};
 			MarchingCubes.Generate();
-			++Result->CubeCount;
 
-			// Each cube keeps its own vertices. The ones on a face shared with another cube or chunk sit at identical
-			// positions, so no crack shows.
-			const int32 FirstVertex = Mesh.MaxVertexID();
+			// The vertices on a face shared with another chunk sit at identical positions in both, so no crack shows
 			for (const FVector3d& Vertex : MarchingCubes.Vertices)
 			{
 				Mesh.AppendVertex(Vertex - Origin);
 			}
 			for (const FIndex3i& Triangle : MarchingCubes.Triangles)
 			{
-				if (Mesh.AppendTriangle(Triangle.A + FirstVertex, Triangle.B + FirstVertex, Triangle.C + FirstVertex) < 0)
+				if (Mesh.AppendTriangle(Triangle.A, Triangle.B, Triangle.C) < 0)
 				{
 					++Result->RejectedTriangleCount;
 				}
@@ -211,18 +283,45 @@ namespace RafTerrainMesher
 			FDynamicMeshNormalOverlay* const Normals = Mesh.Attributes()->PrimaryNormals();
 			FDynamicMeshUVOverlay* const UVs = Mesh.Attributes()->PrimaryUV();
 
-			// nothing was removed from the mesh, so vertex IDs are dense and each vertex's element ID equals its vertex ID
+			// The field's normal at a vertex is smooth and the same in every chunk that shares the vertex. The vertices keep
+			// it for the paint, so the paint matches across chunks however the triangles are lit. Nothing was removed from
+			// the mesh, so vertex IDs are dense and each vertex's element ID equals its vertex ID.
+			Mesh.EnableVertexNormals(FVector3f::UpVector);
 			for (int32 VertexID = 0; VertexID < Mesh.MaxVertexID(); ++VertexID)
 			{
 				const FVector3d Local = Mesh.GetVertex(VertexID);
-				Normals->AppendElement(ComputeNormal(Field, Origin + Local, Segments));
+				const FVector3f Normal = ComputeNormal(Field, Origin + Local, CaveDistanceAt);
+				Mesh.SetVertexNormal(VertexID, Normal);
+				if (!bFlatShading)
+				{
+					Normals->AppendElement(Normal);
+				}
 				UVs->AppendElement(FVector2f(static_cast<float>(Local.X * UVScale), static_cast<float>(Local.Y * UVScale)));
 			}
 			for (const int32 TriangleID : Mesh.TriangleIndicesItr())
 			{
 				const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
-				Normals->SetTriangle(TriangleID, Triangle);
 				UVs->SetTriangle(TriangleID, Triangle);
+				if (!bFlatShading)
+				{
+					Normals->SetTriangle(TriangleID, Triangle);
+					continue;
+				}
+
+				// one normal for the whole face, turned to the side the field's normals face. Each corner gets its own
+				// element, since an overlay element belongs to one vertex.
+				const FVector3d A = Mesh.GetVertex(Triangle.A);
+				const FVector3f Smooth = Mesh.GetVertexNormal(Triangle.A) + Mesh.GetVertexNormal(Triangle.B) + Mesh.GetVertexNormal(Triangle.C);
+				FVector3f Face(FVector3d::CrossProduct(Mesh.GetVertex(Triangle.B) - A, Mesh.GetVertex(Triangle.C) - A));
+				if (!Face.Normalize())
+				{
+					Face = Smooth.GetSafeNormal(UE_SMALL_NUMBER, FVector3f::UpVector);
+				}
+				else if (FVector3f::DotProduct(Face, Smooth) < 0.0f)
+				{
+					Face = -Face;
+				}
+				Normals->SetTriangle(TriangleID, FIndex3i(Normals->AppendElement(Face), Normals->AppendElement(Face), Normals->AppendElement(Face)));
 			}
 		}
 
@@ -291,19 +390,30 @@ namespace RafTerrainMesher
 			return Shapes[X + Y * Samples];
 		};
 
-		// each vertex's normal, from whichever corner of a triangle names it
-		const FDynamicMeshNormalOverlay* const Normals = Mesh.Attributes()->PrimaryNormals();
+		// Each vertex's normal: the smooth one from the field that BuildChunk keeps on the vertices, which matches across
+		// chunks even when the triangles are lit flat. A mesh without them falls back to whichever corner names the vertex.
 		TArray<FVector3f> VertexNormals;
 		VertexNormals.Init(FVector3f::UpVector, Mesh.MaxVertexID());
-		for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+		if (Mesh.HasVertexNormals())
 		{
-			const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
-			const FIndex3i Elements = Normals->GetTriangle(TriangleID);
-			for (int32 Corner = 0; Corner < 3; ++Corner)
+			for (const int32 VertexID : Mesh.VertexIndicesItr())
 			{
-				if (Elements[Corner] >= 0)
+				VertexNormals[VertexID] = Mesh.GetVertexNormal(VertexID);
+			}
+		}
+		else
+		{
+			const FDynamicMeshNormalOverlay* const Normals = Mesh.Attributes()->PrimaryNormals();
+			for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+			{
+				const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
+				const FIndex3i Elements = Normals->GetTriangle(TriangleID);
+				for (int32 Corner = 0; Corner < 3; ++Corner)
 				{
-					VertexNormals[Triangle[Corner]] = Normals->GetElement(Elements[Corner]);
+					if (Elements[Corner] >= 0)
+					{
+						VertexNormals[Triangle[Corner]] = Normals->GetElement(Elements[Corner]);
+					}
 				}
 			}
 		}

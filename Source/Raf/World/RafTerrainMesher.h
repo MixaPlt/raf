@@ -6,20 +6,17 @@
 
 class FRafTerrainField;
 
-/** One generated terrain chunk: a square column of the world, from its deepest cave to its highest peak */
+/** One generated terrain chunk: a cube of the world, the chunk size on each side */
 struct FRafTerrainChunkMesh
 {
-	/** Chunk coordinates: the chunk covers X to X+1 and Y to Y+1, times the chunk size */
-	FIntPoint Chunk = FIntPoint::ZeroValue;
+	/** Chunk coordinates: the chunk covers X to X+1, Y to Y+1 and Z to Z+1, times the chunk size */
+	FIntVector Chunk = FIntVector::ZeroValue;
 
-	/** World position of the chunk's corner. Vertices are relative to it, so the mesh keeps its precision far from the world origin. */
+	/** World position of the chunk's lowest corner. Vertices are relative to it, so the mesh keeps its precision far from the world origin. */
 	FVector Origin = FVector::ZeroVector;
 
-	/** The surface, relative to Origin, with normals and UVs. Empty when the chunk is all air or all rock. */
+	/** The surface, relative to Origin, with normals and UVs. Empty when the chunk is all water or all rock. */
 	UE::Geometry::FDynamicMesh3 Mesh;
-
-	/** Number of chunk-sized cubes that were meshed. Cubes of only air or only rock are skipped. */
-	int32 CubeCount = 0;
 
 	/** Triangles the mesh refused because they would have made an edge with more than two faces. Each one leaves a small hole. */
 	int32 RejectedTriangleCount = 0;
@@ -43,16 +40,18 @@ namespace RafTerrainMesher
 	/**
 	 *  Builds the chunk at Chunk, and paints it with View when Biomes isn't null. ChunkSize and CellSize are in
 	 *  centimeters, and ChunkSize must be a multiple of CellSize. Whole numbers keep every sample position exact, so
-	 *  neighbouring chunks sample the same points on their shared faces and meet without cracks. Safe to call on any
-	 *  thread, and the result depends only on the arguments.
+	 *  neighbouring chunks sample the same points on their shared faces and meet without cracks. A chunk that's all
+	 *  water or all rock comes back empty, and quickly. With bFlatShading each triangle is lit as one flat face; either
+	 *  way the vertices keep the field's smooth normals, which the paint uses. Safe to call on any thread, and the
+	 *  result depends only on the arguments.
 	 */
-	TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, const FRafBiomeField* Biomes, ERafBiomeView View, FIntPoint Chunk, int32 ChunkSize, int32 CellSize);
+	TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, const FRafBiomeField* Biomes, ERafBiomeView View, FIntVector Chunk, int32 ChunkSize, int32 CellSize, bool bFlatShading);
 
 	/**
 	 *  Paints a chunk's mesh, replacing any earlier paint. Each triangle gets the surface table columns of the strongest
 	 *  FRafBiomeField::MaxPaintWeights surfaces at its corners (or biomes or zones, in the debug views): UV1 holds the
 	 *  first two columns and UV2 the other two, the same at all three corners, and vertex color holds each corner's
-	 *  weights for them. Origin is the chunk's corner, which the mesh's vertices are relative to. Changes only UV1, UV2
+	 *  weights for them. Origin is the chunk's lowest corner, which the mesh's vertices are relative to. Changes only UV1, UV2
 	 *  and the colors, so the chunk's collision stays as it is. Safe to call on any thread. Returns a hash of the paint.
 	 */
 	uint32 PaintChunk(const FRafTerrainField& Field, const FRafBiomeField& Biomes, ERafBiomeView View, const FVector& Origin, int32 ChunkSize, int32 CellSize, UE::Geometry::FDynamicMesh3& Mesh);

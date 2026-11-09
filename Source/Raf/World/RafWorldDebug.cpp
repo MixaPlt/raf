@@ -23,7 +23,7 @@ namespace RafWorldDebug
 
 	/**
 	 *  Builds the chunk at a world position from scratch and logs its hash, so two machines can check that they build
-	 *  the same terrain. Without a position it uses the local player's pawn.
+	 *  the same terrain. Without a position it uses the local player's pawn, and without a height the ground's.
 	 */
 	void ChunkHash(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
@@ -40,6 +40,8 @@ namespace RafWorldDebug
 		{
 			Location.X = FCString::Atod(*Args[0]);
 			Location.Y = FCString::Atod(*Args[1]);
+			// without a height, the chunk the ground passes through, since most chunks are empty water or rock
+			Location.Z = Args.Num() >= 3 ? FCString::Atod(*Args[2]) : Field->GetGroundHeight(Location.X, Location.Y);
 		}
 		else
 		{
@@ -47,20 +49,21 @@ namespace RafWorldDebug
 			const APawn* const Pawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 			if (!Pawn)
 			{
-				Ar.Logf(TEXT("%s raf.World.ChunkHash: no local pawn, so give a position: raf.World.ChunkHash <X> <Y>"), MachineTag(World));
+				Ar.Logf(TEXT("%s raf.World.ChunkHash: no local pawn, so give a position: raf.World.ChunkHash <X> <Y> [<Z>]"), MachineTag(World));
 				return;
 			}
 			Location = Pawn->GetActorLocation();
 		}
 
 		// painted with the surfaces whatever raf.Biomes.View shows, so the paint hash compares the same thing on every machine
-		const FIntPoint Chunk = Generator->GetChunkAt(Location);
+		const FIntVector Chunk = Generator->GetChunkAt(Location);
 		const TSharedPtr<const FRafBiomeField> Biomes = Generator->GetBiomeField();
-		const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(*Field, Biomes.Get(), ERafBiomeView::Surfaces, Chunk, Generator->GetActiveChunkSize(), Generator->GetActiveCellSize());
+		// the hash covers positions and triangles, not normals, so the shading doesn't change it
+		const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(*Field, Biomes.Get(), ERafBiomeView::Surfaces, Chunk, Generator->GetActiveChunkSize(), Generator->GetActiveCellSize(), Generator->bFlatShading);
 
 		const FString PaintText = Biomes.IsValid() ? FString::Printf(TEXT(", paint hash %08X"), ChunkMesh->PaintHash) : FString();
-		const FString Message = FString::Printf(TEXT("%s raf.World.ChunkHash: seed %d, chunk (%d, %d) at X %.0f Y %.0f: %d vertices, %d triangles, hash %08X%s, built in %.1f ms"),
-			MachineTag(World), Field->GetSeed(), Chunk.X, Chunk.Y, Location.X, Location.Y,
+		const FString Message = FString::Printf(TEXT("%s raf.World.ChunkHash: seed %d, chunk (%d, %d, %d) at X %.0f Y %.0f Z %.0f: %d vertices, %d triangles, hash %08X%s, built in %.1f ms"),
+			MachineTag(World), Field->GetSeed(), Chunk.X, Chunk.Y, Chunk.Z, Location.X, Location.Y, Location.Z,
 			ChunkMesh->Mesh.VertexCount(), ChunkMesh->Mesh.TriangleCount(), ChunkMesh->Hash, *PaintText, ChunkMesh->BuildSeconds * 1000.0);
 		Ar.Log(Message);
 		UE_LOG(LogRaf, Log, TEXT("%s"), *Message);
@@ -68,7 +71,7 @@ namespace RafWorldDebug
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice ChunkHashCommand(
 		TEXT("raf.World.ChunkHash"),
-		TEXT("raf.World.ChunkHash [X Y]: builds the terrain chunk at a world position (default: under your pawn) and logs its hash, and with biomes its paint hash. Run it on the host and a client with the same X Y, for example through raf.Debug.ExecOn; equal hashes mean both machines build and paint the same terrain."),
+		TEXT("raf.World.ChunkHash [X Y [Z]]: builds the terrain chunk at a world position (default: where your pawn is; without Z, where the ground is at X Y) and logs its hash, and with biomes its paint hash. Run it on the host and a client with the same position, for example through raf.Debug.ExecOn; equal hashes mean both machines build and paint the same terrain."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&ChunkHash));
 }
 

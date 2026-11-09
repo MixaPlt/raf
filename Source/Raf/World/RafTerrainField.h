@@ -4,7 +4,7 @@
 #include "RafTerrainField.generated.h"
 
 /**
- *  Tunables for the generated terrain: hills and mountains for the ground, and the cave worms carved through it.
+ *  Tunables for the generated terrain: hills and mountains for the ground, and the caves carved through it.
  *  ARafWorldGenerator holds one. Every machine builds the terrain from these settings and the replicated seed,
  *  so they must be the same on every machine: set them in the generator's Blueprint or in the level, never
  *  per machine or during play.
@@ -50,75 +50,76 @@ struct FRafTerrainSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Ground", meta=(ClampMin="0", ClampMax="1"))
 	float MountainCoverage = 0.35f;
 
-	/** Width of the square regions that each start their own cave worms */
+	/**
+	 *  Carves caves through the ground: tunnels along the edges of 3D Voronoi cells, where three cells meet. They form a
+	 *  lattice with four tunnels meeting at each junction, from Cave Min Depth below the ground down without end.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves")
+	bool bCaves = true;
+
+	/** Width of the Voronoi cells. The tunnels run along the cells' edges, so this sets how far apart they are. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="2000"))
-	float CaveRegionSize = 25600.0f;
+	float CaveCellSize = 9600.0f;
 
-	/** Average number of cave worms that start in each region. 0 turns caves off. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="8"))
-	float CavesPerRegion = 1.0f;
+	/** Height of the Voronoi cells. Cells flatter than they're wide make more of the tunnels level, joined by shorter shafts. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="1000"))
+	float CaveCellHeight = 4800.0f;
 
-	/** Length of the shortest cave worm */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="500"))
-	float CaveMinLength = 8000.0f;
+	/**
+	 *  Closest two cell points may come, as a share of a cell's smaller side (Cave Cell Height for flat cells). Where two
+	 *  would be closer, one of them gives way and its neighbours share out its cell, so no cell is thin enough to crowd
+	 *  tunnels together and make them meet at sharp angles. At 0 every cell keeps its point, and neighbouring points can
+	 *  come within a tenth of a cell of each other.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="1"))
+	float CaveMinPointSpacing = 0.7f;
 
-	/** Length of the longest cave worm. Longer worms make every chunk check caves from farther away, so generation slows down. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="500"))
-	float CaveMaxLength = 25000.0f;
-
-	/** Tunnel radius of the narrowest cave worm */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="50"))
-	float CaveMinRadius = 250.0f;
-
-	/** Tunnel radius of the widest cave worm */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="50"))
-	float CaveMaxRadius = 600.0f;
-
-	/** How much a tunnel's radius swells and narrows along its length, as a share of its radius */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="0.9"))
-	float CaveRadiusVariation = 0.25f;
-
-	/** Shallowest depth below the ground at which a worm starts */
+	/** Depth below the ground where the caves begin. At 0 tunnels open onto the ground; deeper, they narrow to an end beneath it. They have no lower end. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="0"))
-	float CaveMinDepth = 500.0f;
+	float CaveMinDepth = 0.0f;
 
-	/** Deepest depth below the ground at which a worm starts */
+	/** Distance over which tunnels narrow to an end where they reach Cave Min Depth */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="0"))
-	float CaveMaxDepth = 4000.0f;
+	float CaveEndLength = 1500.0f;
 
-	/** Distance along a worm over which its direction changes noticeably. Smaller values make twistier tunnels. */
+	/** Radius of the narrowest stretches of tunnel */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="50"))
+	float CaveMinRadius = 500.0f;
+
+	/** Radius of the widest stretches of tunnel */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="50"))
+	float CaveMaxRadius = 1200.0f;
+
+	/** How far noise bends the tunnels away from straight lines, as a share of Cave Cell Size */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="0.5"))
+	float CaveMeander = 0.15f;
+
+	/** Distance over which the tunnels bend and change width. Smaller values make twistier tunnels. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="500"))
 	float CaveTurnDistance = 5000.0f;
 
-	/** Steepest angle a tunnel climbs or descends at */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="Degrees", ClampMin="0", ClampMax="80"))
-	float CaveMaxSlope = 30.0f;
+	/**
+	 *  How far sharp ridges stand out from the cave walls at most, and the cracks between them sink in, as a share of
+	 *  the tunnel's radius. A second layer of ridges half as wide adds smaller crags. 0 gives smooth walls.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="1"))
+	float CaveWallRoughness = 0.3f;
 
-	/** Rounds the edges where tunnels open onto the ground and where they cross each other */
+	/** Width of the largest ridges on the cave walls. Keep it a few times the world generator's Cell Size, or the ridges are too fine for the mesh to show. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="500"))
+	float CaveWallRidgeSize = 2400.0f;
+
+	/** Rounds the edges where tunnels open onto the ground */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="0"))
 	float CaveEdgeRounding = 200.0f;
-
-	/** Length of the straight pieces a worm is built from. Shorter pieces follow its turns more smoothly and cost more to generate. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="50"))
-	float CaveSegmentLength = 200.0f;
-};
-
-/** One straight piece of a cave worm: a tunnel whose radius changes from Start to End */
-struct FRafCaveSegment
-{
-	FVector Start = FVector::ZeroVector;
-	FVector End = FVector::ZeroVector;
-	double StartRadius = 0.0;
-	double EndRadius = 0.0;
-
-	/** Everywhere this segment can change the terrain: the segment grown by its radius and FRafTerrainField::GetCaveReach */
-	FBox Bounds = FBox(ForceInit);
 };
 
 /**
  *  The terrain's shape as a density field: positive inside rock, negative in air, zero on the surface. The ground
- *  height comes from layered noise, and caves are Perlin worms carved out of the ground: each region of the world
- *  starts a few worms, and each worm is a chain of tunnel segments whose direction is steered by noise.
+ *  height comes from layered noise. Caves follow the edges of 3D Voronoi cells, with one jittered point per cell and
+ *  no two points closer than Cave Min Point Spacing allows: a point is inside a tunnel when it's within the tunnel's
+ *  radius of an edge, where three cells meet. Noise bends the tunnels, varies their width and roughens their walls
+ *  with sharp ridges, and they reach from just below the ground down without end.
  *
  *  Immutable after construction and safe to use from any thread. Every value depends only on the settings, the
  *  seed and the position asked about, never on what was generated before or on thread timing, so every machine
@@ -129,27 +130,53 @@ class FRafTerrainField
 {
 public:
 
+	/** Cave distance where there are no caves */
+	static constexpr double FarFromCaves = 1.0e6;
+
+	/**
+	 *  Spacing of the world-aligned grid chunks sample cave distances on, blending between its points. Tunnels are
+	 *  meters wide, so this keeps their shape at a fraction of the cost of sampling every point.
+	 */
+	static constexpr double CaveGridStep = 200.0;
+
 	/** Builds the field for Seed. Settings that contradict each other, such as a minimum above a maximum, are corrected. */
 	FRafTerrainField(const FRafTerrainSettings& InSettings, int32 InSeed);
 
 	/** Returns the height of the ground at X, Y, ignoring caves */
 	double GetGroundHeight(double X, double Y) const;
 
-	/** Adds every cave segment whose Bounds overlap Box to OutSegments */
-	void GatherCaveSegments(const FBox& Box, TArray<FRafCaveSegment>& OutSegments) const;
+	/** The points of a box of Voronoi cells, found once so that the many cave lookups of a chunk can share them */
+	struct FCaveCells
+	{
+		/** One cell: its point, unless the point gave way to a neighbour's (see Cave Min Point Spacing) */
+		struct FCell
+		{
+			FVector Point = FVector::ZeroVector;
+			bool bHasPoint = false;
+		};
+
+		int64 FirstX = 0;
+		int64 FirstY = 0;
+		int64 FirstZ = 0;
+		int32 CountX = 0;
+		int32 CountY = 0;
+		int32 CountZ = 0;
+		TArray<FCell> Cells;
+	};
+
+	/** Finds the cells that GetCaveDistance can look at for any position from Min to Max, to pass to it */
+	void GatherCaveCells(const FVector& Min, const FVector& Max, FCaveCells& OutCells) const;
 
 	/**
-	 *  Returns the density at Position. GroundHeight must be GetGroundHeight at Position's X and Y, and Segments must
-	 *  include every segment whose Bounds contain Position (extra segments are skipped).
+	 *  Returns how far Position is from the nearest cave wall: negative inside a tunnel, positive in rock, and
+	 *  FarFromCaves where there are no caves. GroundHeight must be GetGroundHeight at Position's X and Y. Exact but
+	 *  slow, so chunks sample it on a grid of CaveGridStep (see RafTerrainMesher). Cells, from GatherCaveCells for a box
+	 *  around Position, saves finding the cell points again; the result is the same with or without it.
 	 */
-	double GetDensity(const FVector& Position, double GroundHeight, TConstArrayView<FRafCaveSegment> Segments) const;
+	double GetCaveDistance(const FVector& Position, double GroundHeight, const FCaveCells* Cells = nullptr) const;
 
-	/**
-	 *  Distance beyond a tunnel's wall within which its segment is still considered. It covers the edge rounding plus
-	 *  a band around the surface, so a segment that's skipped can't move the surface anywhere, and neighbouring chunks
-	 *  agree along their shared faces.
-	 */
-	double GetCaveReach() const { return CaveReach; }
+	/** Returns the density at Position from the ground height at its X and Y (GetGroundHeight) and its cave distance */
+	double GetDensity(const FVector& Position, double GroundHeight, double CaveDistance) const;
 
 	/** Returns the seed the field was built with */
 	int32 GetSeed() const { return Seed; }
@@ -159,8 +186,18 @@ public:
 
 private:
 
-	/** Adds the segments of every worm that starts in region RegionX, RegionY to OutSegments */
-	void GenerateRegionWorms(int64 RegionX, int64 RegionY, TArray<FRafCaveSegment>& OutSegments) const;
+	/** Returns where the jittered point of Voronoi cell CellX, CellY, CellZ lies, if the cell keeps it */
+	FVector GetCandidatePoint(int64 CellX, int64 CellY, int64 CellZ) const;
+
+	/**
+	 *  Returns whether cell CellX, CellY, CellZ keeps its point Candidate: false when a neighbour's point is closer than
+	 *  the minimum spacing and has a higher priority. Neighbours that give way still count, so the points that are
+	 *  kept are never too close, and each cell decides from its neighbours alone.
+	 */
+	bool KeepsCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FVector& Candidate) const;
+
+	/** Sets OutPoint to the point of cell CellX, CellY, CellZ, from Cells when they hold it, and returns whether the cell has a point */
+	bool GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FCaveCells* Cells, FVector& OutPoint) const;
 
 	/** Settings after corrections */
 	FRafTerrainSettings Settings;
@@ -173,7 +210,14 @@ private:
 	uint64 MountainSeed = 0;
 	uint64 MountainMaskSeed = 0;
 	uint64 CaveSeed = 0;
+	uint64 CaveBendSeed = 0;
+	uint64 CaveWidthSeed = 0;
+	uint64 CavePrioritySeed = 0;
+	uint64 CaveRidgeSeed = 0;
 
-	/** See GetCaveReach */
-	double CaveReach = 0.0;
+	/** Layers of cells searched above and below a point's own for its nearest cell points */
+	int32 CaveVerticalReach = 1;
+
+	/** Closest two cell points may come, in centimeters, from Cave Min Point Spacing */
+	double CaveMinPointDistance = 0.0;
 };

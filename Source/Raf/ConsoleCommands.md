@@ -40,8 +40,9 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.VehicleParts.Damage <PartId> <Amount>` | Command | Host | Damages or repairs parts. |
 | `raf.VehicleParts.List` | Command | Any | Lists every vehicle's parts, controls and links. |
 | `raf.World.Debug` | Variable | Any | Draws this machine's terrain chunks. |
+| `raf.World.DebugCaves` | Variable | Any | Draws points inside the caves around the local player. |
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
-| `raf.World.ChunkHash [X Y]` | Command | Any | Builds a chunk and logs its hash and paint hash. |
+| `raf.World.ChunkHash [X Y [Z]]` | Command | Any | Builds a chunk and logs its hash and paint hash. |
 
 ## General
 
@@ -228,19 +229,25 @@ Source: `Source/Raf/World/RafWorldGenerator.cpp` and `RafWorldDebug.cpp`. See `S
 
 ### `raf.World.Debug` (0/1)
 
-Draws the terrain chunks this machine has: green shown, blue collision only, yellow building. Lists the seed and chunk counts on screen. Blue chunks show around vehicles on every machine, and around clients on the host.
+Draws the terrain chunks this machine has: green shown, blue collision only, yellow building. Lists the seed, the chunk counts and the build times on screen. Blue chunks show around vehicles on every machine, and around clients on the host. Only chunks with terrain are drawn: the empty ones, all water or all rock, are only counted.
+
+### `raf.World.DebugCaves` (0/1)
+
+Draws orange points inside the caves within 150 m of this window's view, in every direction, 6 m apart, so the tunnel lattice shows through the rock. Finding them is slow, so they're found again only when the view has moved 40 m. Both machines draw the same lattice, since it comes from the seed.
 
 ### `raf.World.Seed <seed>`
 
 The seed the server uses for the next new world, instead of the world generator's Fixed Seed or a random one. 0 (the default) means no override. A saved world keeps its own seed, and PIE continues the map's saved world by default, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_<map>`. Set it before starting PIE.
 
-### `raf.World.ChunkHash [X Y]`
+### `raf.World.ChunkHash [X Y [Z]]`
 
-Builds the terrain chunk at world position X, Y from scratch (default: under the local pawn) and logs its seed, vertex and triangle counts, hash and build time. With a Biome Library it also paints the chunk with its surfaces, whatever `raf.Biomes.View` shows, and logs the paint hash. Run it with the same X Y on the host and a client: equal hashes mean both machines build and paint the same terrain there.
+Builds the terrain chunk at world position X, Y, Z from scratch and logs its coordinates, seed, vertex and triangle counts, hash and build time. Without a position it uses the local pawn's; without Z, it takes the chunk the ground passes through at X, Y, since most chunks are empty. With a Biome Library it also paints the chunk with its surfaces, whatever `raf.Biomes.View` shows, and logs the paint hash. Run it with the same position on the host and a client: equal hashes mean both machines build and paint the same terrain there. Give a Z below the ground to check a cave chunk.
 
 ```
 raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000
 raf.Debug.ExecOn 1 raf.World.ChunkHash 1000 2000
+raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000
+raf.Debug.ExecOn 1 raf.World.ChunkHash 1000 2000 -20000
 ```
 
 ## Engine commands used in testing

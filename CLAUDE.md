@@ -162,15 +162,15 @@ The settings screen, `WBP_Settings`, has Graphics and Controls tabs and shows in
 
 The endless terrain, generated at runtime from a seed. `Source/Raf/World/README.md` has the details; the cross-file essentials are below.
 
-- **Design (the user's call).** Each new world gets its own seed, and a saved world keeps it (see Save). The world is endless and static: nothing digs into it or builds onto it. Caves are carved by Perlin worms. There's no distant terrain: the world ends at the generation radius, and fog hides the edge.
+- **Design (the user's call).** Each new world gets its own seed, and a saved world keeps it (see Save). The world is endless and static: nothing digs into it or builds onto it. Caves are tunnels along the edges of a 3D Voronoi diagram, from just below the ground down without end. Chunks are cubes, so the world has no top or bottom, and they sample caves on a world-aligned 2 m grid. There's no distant terrain: the world ends at the generation radius, a sphere around each player, and fog hides the edge. The rock is sharp and faceted: 4 m cells, flat shading, and ridged cave walls, with the seafloor left smooth.
 - **Only the seed replicates.** `ARafWorldGenerator` is abstract; its Blueprint `BP_WorldGenerator` (`Content/World`) is what gets placed in a level, and it's always relevant. The server picks `Seed` at play start, the saved world's seed first, and every machine builds identical chunks from it.
 - **Keep generation deterministic.** It uses only the seed, the settings and positions. It has its own seeded double-precision noise (`RafTerrainNoise.h`, not `FMath::PerlinNoise`), builds each chunk on one thread, and does no GPU work. The terrain settings, `ChunkSize` and `CellSize` must be the same on every machine.
 - **Chunks are Static `UDynamicMeshComponent`s** with `BlockAll` collision, and each machine builds its own.
-  - Every machine names a chunk's component after its coordinates (`TerrainChunk_X_Y`) and makes it addressable by name. A reference to a chunk, such as the ground under a character, then arrives as the receiving machine's own copy, or stays empty until that machine has built it.
+  - Every machine names a chunk's component after its coordinates (`TerrainChunk_X_Y_Z`) and makes it addressable by name. A reference to a chunk, such as the ground under a character, then arrives as the receiving machine's own copy, or stays empty until that machine has built it.
   - Removing a chunk renames its component first, to free the name.
   - `ARafCharacter::PreReplication` leaves static ground that can't be referenced by name out of a character's replicated base. It's a safety net for other ground made at runtime.
   - Don't make chunks Movable. A new collision preset that should stand on terrain must block WorldStatic.
-- **Who generates where.** Every machine generates visible terrain around its own players and collision-only terrain around every vehicle. The server also keeps collision-only terrain around every other player.
+- **Who generates where.** Every machine generates visible terrain around its own players and collision-only terrain around every vehicle. The server also keeps collision-only terrain around every other player. Each radius is a sphere: what's above and below counts too.
 - **The deep world is next after the biomes (the user's call):** large-scale depth in the terrain (shelves, drop-offs, trenches, about 1–2 km deep).
 
 ## Biomes (`Source/Raf/Biomes`)
