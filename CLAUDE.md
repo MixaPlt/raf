@@ -171,6 +171,7 @@ The endless terrain, generated at runtime from a seed. `Source/Raf/World/README.
   - `ARafCharacter::PreReplication` leaves static ground that can't be referenced by name out of a character's replicated base. It's a safety net for other ground made at runtime.
   - Don't make chunks Movable. A new collision preset that should stand on terrain must block WorldStatic.
 - **Who generates where.** Every machine generates visible terrain around its own players and collision-only terrain around every vehicle. The server also keeps collision-only terrain around every other player. Each radius is a sphere: what's above and below counts too.
+- **Underwater lighting (the user's call).** `Lvl_WorldGenTest` has no sun, sky atmosphere or clouds. A Sky Light with a uniform grey cubemap (Specified Cubemap, `GrayTextureCube`) gives a faint dark blue-green fill, and its Post Process Volume's Lumen Skylight Leaking 1 carries it into caves and interiors. The fog has the same tint, and exposure is fixed project-wide. `Lvl_ThirdPerson` keeps its daylight. The World README's Setting it up lists the values.
 - **The deep world is next after the biomes (the user's call):** large-scale depth in the terrain (shelves, drop-offs, trenches, about 1–2 km deep).
 
 ## Biomes (`Source/Raf/Biomes`)

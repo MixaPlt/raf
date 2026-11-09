@@ -99,7 +99,13 @@ With a **Biome Library**, every chunk is painted with the surfaces of its biomes
 2. **Test level.** File > New Level > Basic. Delete the floor and save the level as `Content/World/Lvl_WorldGenTest`.
 3. **Generator.** Place `BP_WorldGenerator` anywhere. It never moves, and it generates in world coordinates.
 4. **Vehicle and spawn.** Place `BP_GreyboxVehicle` clear of the ground but well within Generation Radius of it, so the terrain shows from inside, and move the Player Start inside it.
-5. **Fog.** The terrain's edge is Generation Radius away in every direction, so the fog must hide it looking up and down as well as across. On the Exponential Height Fog, set **Fog Height Falloff** to its minimum (0.001), which makes the fog even at every height, and raise **Fog Density** until the edge fades out. `Lvl_WorldGenTest` uses 0.5, which fogs 45% at 25 m, 90% at 100 m and 97% at 150 m. The fog takes the sky's color, since its own inscattering color is black.
+5. **Fog.** The terrain's edge is Generation Radius away in every direction, so the fog must hide it looking up and down as well as across. On the Exponential Height Fog, set **Fog Height Falloff** to its minimum (0.001), which makes the fog even at every height, and raise **Fog Density** until the edge fades out. `Lvl_WorldGenTest` uses 0.5, which fogs 45% at 25 m, 90% at 100 m and 97% at 150 m. There's no sky for the fog to take its color from (see Lighting), so **Fog Inscattering Luminance** sets it: a dark teal, (0.008, 0.022, 0.026) in `Lvl_WorldGenTest`, so the edge fades into dark water. Keep it near the brightness of lit rock, or the water glows like daylight.
+6. **Lighting (the user's call): no sun.** The world is underwater, so the level has no Directional Light, Sky Atmosphere or Volumetric Cloud. A Sky Light gives every surface a faint, even fill instead:
+   - **Source Type** Specified Cubemap with `/Engine/EngineResources/GrayTextureCube` (a uniform grey), and **Real Time Capture** off. **Light Color** then sets the tint and **Intensity** the brightness. `Lvl_WorldGenTest` uses a dark blue-green (0.27, 0.63, 0.67) at 0.5, the user's "dim, shapes readable".
+   - On the unbound Post Process Volume, Lumen Global Illumination > **Skylight Leaking** 1 lets that fill reach caves and the vehicle's inside, which Lumen would otherwise shadow.
+   - Exposure is fixed project-wide (`r.DefaultFeature.AutoExposure=False` in `Config/DefaultEngine.ini`), so darkness stays dark. A Post Process Volume that overrides exposure would undo that.
+   - Lamps, such as the vehicle's point lights, are what bring color and contrast back.
+   - The template's sky dome (`SM_SkySphere`) is still placed, but the fog hides it completely.
 
 Tune the terrain in the generator's **Terrain** settings, and the radii and budgets under **World > Generation**. Change them between plays, not during play.
 
@@ -107,6 +113,7 @@ Tune the terrain in the generator's **Terrain** settings, and the radii and budg
 
 In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest`:
 - `LogRaf` shows the host's `world seed N (random)` and the client's `received world seed N`. Each machine then logs `the terrain around the players is ready`, with the chunk count and the average build times of the chunks with terrain and of the empty ones.
+- Lighting: away from lamps, nearby rock is dimly visible in dark teal, with no sun shading, and fades into dark teal water farther off. Rock in caves and under overhangs is dim too, but never pitch black. Both windows look the same.
 - `raf.World.Debug 1` draws this machine's chunks with terrain: green shown, blue collision only, yellow building. Open water has none. It also lists the counts and build times on screen. Run it in each window with `raf.Debug.ExecOn 0 …` and `raf.Debug.ExecOn 1 …`. The host shows blue chunks around the client.
 - `raf.World.DebugCaves 1` draws orange points inside the caves within 150 m of the view, in every direction, so the tunnel lattice shows through the rock. Dive with `raf.Debug.Noclip` to follow it down. Both windows draw the same lattice.
 - Cave walls show sharp ridges and flat facets, and the seafloor shows flat facets without ridges, the same in both windows. To compare, untick **Flat Shading** on `BP_WorldGenerator` between plays for smooth shading, or set **Cave Wall Roughness** to 0 for smooth walls.

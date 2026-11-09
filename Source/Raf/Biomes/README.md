@@ -142,7 +142,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
   - an editor button that builds the arrays
   - triplanar projection, height blending, and large-scale variation against tiling
   - the table's rows 1 to 3 for each surface's tile size, slice and blend settings
-- **Water by depth** (phase 3): visibility, color, absorption and remaining sunlight per zone and biome, applied from each player's camera.
+- **Water by depth** (phase 3): visibility, color, absorption and remaining sunlight per zone and biome, applied from each player's camera. It starts from the level's underwater lighting (`Source/Raf/World/README.md`, Setting it up: Fog and Lighting): no sun, a uniform Sky Light whose color and intensity set the ambient, and fog with its own color. Those are the values it would vary by zone and biome, and remaining sunlight in the shallows would be a new light it drives.
 - **The deep world** (phase 4): large-scale depth in the terrain itself, and zones re-tuned to real depths.
 - **Later:** scattered rocks, kelp, coral and vents (PCG), research targets per biome, terrain shape per biome, ambient sound.
 - **Speed.** Painting works out the maps and rules at every vertex. If chunk builds get slow, work the maps out on the cell grid and blend them instead.
