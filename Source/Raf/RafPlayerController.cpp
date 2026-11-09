@@ -6,10 +6,16 @@
 #include "EnhancedInputSubsystems.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/FloatingPawnMovement.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/SpectatorPawn.h"
 #include "InputMappingContext.h"
+#include "Net/UnrealNetwork.h"
 #include "Blueprint/UserWidget.h"
 #include "RafInventoryScreenComponent.h"
 #include "RafPlayerCameraManager.h"
@@ -159,15 +165,168 @@ void ARafPlayerController::DoGameMenu()
 	}
 }
 
-void ARafPlayerController::ClientDebugSetMaxFlySpeed_Implementation(float Speed)
+bool ARafPlayerController::BeginNoclip(float Speed, FString& OutError)
 {
-#if !UE_BUILD_SHIPPING
-	const ACharacter* const PossessedCharacter = GetCharacter();
-	if (UCharacterMovementComponent* const Movement = PossessedCharacter ? PossessedCharacter->GetCharacterMovement() : nullptr)
+	if (!HasAuthority())
 	{
-		Movement->MaxFlySpeed = Speed;
+		OutError = TEXT("only the server changes noclip");
+		return false;
 	}
-#endif
+
+	if (IsNoclipping())
+	{
+		OutError = TEXT("already in noclip");
+		return false;
+	}
+
+	ACharacter* const Body = GetCharacter();
+	if (!IsValid(Body))
+	{
+		OutError = TEXT("has no character to leave");
+		return false;
+	}
+
+	// the spectator's own speed unless one is given, so it's above 0 either way: 0 means noclip is off
+	const AGameStateBase* const GameState = GetWorld()->GetGameState();
+	const ASpectatorPawn* const SpectatorDefaults = (GameState && GameState->SpectatorClass) ? GameState->SpectatorClass->GetDefaultObject<ASpectatorPawn>() : nullptr;
+	const UPawnMovementComponent* const SpectatorMovement = SpectatorDefaults ? SpectatorDefaults->GetMovementComponent() : nullptr;
+	const float OwnSpeed = SpectatorMovement ? SpectatorMovement->GetMaxSpeed() : 0.f;
+	if (Speed <= 0.f && OwnSpeed <= 0.f)
+	{
+		OutError = TEXT("the game mode's Spectator Class has no speed of its own, so give one");
+		return false;
+	}
+
+	NoclipSpeed = Speed > 0.f ? Speed : OwnSpeed;
+	NoclipCharacter = Body;
+
+	// the character waits where it is, out of sight and out of the way. Collision doesn't replicate, so other clients'
+	// copies keep theirs, but the server's, which decides where everyone goes, has none
+	if (UCharacterMovementComponent* const Movement = Body->GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		Movement->DisableMovement();
+	}
+	Body->SetActorHiddenInGame(true);
+	Body->SetActorEnableCollision(false);
+
+	// a client reports its spectator's view every quarter second; until the first report, it's where the eyes were
+	LastSpectatorSyncLocation = Body->GetPawnViewLocation();
+	LastSpectatorSyncRotation = GetControlRotation();
+
+	// unpossesses the character. The player's own machine spawns the spectator: the host's right here, a client's
+	// once the noclip speed and the loss of its pawn have both reached it (UpdateNoclipState)
+	ChangeState(NAME_Spectating);
+	ForceNetUpdate();
+
+	// the host's own menu, if open, blocks the new spectator too
+	UpdateUIInput();
+	return true;
+}
+
+bool ARafPlayerController::EndNoclip(FString& OutError)
+{
+	if (!HasAuthority() || !IsNoclipping())
+	{
+		OutError = TEXT("not in noclip");
+		return false;
+	}
+
+	ACharacter* const Body = NoclipCharacter.Get();
+	if (!IsValid(Body) || Body->IsActorBeingDestroyed())
+	{
+		// nothing should destroy a hidden character, but if something did, a new one beats staying a spectator
+		UE_LOG(LogRaf, Warning, TEXT("Noclip: the character '%s' left is gone, so they start over in a new one"), *GetName());
+		NoclipSpeed = 0.f;
+		NoclipCharacter = nullptr;
+		if (AGameModeBase* const GameMode = GetWorld()->GetAuthGameMode())
+		{
+			GameMode->RestartPlayer(this);
+		}
+		ForceNetUpdate();
+		return true;
+	}
+
+	// the character's eyes go where the spectator is: the host's camera, or the view a client last reported
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	GetPlayerViewPoint(ViewLocation, ViewRotation);
+	const FVector Destination = ViewLocation - FVector(0.0, 0.0, Body->BaseEyeHeight);
+
+	// with collision back on, the teleport looks for room nearby, and fails where there's none
+	Body->SetActorEnableCollision(true);
+	if (!Body->TeleportTo(Destination, FRotator(0.0, ViewRotation.Yaw, 0.0)))
+	{
+		Body->SetActorEnableCollision(false);
+		OutError = FString::Printf(TEXT("the character doesn't fit at %s. Fly somewhere open and try again."), *ViewLocation.ToCompactString());
+		return false;
+	}
+
+	Body->SetActorHiddenInGame(false);
+	NoclipSpeed = 0.f;
+	NoclipCharacter = nullptr;
+
+	// back to playing: Restart gives the character its default movement mode, and ClientRestart ends a client's
+	// spectating, which destroys its spectator
+	Possess(Body);
+	ForceNetUpdate();
+	return true;
+}
+
+void ARafPlayerController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	// a player controller only reaches its own player's machine
+	DOREPLIFETIME(ARafPlayerController, NoclipSpeed);
+}
+
+ASpectatorPawn* ARafPlayerController::SpawnSpectatorPawn()
+{
+	ASpectatorPawn* const Spectator = Super::SpawnSpectatorPawn();
+	if (Spectator && IsNoclipping())
+	{
+		// the engine's spectator is blocked by WorldStatic, which the terrain is
+		Spectator->SetActorEnableCollision(false);
+
+		// it starts and stops as quickly at the noclip speed as at its own
+		if (UFloatingPawnMovement* const Movement = Cast<UFloatingPawnMovement>(Spectator->GetMovementComponent()))
+		{
+			if (Movement->MaxSpeed > 0.f)
+			{
+				const float Scale = NoclipSpeed / Movement->MaxSpeed;
+				Movement->Acceleration *= Scale;
+				Movement->Deceleration *= Scale;
+			}
+			Movement->MaxSpeed = NoclipSpeed;
+		}
+	}
+
+	return Spectator;
+}
+
+void ARafPlayerController::OnRep_NoclipSpeed()
+{
+	UpdateNoclipState();
+}
+
+void ARafPlayerController::UpdateNoclipState()
+{
+	// the server changes its own state in BeginNoclip
+	if (HasAuthority() || !IsLocalPlayerController())
+	{
+		return;
+	}
+
+	// the replicated pawn and the noclip speed may arrive in either order. Spectating spawns the spectator where the
+	// camera was when the pawn went away
+	if (IsNoclipping() && !GetPawn() && !IsInState(NAME_Spectating))
+	{
+		ChangeState(NAME_Spectating);
+
+		// an open menu blocks the new spectator too
+		UpdateUIInput();
+	}
 }
 
 void ARafPlayerController::ClientReturnToMainMenuWithTextReason_Implementation(const FText& ReturnReason)
@@ -193,6 +352,13 @@ void ARafPlayerController::Destroyed()
 			Saves->StorePlayer(this);
 			Saves->SaveWorld(TEXT("player left"));
 		}
+
+		// the engine takes only a possessed pawn away with its player
+		if (ACharacter* const Body = NoclipCharacter.Get())
+		{
+			Body->Destroy();
+		}
+		NoclipCharacter = nullptr;
 	}
 
 	Super::Destroyed();
@@ -217,6 +383,7 @@ void ARafPlayerController::HandleGameMenuChanged(bool bIsOpen, ERafGameMenuPage 
 void ARafPlayerController::HandlePossessedPawnChanged(APawn* PreviousPawn, APawn* PossessedPawn)
 {
 	UpdateUIInput();
+	UpdateNoclipState();
 }
 
 void ARafPlayerController::UpdateUIInput()
@@ -245,8 +412,9 @@ void ARafPlayerController::UpdateUIInput()
 		bUIInputApplied = bWantsUIInput;
 	}
 
-	// the menu blocks every character control; the controller's own bindings, Esc among them, keep working
-	APawn* const PawnToBlock = bMenuOpen ? GetPawn() : nullptr;
+	// the menu blocks every character control, the noclip spectator's too; the controller's own bindings, Esc among
+	// them, keep working
+	APawn* const PawnToBlock = bMenuOpen ? GetPawnOrSpectator() : nullptr;
 	if (InputBlockedPawn.Get() != PawnToBlock)
 	{
 		if (APawn* const UnblockedPawn = InputBlockedPawn.Get())

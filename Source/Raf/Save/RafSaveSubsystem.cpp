@@ -3,6 +3,7 @@
 #include "RafSaveSettings.h"
 #include "RafSaveable.h"
 #include "RafWorldSaveGame.h"
+#include "RafPlayerController.h"
 #include "RafVehicle.h"
 #include "RafVehiclePassengerComponent.h"
 #include "RafWorldGenerator.h"
@@ -681,7 +682,14 @@ void URafSaveSubsystem::StorePlayer(AController* Player)
 	}
 
 	const FString* const Key = FindPlayerKey(Player);
-	APawn* const Pawn = Player ? Player->GetPawn() : nullptr;
+	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+
+	// a player in raf.Debug.Noclip has let go of their character, which waits hidden where they left it
+	if (const ARafPlayerController* const RafPlayer = Pawn ? nullptr : Cast<ARafPlayerController>(Player))
+	{
+		Pawn = RafPlayer->GetNoclipCharacter();
+	}
+
 	if (!Key || !IsValid(Pawn) || Pawn->IsActorBeingDestroyed())
 	{
 		return;

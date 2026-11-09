@@ -409,9 +409,10 @@ void ARafWorldGenerator::GatherSources(TArray<FSource>& OutSources) const
 		{
 			Location = Pawn->GetActorLocation();
 		}
-		else if (bLocal)
+		else if (bLocal || PlayerController->IsInState(NAME_Spectating))
 		{
-			// spectating or waiting to spawn: generate around the view instead
+			// spectating, as in raf.Debug.Noclip, or waiting to spawn: generate around the view instead. The server has a
+			// remote spectator's view from its client, so there's ground wherever the player takes a character back
 			FRotator Rotation;
 			PlayerController->GetPlayerViewPoint(Location, Rotation);
 		}

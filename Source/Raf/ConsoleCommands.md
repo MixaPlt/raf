@@ -18,9 +18,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.Biomes.View <0-4>` | Variable | Any | Paints the terrain with surfaces, or debug colors per surface, biome, zone or cave. |
 | `raf.Biomes.Rebuild` | Command | Any | Compiles the biome library again and repaints the terrain. |
 | `raf.Debug.ExecOn <instance> <command>` | Command | Editor | Runs a command as another PIE window's player. |
-| `raf.Debug.Ghost [player] [speed]` | Command | Host | Noclip for any player, at a fly speed if given. |
-| `raf.Debug.Fly [player] [speed]` | Command | Host | Flying, with collision, for any player, at a fly speed if given. |
-| `raf.Debug.Walk [player]` | Command | Host | Ends ghost or fly and restores the fly speed. |
+| `raf.Debug.Noclip [player] [speed]` | Command | Host | Turns a player into a spectator that flies through everything, or back. |
 | `raf.Interaction.Debug` | Variable | Local player | Draws the interaction trace. |
 | `raf.Inventory.Debug` | Variable | Local player | Lists inventories on screen and labels item drops. |
 | `raf.Inventory.List` | Command | Local player | Logs the local player's inventories. |
@@ -58,20 +56,19 @@ raf.Debug.ExecOn 1 raf.Inventory.List
 raf.Debug.ExecOn 0 raf.VehicleParts.Damage LeftEngine.Thruster 100
 ```
 
-### `raf.Debug.Ghost [player index] [fly speed]`, `raf.Debug.Fly [player index] [fly speed]`, `raf.Debug.Walk [player index]`
+### `raf.Debug.Noclip [player index] [speed]`
 
-Host only, in PIE and development builds. They do what the engine's `ghost`, `fly` and `walk` cheats do, but to any player, and without cheats being on: Ghost turns the character's collision off and makes it fly (noclip), Fly makes it fly with collision, and Walk ends either one (collision on, falling). The player index is the join order: 0 is the host (the default), 1 the first client to join. They run on the server's copy of the character and, through `ACharacter`'s client RPCs, on the owning client's, so the server doesn't pull the player back.
-
-The fly speed, in cm/s, sets that player's Max Fly Speed (600 by default) on the server and, through `ARafPlayerController::ClientDebugSetMaxFlySpeed`, on the player's own machine, since the two must match. Without one, the speed stays as it is. Walk puts back the speed the character's Blueprint sets.
+Host only, in PIE and development builds, and needs no cheats on. The first call takes the player out of their character into a spectator pawn with no collision, which flies through terrain, vehicles and everything else. The second call puts them back into their character where the spectator is: its eyes go where the camera was, at the nearest spot with room. If there's none, such as inside rock, the player stays in noclip and the reply says so; fly somewhere open and run it again. The player index is the join order: 0 is the host (the default), 1 the first client to join. The speed, in cm/s, applies to the first call; without it, the spectator flies at its own speed (1200 for the engine's spectator).
 
 ```
-raf.Debug.Ghost 1 3000
-raf.Debug.Walk 1
+raf.Debug.Noclip 1 5000
+raf.Debug.Noclip 1
 ```
 
-A ghost has no collision, so it stops overlapping a vehicle's boarding volume and probably counts as having left the vehicle; Walk inside the volume should board it again.
-
-The engine's own cheats do the same for the player who types them. Outside the editor, cheats are off in multiplayer, so turn them on first: the host types `EnableCheats` then `ghost`, and a client types `ServerExec EnableCheats` then `ServerExec ghost` (without `ServerExec`, only the client's copy changes and the server pulls it back).
+- **Controls** are the engine spectator's: WASD or the arrow keys move, E or Space go up, Q, C or Ctrl go down, and the mouse looks. Raf's look sensitivity and invert Y don't apply. Gamepad sticks work too.
+- **The character** waits hidden where the player left it, with no collision and no movement, and keeps its inventory. Collision doesn't replicate, so other clients still have it there: walking into that spot can stutter while the server lets them through. It doesn't ride a moving vehicle.
+- **How it works.** It uses the engine's spectating state on `ARafPlayerController` (`BeginNoclip`, `EndNoclip`). The spectator exists only on the player's own machine, which reports its view to the server four times a second. The server keeps terrain collision around that view, so there's ground where the character comes back. `NoclipSpeed` replicates to the player, and their machine spawns the spectator once both it and the loss of the character have arrived.
+- **Saving and leaving.** The world save stores a player in noclip from the character they left: where it waits, and its inventory. A player who leaves while in noclip is saved the same way, and their character is removed with them.
 
 ## Biomes
 

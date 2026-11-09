@@ -4,8 +4,6 @@
 #include "CoreMinimal.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
-#include "GameFramework/Character.h"
-#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
@@ -54,24 +52,16 @@ namespace RafDebug
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&ExecOn));
 #endif // WITH_EDITOR
 
-	/** The movement cheats the host can put on any player, the same ones as the engine's ghost, fly and walk */
-	enum class EMovementCheat : uint8
-	{
-		Ghost,
-		Fly,
-		Walk,
-	};
-
 	/**
-	 *  Puts a movement cheat on the player at an index in join order (0 is the host), from the host, so it needs no
-	 *  EnableCheats or ServerExec on the player's side. It does what UCheatManager does: the cheat runs on the server's
-	 *  copy of the character and, through ACharacter's client RPC, on the owning client's, so the two agree.
+	 *  Takes the player at an index in join order (0 is the host) out of their character into a spectator pawn that flies
+	 *  through everything, or, when they're in noclip already, back into their character where the spectator is. Runs on
+	 *  the host, so the player needs no cheats of their own.
 	 */
-	void ApplyMovementCheat(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar, EMovementCheat Cheat, const TCHAR* CommandName)
+	void Noclip(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
 		if (!World || World->GetNetMode() == NM_Client)
 		{
-			Ar.Logf(TEXT("%s changes a player on the server, so it only runs on the host. Use it in the host's window."), CommandName);
+			Ar.Log(TEXT("raf.Debug.Noclip changes a player on the server, so it only runs on the host. Use it in the host's window."));
 			return;
 		}
 
@@ -80,102 +70,46 @@ namespace RafDebug
 		// players in the order they joined; the host comes first
 		const AGameStateBase* const GameState = World->GetGameState();
 		const APlayerState* const PlayerState = (GameState && GameState->PlayerArray.IsValidIndex(PlayerIndex)) ? GameState->PlayerArray[PlayerIndex].Get() : nullptr;
-		ACharacter* const Character = PlayerState ? Cast<ACharacter>(PlayerState->GetPawn()) : nullptr;
-		if (!Character)
+		ARafPlayerController* const PlayerController = PlayerState ? Cast<ARafPlayerController>(PlayerState->GetPlayerController()) : nullptr;
+		if (!PlayerController)
 		{
-			Ar.Logf(TEXT("%s: player %d has no character. Players are numbered in join order, 0 is the host."), CommandName, PlayerIndex);
+			Ar.Logf(TEXT("raf.Debug.Noclip: no player %d with a Raf player controller. Players are numbered in join order, 0 is the host."), PlayerIndex);
 			return;
 		}
 
-		// the client RPCs run locally for the host's own character, so the server only applies them itself for others
-		switch (Cheat)
+		const FString PlayerName = FString::Printf(TEXT("player %d ('%s')"), PlayerIndex, *PlayerState->GetPlayerName());
+		FString Error;
+		FString Message;
+
+		if (PlayerController->IsNoclipping())
 		{
-		case EMovementCheat::Ghost:
-			Character->ClientCheatGhost();
-			if (!Character->IsLocallyControlled())
+			Message = PlayerController->EndNoclip(Error)
+				? FString::Printf(TEXT("raf.Debug.Noclip: %s is back in their character"), *PlayerName)
+				: FString::Printf(TEXT("raf.Debug.Noclip: %s stays in noclip: %s"), *PlayerName, *Error);
+		}
+		else
+		{
+			// 0 means the spectator's own speed
+			const float Speed = Args.Num() > 1 ? FCString::Atof(*Args[1]) : 0.0f;
+			if (Speed < 0.0f)
 			{
-				Character->ClientCheatGhost_Implementation();
+				Ar.Log(TEXT("raf.Debug.Noclip: the speed must be above 0 cm/s, or left out for the spectator's own"));
+				return;
 			}
-			break;
-		case EMovementCheat::Fly:
-			Character->ClientCheatFly();
-			if (!Character->IsLocallyControlled())
-			{
-				Character->ClientCheatFly_Implementation();
-			}
-			break;
-		case EMovementCheat::Walk:
-			Character->ClientCheatWalk();
-			if (!Character->IsLocallyControlled())
-			{
-				Character->ClientCheatWalk_Implementation();
-			}
-			break;
+
+			Message = PlayerController->BeginNoclip(Speed, Error)
+				? FString::Printf(TEXT("raf.Debug.Noclip: %s is in noclip at %.0f cm/s"), *PlayerName, PlayerController->GetNoclipSpeed())
+				: FString::Printf(TEXT("raf.Debug.Noclip: %s %s"), *PlayerName, *Error);
 		}
 
-		// Walk puts back the speed the character's Blueprint sets, Ghost and Fly set one only when given
-		UCharacterMovementComponent* const Movement = Character->GetCharacterMovement();
-		const UCharacterMovementComponent* const MovementTemplate = Movement ? Cast<UCharacterMovementComponent>(Movement->GetArchetype()) : nullptr;
-		float NewFlySpeed = -1.0f;
-		if (Cheat == EMovementCheat::Walk)
-		{
-			NewFlySpeed = MovementTemplate ? MovementTemplate->MaxFlySpeed : -1.0f;
-		}
-		else if (Args.Num() > 1)
-		{
-			NewFlySpeed = FCString::Atof(*Args[1]);
-			if (NewFlySpeed <= 0.0f)
-			{
-				Ar.Logf(TEXT("%s: the fly speed must be above 0 cm/s, so it stays %.0f"), CommandName, Movement ? Movement->MaxFlySpeed : 0.0f);
-				NewFlySpeed = -1.0f;
-			}
-		}
-
-		// both the server's copy and the player's own must move at the same speed, or the server corrects the player
-		if (Movement && NewFlySpeed > 0.0f)
-		{
-			Movement->MaxFlySpeed = NewFlySpeed;
-			if (ARafPlayerController* const PlayerController = Cast<ARafPlayerController>(Character->GetController()))
-			{
-				PlayerController->ClientDebugSetMaxFlySpeed(NewFlySpeed);
-			}
-		}
-
-		const FString Message = FString::Printf(TEXT("%s: applied to player %d ('%s'), fly speed %.0f cm/s"),
-			CommandName, PlayerIndex, *PlayerState->GetPlayerName(), Movement ? Movement->MaxFlySpeed : 0.0f);
 		UE_LOG(LogRaf, Display, TEXT("%s"), *Message);
 		Ar.Log(Message);
 	}
 
-	void Ghost(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
-	{
-		ApplyMovementCheat(Args, World, Ar, EMovementCheat::Ghost, TEXT("raf.Debug.Ghost"));
-	}
-
-	void Fly(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
-	{
-		ApplyMovementCheat(Args, World, Ar, EMovementCheat::Fly, TEXT("raf.Debug.Fly"));
-	}
-
-	void Walk(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
-	{
-		ApplyMovementCheat(Args, World, Ar, EMovementCheat::Walk, TEXT("raf.Debug.Walk"));
-	}
-
-	FAutoConsoleCommandWithWorldArgsAndOutputDevice GhostCommand(
-		TEXT("raf.Debug.Ghost"),
-		TEXT("raf.Debug.Ghost [player index] [fly speed]: host only. Noclip for a player: no collision, flying, at the fly speed in cm/s if given. Player 0 (the default) is the host, 1 the first client to join. raf.Debug.Walk ends it."),
-		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&Ghost));
-
-	FAutoConsoleCommandWithWorldArgsAndOutputDevice FlyCommand(
-		TEXT("raf.Debug.Fly"),
-		TEXT("raf.Debug.Fly [player index] [fly speed]: host only. Lets a player fly, with collision, at the fly speed in cm/s if given. Player 0 (the default) is the host. raf.Debug.Walk ends it."),
-		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&Fly));
-
-	FAutoConsoleCommandWithWorldArgsAndOutputDevice WalkCommand(
-		TEXT("raf.Debug.Walk"),
-		TEXT("raf.Debug.Walk [player index]: host only. Ends raf.Debug.Ghost and raf.Debug.Fly: collision on, falling, and the character's own fly speed back. Player 0 (the default) is the host."),
-		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&Walk));
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice NoclipCommand(
+		TEXT("raf.Debug.Noclip"),
+		TEXT("raf.Debug.Noclip [player index] [speed]: host only. Takes a player out of their character into a spectator pawn that flies through everything, at the speed in cm/s if given; the second call puts them back into their character where the spectator is. Player 0 (the default) is the host, 1 the first client to join."),
+		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&Noclip));
 }
 
 #endif // !UE_BUILD_SHIPPING

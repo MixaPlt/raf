@@ -7,7 +7,9 @@
 #include "RafGameMenuComponent.h"
 #include "RafPlayerController.generated.h"
 
+class ACharacter;
 class APawn;
+class ASpectatorPawn;
 class UInputAction;
 class UInputMappingContext;
 class URafInventoryComponent;
@@ -50,12 +52,27 @@ public:
 	virtual void DoGameMenu();
 
 	/**
-	 *  Sets the possessed character's Max Fly Speed on this player's own machine, for raf.Debug.Ghost and raf.Debug.Fly.
-	 *  The server sets its copy itself; both must match, or the server corrects the player's movement. Does nothing in
-	 *  shipping builds.
+	 *  Server only, for raf.Debug.Noclip. Takes the player out of their character into a spectator pawn that flies
+	 *  through everything at Speed in cm/s (0 for the spectator's own speed). The character waits hidden, without
+	 *  collision, where it was. Returns false, with the reason in OutError, when there's no character to leave.
 	 */
-	UFUNCTION(Client, Reliable)
-	void ClientDebugSetMaxFlySpeed(float Speed);
+	bool BeginNoclip(float Speed, FString& OutError);
+
+	/**
+	 *  Server only, for raf.Debug.Noclip. Puts the player back into their character, moved so its eyes are where the
+	 *  spectator is. Returns false, with the reason in OutError, when the character doesn't fit there, such as inside
+	 *  rock; the player stays in noclip.
+	 */
+	bool EndNoclip(FString& OutError);
+
+	/** True while raf.Debug.Noclip has the player out of their character. Known on the server and the player's own machine. */
+	bool IsNoclipping() const { return NoclipSpeed > 0.f; }
+
+	/** Speed of the noclip spectator in cm/s, 0 when not in noclip */
+	float GetNoclipSpeed() const { return NoclipSpeed; }
+
+	/** Server only: the character the player left for raf.Debug.Noclip, waiting hidden where it was, or null */
+	ACharacter* GetNoclipCharacter() const { return NoclipCharacter.Get(); }
 
 protected:
 
@@ -105,13 +122,20 @@ protected:
 	/** Input mapping context setup */
 	virtual void SetupInputComponent() override;
 
+	/** Replicates the noclip speed to the player's own machine */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** In noclip, the spectator pawn has no collision, so it flies through everything, and moves at the noclip speed */
+	virtual ASpectatorPawn* SpawnSpectatorPawn() override;
+
 	/** Hands the server's reason, such as "Host has left the game.", to the main menu's status line, then goes back to the menu */
 	virtual void ClientReturnToMainMenuWithTextReason_Implementation(const FText& ReturnReason) override;
 
 	/**
 	 *  On the server, stores the player's record in the world save while their pawn is still possessed, then saves. Runs
 	 *  for a client that leaves and for the host's own player when PIE stops or the game quits: both get here before
-	 *  their pawn is let go and GameMode::Logout runs.
+	 *  their pawn is let go and GameMode::Logout runs. A character left for noclip is destroyed here, since the engine
+	 *  only takes a possessed pawn away with its player.
 	 */
 	virtual void Destroyed() override;
 
@@ -128,9 +152,27 @@ private:
 	UFUNCTION()
 	void HandleGameMenuChanged(bool bIsOpen, ERafGameMenuPage Page);
 
-	/** Moves the menu's input block over to a new pawn */
+	/** Moves the menu's input block over to a new pawn, and on a client, follows the server into noclip */
 	UFUNCTION()
 	void HandlePossessedPawnChanged(APawn* PreviousPawn, APawn* PossessedPawn);
+
+	/** Speed of the noclip spectator in cm/s while raf.Debug.Noclip has the player out of their character, 0 otherwise. Replicates to the player's own machine, which spawns the spectator. */
+	UPROPERTY(ReplicatedUsing=OnRep_NoclipSpeed)
+	float NoclipSpeed = 0.f;
+
+	/** On a client, follows the server into noclip (see UpdateNoclipState) */
+	UFUNCTION()
+	void OnRep_NoclipSpeed();
+
+	/**
+	 *  On a client, enters the spectating state once the server has both turned noclip on and taken the character away,
+	 *  whichever reaches it first. Leaving needs nothing here: the server's possession of the character sends
+	 *  ClientRestart, which ends spectating.
+	 */
+	void UpdateNoclipState();
+
+	/** Server only: the character the player left for noclip */
+	TWeakObjectPtr<ACharacter> NoclipCharacter;
 
 	/** Sets the input mode, the cursor and the pawn's input from the open screens. Local player only. */
 	void UpdateUIInput();

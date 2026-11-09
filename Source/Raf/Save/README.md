@@ -116,6 +116,7 @@ The server holds a client's character, and the client's own movement follows thr
   - A client that leaves gets its pawn destroyed before `GameMode::Logout` runs.
   - The host's own player is removed before the world closes when PIE stops or the game quits: its controller is destroyed, which unpossesses the pawn and runs `Logout`, all before the closing save. A record taken only at that save would miss the host.
   - A player who leaves before their record was restored onto a pawn keeps the old one.
+  - A player in `raf.Debug.Noclip` has no pawn, so their record comes from the character they left (`ARafPlayerController::GetNoclipCharacter`): where it waits, and its inventories.
 - **Aboard a vehicle**, the place and view are also stored relative to it (`FRafSavedPlayer::Vehicle`), so a player who returns after the vehicle flew on comes back on its deck. Characters spawn upright, with the saved yaw.
 - If the saved spot is blocked, the player starts at a Player Start, and still gets their inventories back.
 - The record is restored once per visit, so a respawn doesn't restore it again.

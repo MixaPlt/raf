@@ -24,7 +24,7 @@ The terrain players swim over. It's generated at runtime from a seed, with hills
 |---|---|
 | Server | Picks the seed at play start: the saved world's seed when the world save loaded one (`URafSaveSubsystem::GetSavedSeed`), else `raf.World.Seed` if set, then the generator's **Fixed Seed**, then a random one. The world save records it. `Seed` replicates. The generator is always relevant, so every player gets the seed wherever they are, including late joiners. |
 | Every machine | Builds the terrain field from the seed. It generates visible terrain within **Generation Radius** of its own players. It also generates hidden, collision-only terrain within **Collision Radius** of every vehicle, because every machine simulates vehicle physics. |
-| Server | Also keeps hidden, collision-only terrain within **Collision Radius** of every other player, because it runs their movement. |
+| Server | Also keeps hidden, collision-only terrain within **Collision Radius** of every other player, because it runs their movement. A player without a pawn who is spectating, as in `raf.Debug.Noclip`, counts at the view their client reports, so there's ground wherever they take a character back. |
 
 Nothing about chunks replicates. Each machine builds its own, and they come out identical because everything depends only on the seed, the settings and the position:
 - The noise is Raf's own (`RafTerrainNoise.h`): seeded, hash-based and in double precision. `FMath::PerlinNoise2D/3D` works in float, can't be seeded and repeats every 256 units.
