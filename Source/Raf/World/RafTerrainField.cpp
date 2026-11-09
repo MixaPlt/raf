@@ -102,6 +102,37 @@ namespace RafTerrainNoise
 		}
 		return Nearest;
 	}
+
+	/**
+	 *  Returns how far the origin is from the nearest face between a hollow cell and a solid one: negative inside a
+	 *  hollow cell, positive in a solid one. Points are relative to the origin, nearest first, and bHollow says which of
+	 *  their cells are hollow. Two cells meet on the plane halfway between their points, so this is exact near the
+	 *  faces, where the surface is. Far means that no hollow cell is among Points, and -Far that only hollow ones are.
+	 */
+	double GetHollowDistance(const FVector* Points, const bool* bHollow, int32 Count, double Far)
+	{
+		if (Count == 0)
+		{
+			return Far;
+		}
+
+		const bool bInside = bHollow[0];
+		const double OwnSquared = Points[0].SizeSquared();
+		double Nearest = Far;
+		for (int32 Other = 1; Other < Count; ++Other)
+		{
+			if (bHollow[Other] != bInside)
+			{
+				// the plane halfway between the two points, which lies on the far side from the nearest point
+				const double Separation = FVector::Dist(Points[0], Points[Other]);
+				if (Separation > 0.0)
+				{
+					Nearest = FMath::Min(Nearest, (Points[Other].SizeSquared() - OwnSquared) / (2.0 * Separation));
+				}
+			}
+		}
+		return bInside ? -Nearest : Nearest;
+	}
 }
 
 FRafTerrainField::FRafTerrainField(const FRafTerrainSettings& InSettings, int32 InSeed)
@@ -118,6 +149,9 @@ FRafTerrainField::FRafTerrainField(const FRafTerrainSettings& InSettings, int32 
 	Settings.CaveCellSize = FMath::Max(Settings.CaveCellSize, 100.0f);
 	Settings.CaveCellHeight = FMath::Max(Settings.CaveCellHeight, 100.0f);
 	Settings.CaveMinPointSpacing = FMath::Clamp(Settings.CaveMinPointSpacing, 0.0f, 1.0f);
+	Settings.CaveHollowCellChance = FMath::Clamp(Settings.CaveHollowCellChance, 0.0f, 1.0f);
+	Settings.CaveHollowCellRoof = FMath::Max(Settings.CaveHollowCellRoof, 0.0f);
+	Settings.CaveHollowMouthRounding = FMath::Clamp(Settings.CaveHollowMouthRounding, 0.0f, 2.0f);
 	Settings.CaveMinDepth = FMath::Max(Settings.CaveMinDepth, 0.0f);
 	Settings.CaveEndLength = FMath::Max(Settings.CaveEndLength, 0.0f);
 	Settings.CaveMinRadius = FMath::Max(Settings.CaveMinRadius, 10.0f);
@@ -138,6 +172,7 @@ FRafTerrainField::FRafTerrainField(const FRafTerrainSettings& InSettings, int32 
 	CaveWidthSeed = Mix(BaseSeed + 6);
 	CavePrioritySeed = Mix(BaseSeed + 7);
 	CaveRidgeSeed = Mix(BaseSeed + 8);
+	CaveHollowSeed = Mix(BaseSeed + 9);
 
 	// Flat cells stack closer than they're wide, so a point's nearest cell points can be more than one layer away
 	CaveVerticalReach = FMath::Clamp(FMath::CeilToInt32(Settings.CaveCellSize / Settings.CaveCellHeight), 1, 4);
@@ -242,7 +277,14 @@ bool FRafTerrainField::KeepsCellPoint(int64 CellX, int64 CellY, int64 CellZ, con
 	return true;
 }
 
-bool FRafTerrainField::GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FCaveCells* Cells, FVector& OutPoint) const
+bool FRafTerrainField::IsHollowCell(int64 CellX, int64 CellY, int64 CellZ) const
+{
+	// ToUnit stays below 1, so a chance of 1 hollows every cell
+	return Settings.CaveHollowCellChance > 0.0f
+		&& RafTerrainNoise::ToUnit(RafTerrainNoise::HashPoint(CaveHollowSeed, CellX, CellY, CellZ)) < Settings.CaveHollowCellChance;
+}
+
+bool FRafTerrainField::GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FCaveCells* Cells, FVector& OutPoint, bool& bOutHollow) const
 {
 	if (Cells)
 	{
@@ -253,12 +295,19 @@ bool FRafTerrainField::GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const
 		{
 			const FCaveCells::FCell& Cell = Cells->Cells[LocalX + Cells->CountX * (LocalY + Cells->CountY * LocalZ)];
 			OutPoint = Cell.Point;
+			bOutHollow = Cell.bHollow;
 			return Cell.bHasPoint;
 		}
 	}
 
 	OutPoint = GetCandidatePoint(CellX, CellY, CellZ);
-	return KeepsCellPoint(CellX, CellY, CellZ, OutPoint);
+	if (!KeepsCellPoint(CellX, CellY, CellZ, OutPoint))
+	{
+		bOutHollow = false;
+		return false;
+	}
+	bOutHollow = IsHollowCell(CellX, CellY, CellZ);
+	return true;
 }
 
 void FRafTerrainField::GatherCaveCells(const FVector& Min, const FVector& Max, FCaveCells& OutCells) const
@@ -304,6 +353,7 @@ void FRafTerrainField::GatherCaveCells(const FVector& Min, const FVector& Max, F
 				FCaveCells::FCell& Cell = OutCells.Cells[Index++];
 				Cell.Point = GetCandidatePoint(OutCells.FirstX + X, OutCells.FirstY + Y, OutCells.FirstZ + Z);
 				Cell.bHasPoint = KeepsCellPoint(OutCells.FirstX + X, OutCells.FirstY + Y, OutCells.FirstZ + Z, Cell.Point);
+				Cell.bHollow = Cell.bHasPoint && IsHollowCell(OutCells.FirstX + X, OutCells.FirstY + Y, OutCells.FirstZ + Z);
 			}
 		}
 	}
@@ -340,6 +390,7 @@ double FRafTerrainField::GetCaveDistance(const FVector& Position, double GroundH
 	const int64 CellZ = FMath::FloorToInt64(Bent.Z / Settings.CaveCellHeight);
 	FVector Nearest[CaveNearestPoints];
 	double NearestSquared[CaveNearestPoints];
+	bool NearestHollow[CaveNearestPoints];
 	int32 NearestCount = 0;
 	for (int64 OffsetZ = -CaveVerticalReach; OffsetZ <= CaveVerticalReach; ++OffsetZ)
 	{
@@ -348,7 +399,8 @@ double FRafTerrainField::GetCaveDistance(const FVector& Position, double GroundH
 			for (int64 OffsetX = -1; OffsetX <= 1; ++OffsetX)
 			{
 				FVector Point;
-				if (!GetCellPoint(CellX + OffsetX, CellY + OffsetY, CellZ + OffsetZ, Cells, Point))
+				bool bHollow = false;
+				if (!GetCellPoint(CellX + OffsetX, CellY + OffsetY, CellZ + OffsetZ, Cells, Point, bHollow))
 				{
 					continue;
 				}
@@ -363,17 +415,20 @@ double FRafTerrainField::GetCaveDistance(const FVector& Position, double GroundH
 				{
 					NearestSquared[Slot] = NearestSquared[Slot - 1];
 					Nearest[Slot] = Nearest[Slot - 1];
+					NearestHollow[Slot] = NearestHollow[Slot - 1];
 					--Slot;
 				}
 				NearestSquared[Slot] = Squared;
 				Nearest[Slot] = Relative;
+				NearestHollow[Slot] = bHollow;
 			}
 		}
 	}
 
-	// the tunnels follow the edges where three cells meet
+	// the tunnels follow the edges where three cells meet, and hollow cells are open right up to their faces
 	const double EdgeDistance = GetNearestEdgeDistance(Nearest, NearestCount, FarFromCaves);
-	if (EdgeDistance >= FarFromCaves)
+	const double HollowDistance = GetHollowDistance(Nearest, NearestHollow, NearestCount, FarFromCaves);
+	if (EdgeDistance >= FarFromCaves && HollowDistance >= FarFromCaves)
 	{
 		return FarFromCaves;
 	}
@@ -386,15 +441,30 @@ double FRafTerrainField::GetCaveDistance(const FVector& Position, double GroundH
 	// Noise folded at zero has a sharp crease there, which stands out of the wall as a ridge, and a second layer half as
 	// wide adds smaller crags. It's looked up at the unbent point, so the ridges stay fixed in the rock. Scaling with the
 	// radius keeps narrow tunnels open and tapers the ridges where tunnels narrow to an end.
-	double Roughness = 0.0;
+	double Ridges = 0.0;
 	if (Settings.CaveWallRoughness > 0.0f)
 	{
-		const FVector Ridges = Position / Settings.CaveWallRidgeSize;
-		const double Large = 1.0 - 2.0 * FMath::Abs(Perlin3D(CaveRidgeSeed, Ridges.X, Ridges.Y, Ridges.Z));
-		const double Small = 1.0 - 2.0 * FMath::Abs(Perlin3D(CaveRidgeSeed + 1, 2.0 * Ridges.X, 2.0 * Ridges.Y, 2.0 * Ridges.Z));
-		Roughness = Settings.CaveWallRoughness * Radius * (Large + 0.5 * Small) / 1.5;
+		const FVector RidgeNoise = Position / Settings.CaveWallRidgeSize;
+		const double Large = 1.0 - 2.0 * FMath::Abs(Perlin3D(CaveRidgeSeed, RidgeNoise.X, RidgeNoise.Y, RidgeNoise.Z));
+		const double Small = 1.0 - 2.0 * FMath::Abs(Perlin3D(CaveRidgeSeed + 1, 2.0 * RidgeNoise.X, 2.0 * RidgeNoise.Y, 2.0 * RidgeNoise.Z));
+		Ridges = Large + 0.5 * Small;
 	}
-	return EdgeDistance - Radius + Roughness;
+	const double Tunnel = EdgeDistance < FarFromCaves
+		? EdgeDistance - Radius + Settings.CaveWallRoughness * Radius * Ridges / 1.5
+		: FarFromCaves;
+	if (HollowDistance >= FarFromCaves)
+	{
+		return Tunnel;
+	}
+
+	// A roof of rock stays between hollow cells and the ground, at least as deep as the caves begin. The walls and
+	// the roof get the ridges of the widest tunnels.
+	const double Roof = FMath::Max(static_cast<double>(Settings.CaveHollowCellRoof), static_cast<double>(Settings.CaveMinDepth));
+	const double Hollow = FMath::Max(HollowDistance, Roof - Depth)
+		+ Settings.CaveWallRoughness * static_cast<double>(Settings.CaveMaxRadius) * Ridges / 1.5;
+
+	// a smooth union, so tunnels open into hollow cells through rounded mouths
+	return SmoothMin(Tunnel, Hollow, Settings.CaveHollowMouthRounding * Radius);
 }
 
 double FRafTerrainField::GetDensity(const FVector& Position, double GroundHeight, double CaveDistance) const

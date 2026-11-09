@@ -51,8 +51,9 @@ struct FRafTerrainSettings
 	float MountainCoverage = 0.35f;
 
 	/**
-	 *  Carves caves through the ground: tunnels along the edges of 3D Voronoi cells, where three cells meet. They form a
-	 *  lattice with four tunnels meeting at each junction, from Cave Min Depth below the ground down without end.
+	 *  Carves caves through the ground: tunnels along the edges of 3D Voronoi cells, where three cells meet, and some
+	 *  cells hollowed out whole. The tunnels form a lattice with four meeting at each junction, from Cave Min Depth below
+	 *  the ground down without end.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves")
 	bool bCaves = true;
@@ -73,6 +74,21 @@ struct FRafTerrainSettings
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="1"))
 	float CaveMinPointSpacing = 0.7f;
+
+	/**
+	 *  Chance that a Voronoi cell is hollow: the rock between its tunnels is gone, leaving one open cave the size of the
+	 *  cell. A tunnel leads away from each of its corners, and hollow neighbours merge into bigger halls. 0 makes none.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="1"))
+	float CaveHollowCellChance = 0.12f;
+
+	/** Least rock between a hollow cell and the ground above it, so hollow cells never break through the ground. It's never less than Cave Min Depth. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="0"))
+	float CaveHollowCellRoof = 5000.0f;
+
+	/** Rounds the mouths where tunnels open into hollow cells, as a share of the tunnel's radius. 0 leaves sharp edges. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="2"))
+	float CaveHollowMouthRounding = 1.0f;
 
 	/** Depth below the ground where the caves begin. At 0 tunnels open onto the ground; deeper, they narrow to an end beneath it. They have no lower end. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="0"))
@@ -118,8 +134,10 @@ struct FRafTerrainSettings
  *  The terrain's shape as a density field: positive inside rock, negative in air, zero on the surface. The ground
  *  height comes from layered noise. Caves follow the edges of 3D Voronoi cells, with one jittered point per cell and
  *  no two points closer than Cave Min Point Spacing allows: a point is inside a tunnel when it's within the tunnel's
- *  radius of an edge, where three cells meet. Noise bends the tunnels, varies their width and roughens their walls
- *  with sharp ridges, and they reach from just below the ground down without end.
+ *  radius of an edge, where three cells meet. Some cells are hollow: open caves the size of the cell, under a roof of
+ *  rock, that the tunnels along their edges and from their corners lead into. Noise bends the caves, varies the
+ *  tunnels' width and roughens the walls with sharp ridges, and the caves reach from just below the ground down
+ *  without end.
  *
  *  Immutable after construction and safe to use from any thread. Every value depends only on the settings, the
  *  seed and the position asked about, never on what was generated before or on thread timing, so every machine
@@ -148,11 +166,12 @@ public:
 	/** The points of a box of Voronoi cells, found once so that the many cave lookups of a chunk can share them */
 	struct FCaveCells
 	{
-		/** One cell: its point, unless the point gave way to a neighbour's (see Cave Min Point Spacing) */
+		/** One cell: its point, unless the point gave way to a neighbour's (see Cave Min Point Spacing), and whether it's hollow */
 		struct FCell
 		{
 			FVector Point = FVector::ZeroVector;
 			bool bHasPoint = false;
+			bool bHollow = false;
 		};
 
 		int64 FirstX = 0;
@@ -168,7 +187,7 @@ public:
 	void GatherCaveCells(const FVector& Min, const FVector& Max, FCaveCells& OutCells) const;
 
 	/**
-	 *  Returns how far Position is from the nearest cave wall: negative inside a tunnel, positive in rock, and
+	 *  Returns how far Position is from the nearest cave wall: negative inside a tunnel or a hollow cell, positive in rock, and
 	 *  FarFromCaves where there are no caves. GroundHeight must be GetGroundHeight at Position's X and Y. Exact but
 	 *  slow, so chunks sample it on a grid of CaveGridStep (see RafTerrainMesher). Cells, from GatherCaveCells for a box
 	 *  around Position, saves finding the cell points again; the result is the same with or without it.
@@ -196,8 +215,14 @@ private:
 	 */
 	bool KeepsCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FVector& Candidate) const;
 
-	/** Sets OutPoint to the point of cell CellX, CellY, CellZ, from Cells when they hold it, and returns whether the cell has a point */
-	bool GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FCaveCells* Cells, FVector& OutPoint) const;
+	/** Returns whether cell CellX, CellY, CellZ is hollow, from Cave Hollow Cell Chance. Only matters for a cell that keeps its point. */
+	bool IsHollowCell(int64 CellX, int64 CellY, int64 CellZ) const;
+
+	/**
+	 *  Sets OutPoint to the point of cell CellX, CellY, CellZ and bOutHollow to whether the cell is hollow, from Cells when
+	 *  they hold it, and returns whether the cell has a point
+	 */
+	bool GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FCaveCells* Cells, FVector& OutPoint, bool& bOutHollow) const;
 
 	/** Settings after corrections */
 	FRafTerrainSettings Settings;
@@ -214,6 +239,7 @@ private:
 	uint64 CaveWidthSeed = 0;
 	uint64 CavePrioritySeed = 0;
 	uint64 CaveRidgeSeed = 0;
+	uint64 CaveHollowSeed = 0;
 
 	/** Layers of cells searched above and below a point's own for its nearest cell points */
 	int32 CaveVerticalReach = 1;

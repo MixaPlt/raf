@@ -40,7 +40,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.VehicleParts.Damage <PartId> <Amount>` | Command | Host | Damages or repairs parts. |
 | `raf.VehicleParts.List` | Command | Any | Lists every vehicle's parts, controls and links. |
 | `raf.World.Debug` | Variable | Any | Draws this machine's terrain chunks. |
-| `raf.World.DebugCaves` | Variable | Any | Draws points inside the caves around the local player. |
+| `raf.World.DebugCaves` | Variable | Any | Draws points just inside the cave walls around the local player. |
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
 | `raf.World.ChunkHash [X Y [Z]]` | Command | Any | Builds a chunk and logs its hash and paint hash. |
 
@@ -233,7 +233,7 @@ Draws the terrain chunks this machine has: green shown, blue collision only, yel
 
 ### `raf.World.DebugCaves` (0/1)
 
-Draws orange points inside the caves within 150 m of this window's view, in every direction, 6 m apart, so the tunnel lattice shows through the rock. Finding them is slow, so they're found again only when the view has moved 40 m. Both machines draw the same lattice, since it comes from the seed.
+Draws orange points on a 6 m grid within 150 m of this window's view, in every direction, wherever a point lies less than 6 m inside a cave wall. The tunnels and hollow cells show through the rock as outlines, and a hollow cell doesn't fill the view with points. Finding them is slow, so they're found again only when the view has moved 40 m. Both machines draw the same caves, since they come from the seed.
 
 ### `raf.World.Seed <seed>`
 

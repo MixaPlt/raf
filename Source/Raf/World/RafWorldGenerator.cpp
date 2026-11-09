@@ -33,7 +33,7 @@ namespace RafWorld
 	TAutoConsoleVariable<bool> CVarDebugCaves(
 		TEXT("raf.World.DebugCaves"),
 		false,
-		TEXT("Draws orange points inside the caves within 150 m of the local player's view, in every direction, so the tunnel lattice shows through the rock. They're found again each time the view moves 40 m."));
+		TEXT("Draws orange points just inside the cave walls within 150 m of the local player's view, in every direction, so the tunnels and hollow cells show through the rock. They're found again each time the view moves 40 m."));
 
 	/** How far from the local player's view raf.World.DebugCaves draws the caves */
 	constexpr double CaveDebugRadius = 15000.0;
@@ -840,7 +840,14 @@ void ARafWorldGenerator::DrawCaveDebug()
 				for (int32 OffsetZ = -Reach; OffsetZ <= Reach; ++OffsetZ)
 				{
 					const FVector Point(X, Y, Center.Z + OffsetZ * Step);
-					if (Point.Z <= CavesTop && FVector::DistSquared(Point, ViewLocation) <= Radius * Radius && Field->GetCaveDistance(Point, Ground, &Cells) < 0.0)
+					if (Point.Z > CavesTop || FVector::DistSquared(Point, ViewLocation) > Radius * Radius)
+					{
+						continue;
+					}
+
+					// only the points within a step of the walls, so a hollow cell shows its outline instead of filling the view
+					const double Distance = Field->GetCaveDistance(Point, Ground, &Cells);
+					if (Distance < 0.0 && Distance > -Step)
 					{
 						CaveDebugPoints.Add(Point);
 					}
