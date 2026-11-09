@@ -127,6 +127,7 @@ With a **Biome Library**, every chunk is painted with the surfaces of its biomes
    - Exposure is fixed project-wide (`r.DefaultFeature.AutoExposure=False` in `Config/DefaultEngine.ini`), so darkness stays dark. A Post Process Volume that overrides exposure would undo that.
    - Lamps, such as the vehicle's point lights, are what bring color and contrast back.
    - The template's sky dome (`SM_SkySphere`) is still placed, but the fog hides it completely.
+7. **No Kill Z.** In World Settings > World (advanced), untick **Enable World Bounds Checks**. The caves go down without end, but by default a level destroys any actor below its Kill Z, about 10.5 km down (-1,048,575 cm), and pushes spectators back up. A vehicle lost that way would stay destroyed in the world save. With the checks off, nothing is destroyed for its height, and something that falls through missing terrain keeps falling instead. `Lvl_WorldGenTest` has them off; other levels keep the engine's default.
 
 Tune the terrain in the generator's **Terrain** settings, and the radii and budgets under **World > Generation**. Change them between plays, not during play.
 
@@ -147,9 +148,8 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 
 - **Seeds in the UI:** a seed field for new worlds. Saved worlds keep their seed already (`Source/Raf/Save`), but not yet the terrain settings they were made with.
 - **Holding players until the ground exists.** The world save holds the players and drops it restores until their ground has collision. A new player who spawns or joins far from generated terrain, or moves faster than chunks build, can still fall before their ground has collision.
-- **Ground under item drops nobody is near.** The server keeps ground only around players and vehicles, so a drop left farther away falls when its chunk unloads.
+- **Ground under item drops nobody is near.** The server keeps ground only around players and vehicles, so a drop left farther away falls when its chunk unloads, and with no Kill Z (see Setting it up) it keeps falling.
 - **Scattered detail:** rocks, plants and ruins, for example with PCG runtime generation placing prebuilt Nanite meshes on the terrain.
 - **The realistic terrain material and water** that changes with depth: the next phases of `Source/Raf/Biomes`.
 - **The deep world (the user's call):** large-scale depth in the terrain (shelves, drop-offs, abyssal plains and trenches, about 1–2 km deep), after the biome system. Chunks already stream by 3D distance, so it needs only the ground's shape.
-- **Kill Z.** The caves go down without end, but a level's Kill Z (World Settings, about 10 km down by default) still destroys whatever falls past it.
 - **AI navigation on terrain:** chunks don't affect navigation.
