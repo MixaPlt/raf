@@ -14,6 +14,9 @@ enum class ERafTerrainLod : uint8
 /** How one level of detail builds its chunks. Machines that compare a chunk's hash must build it with the same layout. */
 struct FRafTerrainChunkLayout
 {
+	/** Triangle group of a skirt's triangles. The surface's are group 0, and meshes without skirts have no groups. */
+	static constexpr int32 SkirtGroup = 1;
+
 	/** Width of a chunk in centimeters, a multiple of CellSize. Chunk coordinates count in it. */
 	int32 ChunkSize = 3200;
 

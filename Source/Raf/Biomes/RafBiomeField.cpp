@@ -282,7 +282,7 @@ void FRafBiomeField::MakePoint(const FRafTerrainField& Terrain, int32 CellSize, 
 	const int64 CellX = FMath::FloorToInt64(Position.X / Cell);
 	const int64 CellY = FMath::FloorToInt64(Position.Y / Cell);
 
-	// the same corners and formulas as RafTerrainMesher::PaintChunk, so a query agrees with what's painted
+	// the same corners and formulas as RafTerrainPainter::PaintChunk, so a query agrees with what's painted
 	double Heights[2][2];
 	double Shapes[2][2];
 	for (int32 OffsetY = 0; OffsetY < 2; ++OffsetY)

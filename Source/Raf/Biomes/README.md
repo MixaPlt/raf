@@ -21,8 +21,9 @@ The work is in phases. Phase 1, built: the biome data, painting the terrain with
 | `RafBiomeSubsystem` | `URafBiomeSubsystem`, a world subsystem that answers gameplay's questions about a place and draws `raf.Biomes.Debug`. |
 | `RafBiomesDebug` | The `raf.Biomes.Rebuild` command. Not in shipping builds. |
 | `RafTerrainSurfaces` | `FRafTerrainSurfaces`, which the world generator holds: the library compiled for the world's seed, the surface table, the terrain material instance that reads it, and the paint view and version. |
+| `RafTerrainPainter` | `RafTerrainPainter::PaintChunk`, which paints a terrain chunk's mesh with its biomes' surfaces, using the same corners and formulas as `FRafBiomeField::MakePoint`. |
 
-`RafTerrainMesher::PaintChunk` in `Source/Raf/World` paints a chunk, and the generator's `FRafTerrainChunks` repaints them all. The noise is the terrain's own, in `World/RafTerrainNoise.h`.
+The world generator's `FRafTerrainChunks` (in `Source/Raf/World`) paints each chunk as it's built and repaints them all when the biomes or the view change. The noise is the terrain's own, in `World/RafTerrainNoise.h`.
 
 ## How it works
 
@@ -58,7 +59,7 @@ The rules run in C++, not in the terrain material, so `GetSurfaceAt` gives gamep
 
 ### Painting chunks
 
-`RafTerrainMesher::PaintChunk` works out what each vertex has: up to four columns of the surface table, strongest first. Each triangle then takes the four strongest over its three corners, so all three corners blend the same columns and the values interpolate cleanly:
+`RafTerrainPainter::PaintChunk` works out what each vertex has: up to four columns of the surface table, strongest first. Each triangle then takes the four strongest over its three corners, so all three corners blend the same columns and the values interpolate cleanly:
 - **UV1** holds the first two columns and **UV2** the other two, the same at all three corners.
 - **Vertex color** (RGBA) holds each corner's weights for them.
 

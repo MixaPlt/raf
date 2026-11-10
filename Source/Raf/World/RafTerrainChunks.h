@@ -132,6 +132,12 @@ public:
 	/** Returns the totals of every chunk built so far */
 	const FRafTerrainBuildStats& GetStats() const { return Stats; }
 
+	/**
+	 *  Builds the chunk at Key with Layout (RafTerrainMesher), paints it with View when Biomes isn't null
+	 *  (RafTerrainPainter), and times both. Safe to call on any thread, and the result depends only on the arguments.
+	 */
+	static TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, const FRafBiomeField* Biomes, ERafBiomeView View, const FIntVector& Key, const FRafTerrainChunkLayout& Layout);
+
 private:
 
 	/** A chunk waiting for a free worker */

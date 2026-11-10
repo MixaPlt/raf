@@ -1,9 +1,7 @@
 #include "RafTerrainMesher.h"
 #include "RafTerrainField.h"
-#include "Algo/Sort.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Generators/MarchingCubes.h"
-#include "HAL/PlatformTime.h"
 #include "Misc/Crc.h"
 
 namespace RafTerrainMesher
@@ -18,9 +16,6 @@ namespace RafTerrainMesher
 
 		/** UVs per centimeter: one UV unit per meter. Chunk sizes are whole meters, so tiling textures continue across chunks. */
 		constexpr double UVScale = 1.0 / 100.0;
-
-		/** Columns a painted triangle mixes */
-		constexpr int32 PaintSlots = FRafBiomeField::MaxPaintWeights;
 
 		/**
 		 *  Cave distances (FRafTerrainField::GetCaveDistance) on a grid around a chunk, blended between its points. The
@@ -215,87 +210,41 @@ namespace RafTerrainMesher
 			Mesh = MoveTemp(Split);
 		}
 
-		/** Adds Weight to Column's entry among Candidates, adding the entry when there isn't one */
-		void AddCandidate(FRafBiomeWeights& Candidates, int32 Column, float Weight)
+		/** Ground heights at every cell corner of a chunk's footprint, including the edges it shares with its neighbours */
+		struct FGroundSamples
 		{
-			for (FRafBiomeWeight& Entry : Candidates)
+			/** The heights, one row of corners along X after another */
+			TArray<double> Heights;
+			/** The lowest and highest of them */
+			double Min = TNumericLimits<double>::Max();
+			double Max = TNumericLimits<double>::Lowest();
+		};
+
+		/** Samples the ground height at every cell corner of the footprint of the chunk whose lowest corner is Origin */
+		FGroundSamples SampleGround(const FRafTerrainField& Field, const FVector& Origin, double Cell, int32 Samples)
+		{
+			FGroundSamples Ground;
+			Ground.Heights.SetNumUninitialized(Samples * Samples);
+			for (int32 Y = 0; Y < Samples; ++Y)
 			{
-				if (Entry.Index == Column)
+				for (int32 X = 0; X < Samples; ++X)
 				{
-					Entry.Weight += Weight;
-					return;
+					const double Height = Field.GetGroundHeight(Origin.X + X * Cell, Origin.Y + Y * Cell);
+					Ground.Heights[X + Y * Samples] = Height;
+					Ground.Min = FMath::Min(Ground.Min, Height);
+					Ground.Max = FMath::Max(Ground.Max, Height);
 				}
 			}
-			Candidates.Add({ Column, Weight });
+			return Ground;
 		}
 
-		/** The paint one vertex has for one set of columns: its elements in UV1, UV2 and the colors */
-		struct FCornerPaint
-		{
-			int32 Columns[PaintSlots];
-			int32 FirstColumnsElement = INDEX_NONE;
-			int32 LastColumnsElement = INDEX_NONE;
-			int32 WeightsElement = INDEX_NONE;
-			/** Next paint of the same vertex, or INDEX_NONE */
-			int32 Next = INDEX_NONE;
-		};
-	}
-
-	TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, const FRafBiomeField* Biomes, ERafBiomeView View, FIntVector Chunk, const FRafTerrainChunkLayout& Layout)
-	{
-		const double StartTime = FPlatformTime::Seconds();
-
-		TSharedRef<FRafTerrainChunkMesh> Result = MakeShared<FRafTerrainChunkMesh>();
-		Result->Chunk = Chunk;
-
-		const double Size = Layout.ChunkSize;
-		const double Cell = Layout.CellSize;
-		const int32 Samples = Layout.ChunkSize / Layout.CellSize + 1;
-		const FVector Origin(Chunk.X * Size, Chunk.Y * Size, Chunk.Z * Size);
-		const FVector Top = Origin + FVector(Size);
-		Result->Origin = Origin;
-
-		// ground heights at every cell corner of the footprint, including the edges it shares with its neighbours
-		TArray<double> GroundHeights;
-		GroundHeights.SetNumUninitialized(Samples * Samples);
-		double MinGround = TNumericLimits<double>::Max();
-		double MaxGround = TNumericLimits<double>::Lowest();
-		for (int32 Y = 0; Y < Samples; ++Y)
-		{
-			for (int32 X = 0; X < Samples; ++X)
-			{
-				const double Height = Field.GetGroundHeight(Origin.X + X * Cell, Origin.Y + Y * Cell);
-				GroundHeights[X + Y * Samples] = Height;
-				MinGround = FMath::Min(MinGround, Height);
-				MaxGround = FMath::Max(MaxGround, Height);
-			}
-		}
-
-		// Above the ground there's only water, whatever the caves do, and below it only rock, except where a cave comes
-		// near enough to round into the rock. So a chunk holds a surface only where it reaches the ground or a cave, and
-		// the rest are all water or all rock. Chunks above the ground are the most common and are done here.
-		const bool bAboveGround = Origin.Z > MaxGround + Cell;
-		bool bHasSurface = !bAboveGround && Top.Z >= MinGround - Cell;
-
-		// cave distances on a grid over the chunk, a step beyond it so the normals' samples stay inside
-		const bool bCaves = Field.GetSettings().bCaves && !bAboveGround;
-		FCaveGrid Caves;
-		if (bCaves)
-		{
-			const double Step = Layout.CaveStep;
-			Caves.Build(Field, Origin - FVector(Step), Top + FVector(Step), Step);
-
-			// blending never goes below the lowest grid point around it, so a chunk no cave comes near is all rock
-			const double CaveNear = Field.GetSettings().CaveEdgeRounding + Step;
-			bHasSurface = bHasSurface || Caves.GetMinimum(Origin, Top) <= CaveNear;
-		}
-		const auto CaveDistanceAt = [&Caves, bCaves](const FVector& Position)
-		{
-			return bCaves ? Caves.Sample(Position) : FRafTerrainField::FarFromCaves;
-		};
-
-		FDynamicMesh3& Mesh = Result->Mesh;
-		if (bHasSurface)
+		/**
+		 *  Runs marching cubes over the chunk from Origin to Top and adds its surface to Mesh, relative to Origin, leaving
+		 *  out the slivers physics would. Returns how many triangles the mesh refused. Mesh stays empty when only slivers
+		 *  came out.
+		 */
+		int32 MeshSurface(const FRafTerrainField& Field, const FGroundSamples& Ground, TFunctionRef<double(const FVector&)> CaveDistanceAt,
+			const FVector& Origin, const FVector& Top, double Cell, int32 Samples, FDynamicMesh3& Mesh)
 		{
 			FMarchingCubes MarchingCubes;
 			// marching cubes makes (width / cube size) + 1 cells along each axis, so stopping one cell short covers exactly the chunk
@@ -305,15 +254,15 @@ namespace RafTerrainMesher
 			MarchingCubes.RootMode = ERootfindingModes::SingleLerp;
 			// the whole chunk is already one worker task, and one thread keeps the output order the same on every machine
 			MarchingCubes.bParallelCompute = false;
-			MarchingCubes.Implicit = [&Field, &GroundHeights, &CaveDistanceAt, Origin, Cell, Samples](FVector3d Position) -> double
+			MarchingCubes.Implicit = [&Field, &Ground, &CaveDistanceAt, Origin, Cell, Samples](FVector3d Position) -> double
 			{
 				// corners lie exactly on the footprint's sample grid, where the ground height is already known
 				const int32 X = FMath::RoundToInt32((Position.X - Origin.X) / Cell);
 				const int32 Y = FMath::RoundToInt32((Position.Y - Origin.Y) / Cell);
 				const bool bOnGrid = X >= 0 && X < Samples && Y >= 0 && Y < Samples
 					&& Position.X == Origin.X + Cell * X && Position.Y == Origin.Y + Cell * Y;
-				const double Ground = bOnGrid ? GroundHeights[X + Y * Samples] : Field.GetGroundHeight(Position.X, Position.Y);
-				return Field.GetDensity(Position, Ground, CaveDistanceAt(Position));
+				const double GroundHeight = bOnGrid ? Ground.Heights[X + Y * Samples] : Field.GetGroundHeight(Position.X, Position.Y);
+				return Field.GetDensity(Position, GroundHeight, CaveDistanceAt(Position));
 			};
 			MarchingCubes.Generate();
 
@@ -322,6 +271,7 @@ namespace RafTerrainMesher
 			{
 				Mesh.AppendVertex(Vertex - Origin);
 			}
+			int32 RejectedCount = 0;
 			for (const FIndex3i& Triangle : MarchingCubes.Triangles)
 			{
 				// Where the surface only grazes a cell's corner, marching cubes leaves slivers with next to no area. Physics
@@ -333,7 +283,7 @@ namespace RafTerrainMesher
 				}
 				if (Mesh.AppendTriangle(Triangle.A, Triangle.B, Triangle.C) < 0)
 				{
-					++Result->RejectedTriangleCount;
+					++RejectedCount;
 				}
 			}
 			if (Mesh.TriangleCount() == 0)
@@ -341,73 +291,77 @@ namespace RafTerrainMesher
 				// slivers alone leave nothing to show or stand on, so the chunk is empty, like one of only water or only rock
 				Mesh.Clear();
 			}
+			return RejectedCount;
 		}
 
-		// The paint lives on the vertices, so cells bigger than the paint's spacing would show the biomes' surface patterns
-		// coarser, with smaller patches lost between vertices. Splitting the triangles adds vertices to paint without
-		// changing the shape. Neighbouring chunks split their shared edges at the same points.
-		for (int32 Spacing = Layout.CellSize; Layout.PaintCellSize > 0 && Spacing > Layout.PaintCellSize && Mesh.TriangleCount() > 0; Spacing /= 2)
+		/**
+		 *  Gives every vertex the field's normal there. It's smooth and the same in every chunk that shares the vertex, so
+		 *  the paint, which reads it, matches across chunks however the triangles are lit.
+		 */
+		void SetVertexNormals(const FRafTerrainField& Field, const FVector& Origin, TFunctionRef<double(const FVector&)> CaveDistanceAt, FDynamicMesh3& Mesh)
 		{
-			SplitTriangles(Mesh);
-		}
-
-		if (Mesh.TriangleCount() > 0)
-		{
-			Mesh.EnableAttributes();
-			FDynamicMeshNormalOverlay* const Normals = Mesh.Attributes()->PrimaryNormals();
-			FDynamicMeshUVOverlay* const UVs = Mesh.Attributes()->PrimaryUV();
-
-			// The field's normal at a vertex is smooth and the same in every chunk that shares the vertex. The vertices keep
-			// it for the paint, so the paint matches across chunks however the triangles are lit.
 			Mesh.EnableVertexNormals(FVector3f::UpVector);
 			for (int32 VertexID = 0; VertexID < Mesh.MaxVertexID(); ++VertexID)
 			{
 				Mesh.SetVertexNormal(VertexID, ComputeNormal(Field, Origin + Mesh.GetVertex(VertexID), CaveDistanceAt));
 			}
+		}
 
-			// Skirts: every open edge, where the surface leaves the chunk, gets a strip hanging from it into the rock,
-			// against the normals. Where the chunk meets a finer one, the strips fill the cracks between the two surfaces,
-			// and elsewhere the rock hides them. Each strip has lower corners of its own, with the normals of the corners
-			// above them, so it's painted and lit like the edge it hangs from.
-			TMap<int32, int32> SkirtSources;
-			if (Layout.SkirtLength > 0)
+		/**
+		 *  Hangs a skirt from every open edge of Mesh, where the surface leaves the chunk: a strip reaching Length into the
+		 *  rock, against the normals. Where the chunk meets a finer one, the strips fill the cracks between the two
+		 *  surfaces, and elsewhere the rock hides them. Each strip has lower corners of its own, with the normals of the
+		 *  corners above them, so it's painted and lit like the edge it hangs from. Returns the surface triangle each skirt
+		 *  triangle hangs from.
+		 */
+		TMap<int32, int32> AddSkirts(FDynamicMesh3& Mesh, double Length)
+		{
+			TArray<TPair<FIndex2i, int32>> OpenEdges;
+			for (const int32 EdgeID : Mesh.BoundaryEdgeIndicesItr())
 			{
-				TArray<TPair<FIndex2i, int32>> OpenEdges;
-				for (const int32 EdgeID : Mesh.BoundaryEdgeIndicesItr())
-				{
-					OpenEdges.Emplace(Mesh.GetOrientedBoundaryEdgeV(EdgeID), Mesh.GetEdgeT(EdgeID).A);
-				}
+				OpenEdges.Emplace(Mesh.GetOrientedBoundaryEdgeV(EdgeID), Mesh.GetEdgeT(EdgeID).A);
+			}
 
-				const double Length = Layout.SkirtLength;
-				Mesh.EnableTriangleGroups(0);
-				for (const TPair<FIndex2i, int32>& OpenEdge : OpenEdges)
+			TMap<int32, int32> SkirtSources;
+			Mesh.EnableTriangleGroups(0);
+			for (const TPair<FIndex2i, int32>& OpenEdge : OpenEdges)
+			{
+				// The edge runs A to B in its triangle, so the strip takes it from B to A, as a neighbouring triangle
+				// would. Its front then faces out of the chunk, toward the finer chunk it meets.
+				const int32 A = OpenEdge.Key.A;
+				const int32 B = OpenEdge.Key.B;
+				const FVector3f NormalA = Mesh.GetVertexNormal(A);
+				const FVector3f NormalB = Mesh.GetVertexNormal(B);
+				const int32 LowA = Mesh.AppendVertex(Mesh.GetVertex(A) - FVector3d(NormalA) * Length);
+				const int32 LowB = Mesh.AppendVertex(Mesh.GetVertex(B) - FVector3d(NormalB) * Length);
+				Mesh.SetVertexNormal(LowA, NormalA);
+				Mesh.SetVertexNormal(LowB, NormalB);
+				for (const FIndex3i& Strip : { FIndex3i(B, A, LowA), FIndex3i(B, LowA, LowB) })
 				{
-					// The edge runs A to B in its triangle, so the strip takes it from B to A, as a neighbouring triangle
-					// would. Its front then faces out of the chunk, toward the finer chunk it meets.
-					const int32 A = OpenEdge.Key.A;
-					const int32 B = OpenEdge.Key.B;
-					const FVector3f NormalA = Mesh.GetVertexNormal(A);
-					const FVector3f NormalB = Mesh.GetVertexNormal(B);
-					const int32 LowA = Mesh.AppendVertex(Mesh.GetVertex(A) - FVector3d(NormalA) * Length);
-					const int32 LowB = Mesh.AppendVertex(Mesh.GetVertex(B) - FVector3d(NormalB) * Length);
-					Mesh.SetVertexNormal(LowA, NormalA);
-					Mesh.SetVertexNormal(LowB, NormalB);
-					for (const FIndex3i& Strip : { FIndex3i(B, A, LowA), FIndex3i(B, LowA, LowB) })
+					const int32 TriangleID = Mesh.AppendTriangle(Strip, FRafTerrainChunkLayout::SkirtGroup);
+					if (TriangleID >= 0)
 					{
-						const int32 TriangleID = Mesh.AppendTriangle(Strip, SkirtGroup);
-						if (TriangleID >= 0)
-						{
-							SkirtSources.Add(TriangleID, OpenEdge.Value);
-						}
+						SkirtSources.Add(TriangleID, OpenEdge.Value);
 					}
 				}
 			}
+			return SkirtSources;
+		}
+
+		/**
+		 *  Sets UV0, in meters from the chunk's corner, and the normals the triangles are lit with: the vertices' smooth
+		 *  ones, or with bFlatShading one per face. A skirt is lit like the triangle SkirtSources says it hangs from.
+		 */
+		void SetShading(FDynamicMesh3& Mesh, const TMap<int32, int32>& SkirtSources, bool bFlatShading)
+		{
+			FDynamicMeshNormalOverlay* const Normals = Mesh.Attributes()->PrimaryNormals();
+			FDynamicMeshUVOverlay* const UVs = Mesh.Attributes()->PrimaryUV();
 
 			// Nothing was removed from the mesh, so vertex IDs are dense and each vertex's element ID equals its vertex ID
 			for (int32 VertexID = 0; VertexID < Mesh.MaxVertexID(); ++VertexID)
 			{
 				const FVector3d Local = Mesh.GetVertex(VertexID);
-				if (!Layout.bFlatShading)
+				if (!bFlatShading)
 				{
 					Normals->AppendElement(Mesh.GetVertexNormal(VertexID));
 				}
@@ -432,7 +386,7 @@ namespace RafTerrainMesher
 			{
 				const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
 				UVs->SetTriangle(TriangleID, Triangle);
-				if (!Layout.bFlatShading)
+				if (!bFlatShading)
 				{
 					Normals->SetTriangle(TriangleID, Triangle);
 					continue;
@@ -446,274 +400,83 @@ namespace RafTerrainMesher
 			}
 		}
 
-		uint32 Hash = FCrc::MemCrc32(&Chunk, sizeof(Chunk));
-		for (int32 VertexID = 0; VertexID < Mesh.MaxVertexID(); ++VertexID)
+		/** Returns a hash of the chunk's coordinates, its vertex positions and its triangles */
+		uint32 HashMesh(const FIntVector& Chunk, const FDynamicMesh3& Mesh)
 		{
-			Hash = HashPosition(Mesh.GetVertex(VertexID), Hash);
-		}
-		for (const int32 TriangleID : Mesh.TriangleIndicesItr())
-		{
-			const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
-			Hash = FCrc::MemCrc32(&Triangle, sizeof(Triangle), Hash);
-		}
-		Result->Hash = Hash;
-
-		if (Biomes)
-		{
-			Result->PaintHash = PaintChunk(Field, *Biomes, View, Origin, Layout, Mesh);
-		}
-
-		Result->BuildSeconds = FPlatformTime::Seconds() - StartTime;
-		return Result;
-	}
-
-	uint32 PaintChunk(const FRafTerrainField& Field, const FRafBiomeField& Biomes, ERafBiomeView View, const FVector& Origin, const FRafTerrainChunkLayout& Layout, FDynamicMesh3& Mesh)
-	{
-		if (Mesh.TriangleCount() == 0 || !Mesh.HasAttributes() || !Mesh.Attributes()->PrimaryNormals())
-		{
-			return 0;
-		}
-
-		const double Cell = Layout.CellSize;
-		const int32 Samples = Layout.ChunkSize / Layout.CellSize + 1;
-		const int32 ShapeCells = Biomes.GetGroundShapeCells(Layout.CellSize);
-		const int32 GridSize = Samples + 2 * ShapeCells;
-
-		// Ground heights on the cell grid, reaching ShapeCells past the chunk so the ground shape can be measured at its
-		// edges. A vertex on a face shared with another chunk blends the same corners in both, so the paint matches
-		// across it. FRafBiomeField::MakePoint uses the same corners and formulas for gameplay's queries.
-		TArray<double> Heights;
-		Heights.SetNumUninitialized(GridSize * GridSize);
-		for (int32 Y = 0; Y < GridSize; ++Y)
-		{
-			for (int32 X = 0; X < GridSize; ++X)
+			uint32 Hash = FCrc::MemCrc32(&Chunk, sizeof(Chunk));
+			for (int32 VertexID = 0; VertexID < Mesh.MaxVertexID(); ++VertexID)
 			{
-				Heights[X + Y * GridSize] = Field.GetGroundHeight(Origin.X + (X - ShapeCells) * Cell, Origin.Y + (Y - ShapeCells) * Cell);
+				Hash = HashPosition(Mesh.GetVertex(VertexID), Hash);
 			}
-		}
-		const auto HeightAt = [&Heights, GridSize, ShapeCells](int32 X, int32 Y)
-		{
-			return Heights[(X + ShapeCells) + (Y + ShapeCells) * GridSize];
-		};
-
-		TArray<double> Shapes;
-		Shapes.SetNumUninitialized(Samples * Samples);
-		for (int32 Y = 0; Y < Samples; ++Y)
-		{
-			for (int32 X = 0; X < Samples; ++X)
-			{
-				Shapes[X + Y * Samples] = FRafBiomeField::GetGroundShape(HeightAt(X, Y),
-					HeightAt(X - ShapeCells, Y), HeightAt(X + ShapeCells, Y), HeightAt(X, Y - ShapeCells), HeightAt(X, Y + ShapeCells));
-			}
-		}
-		const auto ShapeAt = [&Shapes, Samples](int32 X, int32 Y)
-		{
-			return Shapes[X + Y * Samples];
-		};
-
-		// Each vertex's normal: the smooth one from the field that BuildChunk keeps on the vertices, which matches across
-		// chunks even when the triangles are lit flat. A mesh without them falls back to whichever corner names the vertex.
-		TArray<FVector3f> VertexNormals;
-		VertexNormals.Init(FVector3f::UpVector, Mesh.MaxVertexID());
-		if (Mesh.HasVertexNormals())
-		{
-			for (const int32 VertexID : Mesh.VertexIndicesItr())
-			{
-				VertexNormals[VertexID] = Mesh.GetVertexNormal(VertexID);
-			}
-		}
-		else
-		{
-			const FDynamicMeshNormalOverlay* const Normals = Mesh.Attributes()->PrimaryNormals();
 			for (const int32 TriangleID : Mesh.TriangleIndicesItr())
 			{
 				const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
-				const FIndex3i Elements = Normals->GetTriangle(TriangleID);
-				for (int32 Corner = 0; Corner < 3; ++Corner)
-				{
-					if (Elements[Corner] >= 0)
-					{
-						VertexNormals[Triangle[Corner]] = Normals->GetElement(Elements[Corner]);
-					}
-				}
+				Hash = FCrc::MemCrc32(&Triangle, sizeof(Triangle), Hash);
 			}
+			return Hash;
 		}
+	}
 
-		// A skirt's lower corners hang a skirt length into the rock, where they'd be painted as cave walls, so they take
-		// the paint of the corners above them instead: back along their normals, which are those corners' normals
-		TArray<bool> OnSurface;
-		const bool bHasSkirts = Layout.SkirtLength > 0 && Mesh.HasTriangleGroups();
-		if (bHasSkirts)
+	TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, FIntVector Chunk, const FRafTerrainChunkLayout& Layout)
+	{
+		TSharedRef<FRafTerrainChunkMesh> Result = MakeShared<FRafTerrainChunkMesh>();
+		Result->Chunk = Chunk;
+
+		const double Size = Layout.ChunkSize;
+		const double Cell = Layout.CellSize;
+		const int32 Samples = Layout.ChunkSize / Layout.CellSize + 1;
+		const FVector Origin(Chunk.X * Size, Chunk.Y * Size, Chunk.Z * Size);
+		const FVector Top = Origin + FVector(Size);
+		Result->Origin = Origin;
+
+		const FGroundSamples Ground = SampleGround(Field, Origin, Cell, Samples);
+
+		// Above the ground there's only water, whatever the caves do, and below it only rock, except where a cave comes
+		// near enough to round into the rock. So a chunk holds a surface only where it reaches the ground or a cave, and
+		// the rest are all water or all rock. Chunks above the ground are the most common and are done here.
+		const bool bAboveGround = Origin.Z > Ground.Max + Cell;
+		bool bHasSurface = !bAboveGround && Top.Z >= Ground.Min - Cell;
+
+		// cave distances on a grid over the chunk, a step beyond it so the normals' samples stay inside
+		const bool bCaves = Field.GetSettings().bCaves && !bAboveGround;
+		FCaveGrid Caves;
+		if (bCaves)
 		{
-			OnSurface.Init(false, Mesh.MaxVertexID());
-			for (const int32 TriangleID : Mesh.TriangleIndicesItr())
-			{
-				if (Mesh.GetTriangleGroup(TriangleID) != SkirtGroup)
-				{
-					const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
-					OnSurface[Triangle.A] = true;
-					OnSurface[Triangle.B] = true;
-					OnSurface[Triangle.C] = true;
-				}
-			}
-		}
+			const double Step = Layout.CaveStep;
+			Caves.Build(Field, Origin - FVector(Step), Top + FVector(Step), Step);
 
-		// what View paints at each vertex: up to PaintSlots columns of the surface table, strongest first
-		TArray<FRafBiomeWeight> VertexWeights;
-		VertexWeights.SetNum(Mesh.MaxVertexID() * PaintSlots);
-		FRafBiomeWeights Weights;
-		FRafBiomePoint Point;
-		for (const int32 VertexID : Mesh.VertexIndicesItr())
+			// blending never goes below the lowest grid point around it, so a chunk no cave comes near is all rock
+			const double CaveNear = Field.GetSettings().CaveEdgeRounding + Step;
+			bHasSurface = bHasSurface || Caves.GetMinimum(Origin, Top) <= CaveNear;
+		}
+		const auto CaveDistanceAt = [&Caves, bCaves](const FVector& Position)
 		{
-			FVector3d Local = Mesh.GetVertex(VertexID);
-			if (bHasSkirts && !OnSurface[VertexID])
-			{
-				Local += FVector3d(VertexNormals[VertexID]) * static_cast<double>(Layout.SkirtLength);
-			}
-			const double CellX = FMath::Clamp(FMath::FloorToDouble(Local.X / Cell), 0.0, Samples - 2.0);
-			const double CellY = FMath::Clamp(FMath::FloorToDouble(Local.Y / Cell), 0.0, Samples - 2.0);
-			const int32 X0 = static_cast<int32>(CellX);
-			const int32 Y0 = static_cast<int32>(CellY);
-			const double Tx = Local.X / Cell - CellX;
-			const double Ty = Local.Y / Cell - CellY;
+			return bCaves ? Caves.Sample(Position) : FRafTerrainField::FarFromCaves;
+		};
 
-			Point.Position = Origin + Local;
-			Point.Normal = VertexNormals[VertexID];
-			Point.GroundHeight = FRafBiomeField::Bilinear(HeightAt(X0, Y0), HeightAt(X0 + 1, Y0), HeightAt(X0, Y0 + 1), HeightAt(X0 + 1, Y0 + 1), Tx, Ty);
-			Point.GroundShape = FRafBiomeField::Bilinear(ShapeAt(X0, Y0), ShapeAt(X0 + 1, Y0), ShapeAt(X0, Y0 + 1), ShapeAt(X0 + 1, Y0 + 1), Tx, Ty);
-
-			Biomes.GetPaintWeights(Point, View, Weights);
-			for (int32 Slot = 0; Slot < Weights.Num() && Slot < PaintSlots; ++Slot)
-			{
-				VertexWeights[VertexID * PaintSlots + Slot] = Weights[Slot];
-			}
-		}
-
-		// Columns 0 and 1 go to UV1, 2 and 3 to UV2, and their weights to the vertex colors. Any earlier paint is replaced.
-		FDynamicMeshAttributeSet* const Attributes = Mesh.Attributes();
-		Attributes->SetNumUVLayers(FMath::Max(Attributes->NumUVLayers(), 3));
-		Attributes->EnablePrimaryColors();
-		FDynamicMeshUVOverlay* const FirstColumns = Attributes->GetUVLayer(1);
-		FDynamicMeshUVOverlay* const LastColumns = Attributes->GetUVLayer(2);
-		FDynamicMeshColorOverlay* const ColumnWeights = Attributes->PrimaryColors();
-		FirstColumns->ClearElements();
-		LastColumns->ClearElements();
-		ColumnWeights->ClearElements();
-
-		// a vertex shares its elements between the triangles that mix the same columns, so the overlays stay small
-		TArray<FCornerPaint> Paints;
-		TArray<int32> FirstPaint;
-		FirstPaint.Init(INDEX_NONE, Mesh.MaxVertexID());
-
-		uint32 Hash = FCrc::MemCrc32(&View, sizeof(View));
-		FRafBiomeWeights Candidates;
-		for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+		FDynamicMesh3& Mesh = Result->Mesh;
+		if (bHasSurface)
 		{
-			const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
-
-			// the strongest columns over the three corners, so all three blend the same ones and interpolate cleanly
-			Candidates.Reset();
-			for (int32 Corner = 0; Corner < 3; ++Corner)
-			{
-				for (int32 Slot = 0; Slot < PaintSlots; ++Slot)
-				{
-					const FRafBiomeWeight& Entry = VertexWeights[Triangle[Corner] * PaintSlots + Slot];
-					if (Entry.Index != INDEX_NONE && Entry.Weight > 0.0f)
-					{
-						AddCandidate(Candidates, Entry.Index, Entry.Weight);
-					}
-				}
-			}
-			Candidates.Sort([](const FRafBiomeWeight& A, const FRafBiomeWeight& B)
-			{
-				return A.Weight != B.Weight ? A.Weight > B.Weight : A.Index < B.Index;
-			});
-
-			int32 Columns[PaintSlots];
-			const int32 UsedSlots = FMath::Min(Candidates.Num(), PaintSlots);
-			for (int32 Slot = 0; Slot < PaintSlots; ++Slot)
-			{
-				Columns[Slot] = Slot < UsedSlots ? Candidates[Slot].Index : FRafBiomeField::MissingColumn;
-			}
-			// in column order, so neighbouring triangles that mix the same columns share their vertices' elements
-			Algo::Sort(MakeArrayView(Columns, UsedSlots));
-			const int32 StrongestColumn = UsedSlots > 0 ? Candidates[0].Index : FRafBiomeField::MissingColumn;
-
-			FIndex3i FirstElements;
-			FIndex3i LastElements;
-			FIndex3i WeightElements;
-			for (int32 Corner = 0; Corner < 3; ++Corner)
-			{
-				const int32 VertexID = Triangle[Corner];
-				int32 PaintIndex = FirstPaint[VertexID];
-				while (PaintIndex != INDEX_NONE && FMemory::Memcmp(Paints[PaintIndex].Columns, Columns, sizeof(Columns)) != 0)
-				{
-					PaintIndex = Paints[PaintIndex].Next;
-				}
-
-				if (PaintIndex == INDEX_NONE)
-				{
-					// this corner's own weights for the triangle's columns; slots past UsedSlots stay empty
-					float CornerWeights[PaintSlots] = {};
-					float Total = 0.0f;
-					for (int32 Slot = 0; Slot < UsedSlots; ++Slot)
-					{
-						for (int32 Entry = 0; Entry < PaintSlots; ++Entry)
-						{
-							const FRafBiomeWeight& Weight = VertexWeights[VertexID * PaintSlots + Entry];
-							if (Weight.Index == Columns[Slot])
-							{
-								CornerWeights[Slot] = Weight.Weight;
-								Total += Weight.Weight;
-								break;
-							}
-						}
-					}
-					if (Total <= 0.0f)
-					{
-						// none of its own columns made it into the triangle, so it takes the strongest
-						for (int32 Slot = 0; Slot < UsedSlots; ++Slot)
-						{
-							if (Columns[Slot] == StrongestColumn)
-							{
-								CornerWeights[Slot] = 1.0f;
-							}
-						}
-						Total = 1.0f;
-					}
-
-					PaintIndex = Paints.Num();
-					FCornerPaint& Paint = Paints.AddDefaulted_GetRef();
-					FMemory::Memcpy(Paint.Columns, Columns, sizeof(Columns));
-					Paint.FirstColumnsElement = FirstColumns->AppendElement(FVector2f(static_cast<float>(Columns[0]), static_cast<float>(Columns[1])));
-					Paint.LastColumnsElement = LastColumns->AppendElement(FVector2f(static_cast<float>(Columns[2]), static_cast<float>(Columns[3])));
-					Paint.WeightsElement = ColumnWeights->AppendElement(FVector4f(CornerWeights[0] / Total, CornerWeights[1] / Total, CornerWeights[2] / Total, CornerWeights[3] / Total));
-					Paint.Next = FirstPaint[VertexID];
-					FirstPaint[VertexID] = PaintIndex;
-				}
-
-				const FCornerPaint& Paint = Paints[PaintIndex];
-				FirstElements[Corner] = Paint.FirstColumnsElement;
-				LastElements[Corner] = Paint.LastColumnsElement;
-				WeightElements[Corner] = Paint.WeightsElement;
-
-				// what the GPU gets: the columns and the weights as 8-bit colors
-				const FVector4f CornerWeights = ColumnWeights->GetElement(Paint.WeightsElement);
-				const uint8 Quantized[PaintSlots] = {
-					static_cast<uint8>(FMath::RoundToInt32(FMath::Clamp(CornerWeights.X, 0.0f, 1.0f) * 255.0f)),
-					static_cast<uint8>(FMath::RoundToInt32(FMath::Clamp(CornerWeights.Y, 0.0f, 1.0f) * 255.0f)),
-					static_cast<uint8>(FMath::RoundToInt32(FMath::Clamp(CornerWeights.Z, 0.0f, 1.0f) * 255.0f)),
-					static_cast<uint8>(FMath::RoundToInt32(FMath::Clamp(CornerWeights.W, 0.0f, 1.0f) * 255.0f))
-				};
-				Hash = FCrc::MemCrc32(Quantized, sizeof(Quantized), Hash);
-			}
-
-			FirstColumns->SetTriangle(TriangleID, FirstElements);
-			LastColumns->SetTriangle(TriangleID, LastElements);
-			ColumnWeights->SetTriangle(TriangleID, WeightElements);
-			Hash = FCrc::MemCrc32(Columns, sizeof(Columns), Hash);
+			Result->RejectedTriangleCount = MeshSurface(Field, Ground, CaveDistanceAt, Origin, Top, Cell, Samples, Mesh);
 		}
 
-		return Hash;
+		// The paint lives on the vertices, so cells bigger than the paint's spacing would show the biomes' surface patterns
+		// coarser, with smaller patches lost between vertices. Splitting the triangles adds vertices to paint without
+		// changing the shape. Neighbouring chunks split their shared edges at the same points.
+		for (int32 Spacing = Layout.CellSize; Layout.PaintCellSize > 0 && Spacing > Layout.PaintCellSize && Mesh.TriangleCount() > 0; Spacing /= 2)
+		{
+			SplitTriangles(Mesh);
+		}
+
+		if (Mesh.TriangleCount() > 0)
+		{
+			Mesh.EnableAttributes();
+			SetVertexNormals(Field, Origin, CaveDistanceAt, Mesh);
+			const TMap<int32, int32> SkirtSources = Layout.SkirtLength > 0 ? AddSkirts(Mesh, Layout.SkirtLength) : TMap<int32, int32>();
+			SetShading(Mesh, SkirtSources, Layout.bFlatShading);
+		}
+
+		Result->Hash = HashMesh(Chunk, Mesh);
+		return Result;
 	}
 }

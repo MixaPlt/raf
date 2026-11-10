@@ -22,7 +22,7 @@ The terrain players swim over. It's generated at runtime from a seed, with hills
 | `RafTerrainChunkComponent` | `RafTerrainChunkComponent`: turns a finished chunk into its component, with the name every machine agrees on, and removes it again. |
 | `RafTerrainField` | `FRafTerrainSettings` (the tunables) and `FRafTerrainField`, the terrain's shape as a density field: seeded noise for the ground, and caves along the edges of 3D Voronoi cells and through hollow cells. |
 | `RafTerrainNoise.h` | Raf's seeded noise in double precision, shared by the terrain and the biomes. Changing it changes every world, saved ones included. |
-| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, with the skirts and finer paint far chunks need, and `PaintChunk`, which paints a chunk with its biomes' surfaces (see `Source/Raf/Biomes/README.md`). |
+| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, with the skirts and the finer triangles far chunks need for their paint. Its steps, in order: sample the ground, sample the caves on their grid, run marching cubes, split for the paint, set the vertex normals, hang the skirts, set the shading, and hash. `FRafTerrainChunks::BuildChunk` then has `RafTerrainPainter` (in `Source/Raf/Biomes`) paint the chunk. |
 | `RafWorldDebug` | `FRafWorldDebugViews`, which draws `raf.World.Debug` and `raf.World.DebugCaves`, and the `raf.World.ChunkHash` console command, which isn't in shipping builds. |
 
 ## How it works
