@@ -63,6 +63,11 @@ The rules run in C++, not in the terrain material, so `GetSurfaceAt` gives gamep
 
 A vertex's ground height and ground shape come from the corners of the terrain's cell grid around it, the way `FRafBiomeField::MakePoint` works them out for gameplay's queries. A vertex on a face that two chunks share uses the same corners in both, so the paint matches across chunk borders.
 
+Far chunks, past the generator's Detail Radius (see `Source/Raf/World/README.md`), have cells twice as big, and their paint follows from that:
+- **Finer paint.** They split each triangle into four before painting, so their vertices are about as far apart as a near chunk's. Painted at their own 8 m cells, patches smaller than about 16 m showed as bigger blotches than on near chunks.
+- **Coarser corners.** Their ground heights and shapes come from their own 8 m cell grid, which keeps the cave paint off their seafloor. So their paint can differ a little from what gameplay's queries report, which use the near cells. Nothing in gameplay asks about far chunks.
+- **Skirts.** A skirt's lower corners hang a cell into the rock, where they'd count as cave walls, so they're painted like the corners they hang from.
+
 A vertex shares its UV and color elements between the triangles that blend the same columns. The render buffers have three vertices per triangle anyway, so painting adds no vertices.
 
 Repainting rewrites UV1, UV2 and the colors only, so the generator rebuilds the chunk's render proxy but never its collision. It repaints every chunk when `raf.Biomes.View` changes or `raf.Biomes.Rebuild` runs, and a chunk that was building meanwhile is repainted when it's added.
@@ -84,10 +89,10 @@ The terrain material, `M_Terrain` in `Content/Biomes`, reads it:
 
 A material without a `SurfaceTable` parameter still works but can't show the surfaces, and the generator logs a warning.
 
-**Detail finer than the paint.** The paint is per vertex, a meter apart, and blended straight across each triangle, so on its own it looks like a blurry low-resolution texture. `M_Terrain` adds detail per pixel, in the Custom node `SampleSurfaceTable`:
+**Detail finer than the paint.** The paint is per vertex, about a cell (4 m) apart, and blended straight across each triangle, so on its own it looks like a blurry low-resolution texture. `M_Terrain` adds detail per pixel, in the Custom node `SampleSurfaceTable`:
 - **Crisp borders.** Where the paint blends surfaces, tiling noise picks the winner per pixel, a height blend: each surface's weight plus noise, and only those within **TransitionSoftness** of the highest show. Each surface gets its own noise pattern, offset by its column, so a surface looks the same wherever it is. **TransitionNoise** sets how far the noise moves the borders (0 brings back the soft paint), and **TransitionScale** the noise tile's width in meters.
 - **Detail within a surface.** Finer noise brightens and darkens each surface by up to **DetailStrength**, with a tile **DetailScale** meters wide. Real textures replace it in phase 2.
-- **Mapping.** The noise is projected from three sides (triplanar), so cliffs and cave walls don't stretch. It uses world-aligned meters: UV0 is X and Y from the chunk's corner, and Z the height. Chunks start at whole multiples of the chunk size, 64 m on `BP_WorldGenerator`, so a tile size that divides it (0.5, 1, 2, 4, 8, 16 or 32 m) continues across chunk borders; other sizes show seams there.
+- **Mapping.** The noise is projected from three sides (triplanar), so cliffs and cave walls don't stretch. It uses world-aligned meters: UV0 is X and Y from the chunk's corner, and Z the height. Chunks start at whole multiples of the chunk size, 64 m on `BP_WorldGenerator`, and far chunks at multiples of twice that, so a tile size that divides 64 m (0.5, 1, 2, 4, 8, 16 or 32 m) continues across chunk borders; other sizes show seams there.
 - **Parameters.** These are the material's parameters (group Surface Detail), along with **SurfaceNoise**, the noise texture (`/Engine/MaterialTemplates/Textures/T_Noise01` for now). To tune them, change the material, or make a material instance and set it as the generator's Terrain Material: the generator's instance inherits from whichever it's given.
 
 ### Debug views

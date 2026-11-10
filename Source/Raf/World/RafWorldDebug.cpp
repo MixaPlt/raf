@@ -59,7 +59,7 @@ namespace RafWorldDebug
 		const FIntVector Chunk = Generator->GetChunkAt(Location);
 		const TSharedPtr<const FRafBiomeField> Biomes = Generator->GetBiomeField();
 		// the hash covers positions and triangles, not normals, so the shading doesn't change it
-		const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(*Field, Biomes.Get(), ERafBiomeView::Surfaces, Chunk, Generator->GetActiveChunkSize(), Generator->GetActiveCellSize(), Generator->bFlatShading);
+		const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(*Field, Biomes.Get(), ERafBiomeView::Surfaces, Chunk, Generator->GetChunkLayout(false));
 
 		const FString PaintText = Biomes.IsValid() ? FString::Printf(TEXT(", paint hash %08X"), ChunkMesh->PaintHash) : FString();
 		const FString Message = FString::Printf(TEXT("%s raf.World.ChunkHash: seed %d, chunk (%d, %d, %d) at X %.0f Y %.0f Z %.0f: %d vertices, %d triangles, hash %08X%s, built in %.1f ms"),

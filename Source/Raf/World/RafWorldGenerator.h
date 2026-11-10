@@ -12,6 +12,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class URafBiomeLibrary;
 class UTexture2D;
+struct FRafTerrainChunkLayout;
 struct FRafTerrainChunkMesh;
 
 /**
@@ -30,6 +31,12 @@ struct FRafTerrainChunkMesh;
  *  ground with the BlockAll collision preset. Every machine names
  *  them after their coordinates and makes them addressable by name. So when the network refers to a chunk, for
  *  example as the ground under a character, each machine finds its own copy of it.
+ *
+ *  Past Detail Radius, out to Generation Radius, far chunks draw the terrain instead: FarScale chunks wide, with cells
+ *  FarScale times bigger, so each holds as many cells as a near chunk. They have no collision and no network name, and
+ *  skirts hide the cracks where they meet near chunks. The world is divided into blocks the size of a far chunk, and
+ *  each shows either its far chunk or all its near chunks. It switches only once the other side is ready, so no hole
+ *  opens.
  *
  *  With a Biome Library, the workers also paint each chunk with the surfaces of its biomes (RafTerrainMesher::PaintChunk),
  *  and the generator gives the terrain material the surface table to read them from. See Source/Raf/Biomes/README.md.
@@ -101,18 +108,30 @@ public:
 
 	/**
 	 *  Terrain is generated and shown within this distance of each local player, in every direction. There's no terrain
-	 *  beyond it, so fog should hide the edge. Keep it at least the distance at which characters replicate (150 m by
-	 *  default), so a client has built the ground under every character it sees. The number of chunks grows with the
-	 *  cube of this radius.
+	 *  beyond it, so fog should hide the edge. Past Detail Radius, far chunks draw it. The number of chunks grows with
+	 *  the cube of this radius.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="3200"))
 	float GenerationRadius = 15000.0f;
+
+	/**
+	 *  Within this distance of each local player, in every direction, the terrain has full detail and collision. Beyond
+	 *  it, out to Generation Radius, far chunks draw it: twice as wide, with cells twice as big, and no collision. Near
+	 *  chunks reach as far as the smaller of the two radii. Keep that at least the distance at which characters
+	 *  replicate (150 m by default), so a client has built the ground under every character it sees. At Generation
+	 *  Radius or more there are no far chunks.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="3200"))
+	float DetailRadius = 20000.0f;
 
 	/** Hidden, collision-only terrain is kept within this distance, in every direction, of what a machine simulates without seeing: on the server other players, and on every machine vehicles */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="3200"))
 	float CollisionRadius = 9600.0f;
 
-	/** A chunk is removed only once it's this much farther away than the radius that loaded it, so moving back and forth doesn't rebuild it */
+	/**
+	 *  A chunk is removed only once it's this much farther away than the radius that loaded it, and a block turns back
+	 *  from near chunks to its far chunk only this far past Detail Radius, so moving back and forth doesn't rebuild them
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="cm", ClampMin="0"))
 	float UnloadMargin = 6400.0f;
 
@@ -144,14 +163,20 @@ public:
 	 */
 	FString RebuildBiomes();
 
+	/** How many near chunks a far chunk spans along each side, and how many times bigger its cells are */
+	static constexpr int32 FarScale = 2;
+
 	/** Returns the chunk size in use: Chunk Size rounded down to a multiple of Cell Size. 0 before play starts. */
 	int32 GetActiveChunkSize() const { return ActiveChunkSize; }
 
 	/** Returns the cell size in use. 0 before play starts. */
 	int32 GetActiveCellSize() const { return ActiveCellSize; }
 
-	/** Returns the coordinates of the chunk containing Location */
-	FIntVector GetChunkAt(const FVector& Location) const;
+	/** Returns how near chunks are built, or with bFar far chunks. Its sizes are 0 before play starts. */
+	FRafTerrainChunkLayout GetChunkLayout(bool bFar) const;
+
+	/** Returns the coordinates of the near chunk containing Location, or with bFar of the far chunk */
+	FIntVector GetChunkAt(const FVector& Location, bool bFar = false) const;
 
 	/** Returns the first world generator in World, or null */
 	static ARafWorldGenerator* Find(const UWorld* World);
@@ -215,7 +240,34 @@ private:
 	{
 		FIntVector Key = FIntVector::ZeroValue;
 		bool bVisible = false;
+		bool bFar = false;
 	};
+
+	/** What a block shows */
+	enum class EBlockShown : uint8
+	{
+		/** Neither, yet */
+		Nothing,
+		/** Its far chunk */
+		Far,
+		/** Its near chunks */
+		Near
+	};
+
+	/**
+	 *  A cube of the world one far chunk wide, within Generation Radius of a local player. It shows either its far chunk
+	 *  or its near chunks, and keeps showing one until the other is ready.
+	 */
+	struct FBlock
+	{
+		/** Whether a local player is near enough for near chunks. It turns back to far only past Unload Margin. */
+		bool bNear = false;
+		/** What the block shows now */
+		EBlockShown Shown = EBlockShown::Nothing;
+	};
+
+	/** The coordinates of the near chunks in one block */
+	using FNearChunksOfBlock = TArray<FIntVector, TInlineAllocator<FarScale * FarScale * FarScale>>;
 
 	/** Picks the seed on the server, and sets OutSource to where it came from, for the log */
 	int32 ChooseSeed(FString& OutSource) const;
@@ -251,26 +303,55 @@ private:
 	/** Adds up to Max Chunks Added Per Frame finished chunks to the world, nearest first */
 	void AddFinishedChunks();
 
-	/** Creates the component that shows and collides with a finished chunk */
-	UDynamicMeshComponent* CreateChunkComponent(FRafTerrainChunkMesh& ChunkMesh, bool bVisible);
+	/** Creates the component that shows a finished chunk, and collides with it unless it's far */
+	UDynamicMeshComponent* CreateChunkComponent(FRafTerrainChunkMesh& ChunkMesh, bool bVisible, bool bFar);
 
 	/** Destroys a chunk's component and frees its name, so the chunk can come back under the same name */
 	void DestroyChunkComponent(UDynamicMeshComponent* Component);
 
-	/** Returns the name every machine gives the component of the chunk at Chunk, such as TerrainChunk_12_-3_-1 */
-	static FName GetChunkComponentName(const FIntVector& Chunk);
+	/** Returns the name every machine gives the component of the near chunk at Chunk, such as TerrainChunk_12_-3_-1, or with bFar of the far chunk, such as TerrainFarChunk_6_-2_-1 */
+	static FName GetChunkComponentName(const FIntVector& Chunk, bool bFar);
 
-	/** Removes the chunk at Key, or marks it to be thrown away if it's still building */
-	void RemoveChunk(const FIntVector& Key);
+	/** Removes the near chunk at Key, or with bFar the far chunk, or marks it to be thrown away if it's still building */
+	void RemoveChunk(const FIntVector& Key, bool bFar);
 
-	/** Returns the world position of the lowest corner of the chunk at Key */
-	FVector GetChunkOrigin(const FIntVector& Key) const;
+	/** Returns the near chunks this machine has, or with bFar the far chunks */
+	TMap<FIntVector, FChunk>& GetChunks(bool bFar) { return bFar ? FarChunks : Chunks; }
+	const TMap<FIntVector, FChunk>& GetChunks(bool bFar) const { return bFar ? FarChunks : Chunks; }
 
-	/** Returns the distance from Location to the nearest point of the chunk at Key */
-	double GetDistanceToChunk(const FVector& Location, const FIntVector& Key) const;
+	/** Returns whether Detail Radius leaves room for far chunks */
+	bool UsesFarChunks() const { return DetailRadius < GenerationRadius; }
 
-	/** Returns the distance from the chunk at Key to the nearest source */
-	double GetDistanceToNearestSource(const FIntVector& Key) const;
+	/** Returns the width of a near chunk, or with bFar of a far chunk */
+	double GetChunkWidth(bool bFar) const { return static_cast<double>(ActiveChunkSize) * (bFar ? FarScale : 1); }
+
+	/** Returns the coordinates of the block that holds the near chunk at NearChunk, which are its far chunk's */
+	static FIntVector GetBlockOf(const FIntVector& NearChunk);
+
+	/** Returns the coordinates of the near chunks in the block at Block */
+	static FNearChunksOfBlock GetNearChunksOf(const FIntVector& Block);
+
+	/**
+	 *  Switches the block at Key to the side it should show once that side is ready: all its near chunks built, or its
+	 *  far chunk. With nothing shown yet, near chunks appear one by one as they're added. Then shows or hides the block's
+	 *  chunks to match, and drops the far chunk of a block that shows its near chunks.
+	 */
+	void ResolveBlock(const FIntVector& Key, FBlock& Block);
+
+	/** Shows the block's far chunk or its near chunks, as Shown says, and hides the other */
+	void ShowBlock(const FIntVector& Key, EBlockShown Shown);
+
+	/** Shows or hides a chunk, now if it has its component and otherwise once it's added */
+	static void SetChunkVisible(FChunk& Chunk, bool bVisible);
+
+	/** Returns the world position of the lowest corner of the near chunk at Key, or with bFar of the far chunk */
+	FVector GetChunkOrigin(const FIntVector& Key, bool bFar = false) const;
+
+	/** Returns the distance from Location to the nearest point of the near chunk at Key, or with bFar of the far chunk */
+	double GetDistanceToChunk(const FVector& Location, const FIntVector& Key, bool bFar = false) const;
+
+	/** Returns the distance from the near chunk at Key, or with bFar the far chunk, to the nearest source */
+	double GetDistanceToNearestSource(const FIntVector& Key, bool bFar) const;
 
 	/** Draws the chunks and lists the counts on screen, for raf.World.Debug */
 	void DrawDebug() const;
@@ -303,8 +384,14 @@ private:
 	/** Goes up whenever the biomes or the view change, so chunks built before are repainted when they're added */
 	int32 PaintVersion = 0;
 
-	/** Chunks this machine has or is building, empty ones included */
+	/** Near chunks this machine has or is building, empty ones included */
 	TMap<FIntVector, FChunk> Chunks;
+
+	/** Far chunks this machine has or is building, empty ones included, by block */
+	TMap<FIntVector, FChunk> FarChunks;
+
+	/** Blocks within Generation Radius of a local player, while there are far chunks */
+	TMap<FIntVector, FBlock> Blocks;
 
 	/** Chunks waiting for a free worker, nearest first, and the next one to start */
 	TArray<FQueuedChunk> Queue;
@@ -323,8 +410,9 @@ private:
 	/** Number of chunks building on worker threads */
 	int32 BuildingCount = 0;
 
-	/** Totals for the log and raf.World.Debug: every chunk built, and the ones among them with a surface */
+	/** Totals for the log and raf.World.Debug: every chunk built, the far ones among them, and the ones with a surface */
 	int32 BuiltCount = 0;
+	int32 FarBuiltCount = 0;
 	double TotalBuildSeconds = 0.0;
 	int32 MeshedCount = 0;
 	double MeshedBuildSeconds = 0.0;

@@ -9,16 +9,16 @@ The terrain players swim over. It's generated at runtime from a seed, with hills
 - chunks are cubes, so the world has no top or bottom. Underwater nobody sees far, so terrain is generated only within a sphere around each player.
 - the rock is sharp and faceted: 4 m cells, flat shading, and ridged cave walls, with the seafloor left smooth
 - 12% of the Voronoi cells are hollow: large open caves that the tunnels lead into. They keep a roof of rock, so they never break through the seafloor.
-- the user then doubled the draw distance: `BP_WorldGenerator` generates within 300 m, in 64 m chunks, and `Lvl_WorldGenTest`'s fog thins to match. The C++ defaults are still 150 m and 32 m.
+- the user then doubled the draw distance to 300 m, and then asked for 500 m with full detail only within 200 m: `BP_WorldGenerator` generates within 500 m in 64 m chunks, with far chunks (128 m wide, 8 m cells) past 200 m, and `Lvl_WorldGenTest`'s fog thins to match. The C++ defaults are still 150 m and 32 m, with no far chunks.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `RafWorldGenerator` | `ARafWorldGenerator`, the actor placed in a level as `BP_WorldGenerator`. It holds the settings and the replicated seed, works out which chunks this machine needs, starts their builds and adds the finished ones as components. With a **Biome Library**, it also compiles the biomes, makes the surface table and the terrain material instance, and repaints chunks. |
+| `RafWorldGenerator` | `ARafWorldGenerator`, the actor placed in a level as `BP_WorldGenerator`. It holds the settings and the replicated seed, works out which chunks this machine needs, near and far, starts their builds and adds the finished ones as components. With a **Biome Library**, it also compiles the biomes, makes the surface table and the terrain material instance, and repaints chunks. |
 | `RafTerrainField` | `FRafTerrainSettings` (the tunables) and `FRafTerrainField`, the terrain's shape as a density field: seeded noise for the ground, and caves along the edges of 3D Voronoi cells and through hollow cells. |
 | `RafTerrainNoise.h` | Raf's seeded noise in double precision, shared by the terrain and the biomes. Changing it changes every world, saved ones included. |
-| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, and `PaintChunk`, which paints a chunk with its biomes' surfaces (see `Source/Raf/Biomes/README.md`). |
+| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, with the skirts and finer paint far chunks need, and `PaintChunk`, which paints a chunk with its biomes' surfaces (see `Source/Raf/Biomes/README.md`). `FRafTerrainChunkLayout` says how a level of detail builds its chunks. |
 | `RafWorldDebug` | The `raf.World.ChunkHash` console command. Not in shipping builds. |
 
 ## How it works
@@ -28,7 +28,7 @@ The terrain players swim over. It's generated at runtime from a seed, with hills
 | Where | What happens |
 |---|---|
 | Server | Picks the seed at play start: the saved world's seed when the world save loaded one (`URafSaveSubsystem::GetSavedSeed`), else `raf.World.Seed` if set, then the generator's **Fixed Seed**, then a random one. The world save records it. `Seed` replicates. The generator is always relevant, so every player gets the seed wherever they are, including late joiners. |
-| Every machine | Builds the terrain field from the seed. It generates visible terrain within **Generation Radius** of its own players. It also generates hidden, collision-only terrain within **Collision Radius** of every vehicle, because every machine simulates vehicle physics. |
+| Every machine | Builds the terrain field from the seed. It generates visible terrain within **Generation Radius** of its own players, with far chunks past **Detail Radius** (see Far chunks). It also generates hidden, collision-only terrain within **Collision Radius** of every vehicle, because every machine simulates vehicle physics. |
 | Server | Also keeps hidden, collision-only terrain within **Collision Radius** of every other player, because it runs their movement. A player without a pawn who is spectating, as in `raf.Debug.Noclip`, counts at the view their client reports, so there's ground wherever they take a character back. |
 
 Both radii reach in every direction, up and down as far as across. A vehicle far above the seafloor has no terrain around it, and needs none.
@@ -61,7 +61,7 @@ The terrain is a density field: positive inside rock, negative in water, and zer
   - **Depth.** Caves begin at **Cave Min Depth** below the ground and go down without end. Tunnels narrow to an end over **Cave End Length** where they reach Cave Min Depth, so at a Cave Min Depth of 0, tunnels that reach the ground open onto it as cave mouths.
   - **Off:** untick **Caves** to carve none.
 - **Rock** is wherever a point is below the ground and outside every cave. A smooth minimum rounds the edges where tunnels open onto the ground (**Cave Edge Rounding**).
-- **Sampling.** Finding a point's five nearest cell points means checking dozens of cells, and checking a cell's spacing means looking at its neighbours. So each chunk finds the points of the cells it can need once (`FRafTerrainField::GatherCaveCells`), and `RafTerrainMesher` samples caves on a 2 m grid over the chunk (`FRafTerrainField::CaveGridStep`) and blends between grid points. The grid is aligned to the world, so neighbouring chunks blend the same points and meet without cracks. Chunks below the ground that no cave comes near are left empty, as solid rock, and chunks inside a hollow cell come out empty too, as open water.
+- **Sampling.** Finding a point's five nearest cell points means checking dozens of cells, and checking a cell's spacing means looking at its neighbours. So each chunk finds the points of the cells it can need once (`FRafTerrainField::GatherCaveCells`), and `RafTerrainMesher` samples caves on a 2 m grid over the chunk (`FRafTerrainField::CaveGridStep`, 4 m for far chunks) and blends between grid points. The grid is aligned to the world, so neighbouring chunks blend the same points and meet without cracks. Chunks below the ground that no cave comes near are left empty, as solid rock, and chunks inside a hollow cell come out empty too, as open water.
 
 ### Chunks
 
@@ -77,20 +77,32 @@ A chunk is a cube, **Chunk Size** on each side (32 m by default, 64 m on `BP_Wor
 - **Components.** Each finished chunk becomes a Dynamic Mesh Component attached to the generator. It uses:
   - Static mobility
   - the static draw path
-  - the `BlockAll` collision preset, with complex-as-simple collision cooked in the background
+  - the `BlockAll` collision preset, with complex-as-simple collision cooked in the background (far chunks have none, see Far chunks)
   - no navigation and no tangents
 - **Names that match on every machine.** Each machine builds its own chunks, so a chunk itself can't be sent over the network. Instead, every machine names a chunk's component after its coordinates, such as `TerrainChunk_12_-3_-1`, and makes it addressable by that name (`SetNetAddressable`).
   - When the server refers to a chunk, for example as the ground under a character or in a position correction, each machine finds its own copy.
   - A machine that hasn't built that chunk yet leaves the reference empty until it has, the same way it treats level objects that aren't loaded. Character movement copes by finding the floor itself.
   - Before a chunk's component is removed, it's renamed, so the chunk can come back under the same name before garbage collection removes the old component.
   - The generator must be placed in the level, so these names stay the same on every machine.
-  - Keep Generation Radius at least the distance at which characters replicate (150 m by default), as it is by default. Otherwise a client may not have built the ground under a character it can see. Distances are measured to the nearest point of each chunk, so a 150 m radius covers the chunk under any character within 150 m.
+  - Only near chunks have these names, and near chunks reach as far as the smaller of Generation Radius and Detail Radius. Keep that at least the distance at which characters replicate (150 m by default), as it is by default. Otherwise a client may not have built the ground under a character it can see. Distances are measured to the nearest point of each chunk, so a 150 m radius covers the chunk under any character within 150 m.
 - **Static.** Chunks never move, so they're absolute ground: character movement doesn't send them with a player's moves, and positions on them need no base. Don't make chunks Movable. As a safety net for other ground made at runtime without names that match on every machine, `ARafCharacter::PreReplication` leaves static ground that can't be referenced out of a character's replicated base.
 - **Streaming.** Every **Streaming Interval**, the generator does the following:
   1. Lists its sources: local players, other players on the server, and vehicles.
-  2. Loads missing chunks within their radii, in every direction and nearest first, **Max Building Chunks** at a time on worker threads.
-  3. Adds up to **Max Chunks Added Per Frame** finished chunks per frame.
-  4. Removes chunks once they're **Unload Margin** past every radius. A chunk that's no longer needed while it's still building is thrown away when its build finishes.
+  2. For local players, works out which blocks show near chunks and which show far ones (see Far chunks).
+  3. Loads missing chunks within their radii, in every direction and nearest first, **Max Building Chunks** at a time on worker threads.
+  4. Adds up to **Max Chunks Added Per Frame** finished chunks per frame.
+  5. Removes chunks once they're **Unload Margin** past every radius. A chunk that's no longer needed while it's still building is thrown away when its build finishes.
+
+### Far chunks
+
+Past **Detail Radius**, out to Generation Radius, far chunks draw the terrain (the user's call: full detail within 200 m, low detail out to 500 m on `BP_WorldGenerator`). The C++ defaults keep Detail Radius past Generation Radius, so there are none.
+- **Size.** A far chunk is `ARafWorldGenerator::FarScale` (2) chunks wide, with cells twice as big (8 m on `BP_WorldGenerator`) and caves sampled on a 4 m grid. It holds as many cells as a near chunk, so it costs about as much to build and draw.
+- **Blocks.** The world is divided into blocks the size of a far chunk. A block within Detail Radius of a local player shows all its near chunks, so near chunks reach a little past Detail Radius. The other blocks within Generation Radius show their far chunk. A block turns back to far only once it's **Unload Margin** past Detail Radius, so moving back and forth doesn't swap it.
+- **Swapping.** A block keeps showing one side until the other is ready: its far chunk stays until all its near chunks are built, and its near chunks stay until its far chunk is. So no hole opens and nothing shows twice. Only at the start, with nothing shown yet, do near chunks appear one by one.
+- **Seams.** Where a far chunk meets near ones, the two surfaces differ a little along the shared face. Far chunks hang skirts one far cell long from their open edges into the rock, against the surface's normals, and these fill the cracks. Elsewhere the rock hides them.
+- **Paint.** The paint lives on the vertices (see `Source/Raf/Biomes/README.md`), and the biomes' surface patches are 6–15 m wide. Painted every 8 m, they showed as bigger blotches than on near chunks. So far chunks split each triangle into four at its edges' midpoints before painting, which keeps the shape and the 8 m facets but paints every 4 m, like near chunks (`FRafTerrainChunkLayout::PaintCellSize`).
+- **No collision, no names.** Local players are always on their own near chunks, and characters a client can see are within 150 m, so nothing stands on far chunks or needs them on the network. They skip collision and its cooking, and their components, `TerrainFarChunk_X_Y_Z`, aren't addressable.
+- **Hidden collision.** Collision-only terrain around vehicles and other players is always near chunks. Inside a block that shows its far chunk, they stay hidden.
 
 ### Collision
 
@@ -98,29 +110,33 @@ A chunk is a cube, **Chunk Size** on each side (32 m by default, 64 m on `BP_Wor
 
 ### Rendering
 
-Runtime meshes can't be Nanite: the engine builds Nanite data only in the editor. Each Dynamic Mesh Component gets Lumen cards from its bounds and takes part in hardware ray tracing. Draw cost grows with Generation Radius, because chunks have a single level of detail. Generation cost grows with its cube: twice the radius means about eight times the chunks.
+Runtime meshes can't be Nanite: the engine builds Nanite data only in the editor. Each Dynamic Mesh Component gets Lumen cards from its bounds and takes part in hardware ray tracing. Generation cost grows with the cube of the radius: twice the radius means about eight times the chunks.
 
-Bigger chunks pay for a bigger radius. Each chunk is a component and at least one draw call, and at 4 m cells most hold only a few hundred triangles, so the number of chunks costs more than their triangles. `BP_WorldGenerator`'s 64 m chunks each take about 20 ms on a worker thread instead of about 4 ms, but there are an eighth as many. Measured in single-player PIE on 2026-11-09 (Ryzen 9 9950X, seed 806850508), from 25 m above the seafloor at the spawn:
+The number of chunks costs more than their triangles. Each chunk is a component and at least one draw call, and at 4 m cells most hold only a few hundred triangles. So bigger chunks paid for the first bigger radius: on 2026-11-09, 64 m chunks within 300 m cost the same per frame as 32 m chunks within 150 m (318 against 314 draw calls), where 32 m chunks within 300 m needed 477. A 64 m chunk takes about 20 ms on a worker thread instead of about 4 ms, but there are an eighth as many. Far chunks then carried it to 500 m.
 
-| | 150 m, 32 m chunks | 300 m, 32 m chunks | 300 m, 64 m chunks (`BP_WorldGenerator`) |
+Measured in single-player PIE on 2026-11-10 (Ryzen 9 9950X, seed 806850508), from 25 m above the seafloor at the world's origin, looking 10° down. The editor caps PIE at 120 frames a second, so frame times are thread and GPU times:
+
+| | 300 m, all near (before) | 500 m, all near | 500 m, far past 200 m (`BP_WorldGenerator`) |
 |---|---|---|---|
-| First fill | 666 chunks in 0.8 s | 4,348 chunks in 4.6 s | 673 chunks in 1.6 s |
-| Game / render thread | 5.1 / 3.3 ms | 5.5 / 3.9 ms | 4.8 / 3.2 ms |
-| GPU | 5.5 ms | 5.7 ms | 5.5 ms |
-| Draw calls, triangles | 314, 22k | 477, 45k | 318, 76k |
-| Memory | baseline | +142 MB | +73 MB |
+| Game / render thread | 5.0 / 3.2 ms | 5.0 / 3.2 ms | 5.0 / 3.2 ms |
+| GPU | 5.85 ms | 6.0 ms | 6.0 ms |
+| Draw calls | 320 | 450 | 351 |
+| Triangles drawn | 74k | 146k | 219k |
+| GPU memory | baseline | +65 MB | +95 MB |
 
-A 2 km jump rebuilds the whole sphere at once. In all three it gave two or three frames over 16.7 ms, the worst 115–131 ms, while 99% of frames stayed under 10 ms. So the jump itself causes that hitch, not the radius or the chunk size.
+At the start, `BP_WorldGenerator` built 800 chunks, 352 of them far, in 2.0 s. So on this machine 500 m costs about the same per frame either way. Far chunks save draw calls, collision cooking and build time. They draw more triangles than near chunks would, from the paint split and the skirts, which cost nothing measurable here.
+
+A 2 km jump rebuilds the whole sphere at once. On 2026-11-09, with 300 m and 32 m or 64 m chunks, it gave two or three frames over 16.7 ms, the worst 115–131 ms, while 99% of frames stayed under 10 ms. So the jump itself causes that hitch, not the radius or the chunk size.
 
 With a **Biome Library**, every chunk is painted with the surfaces of its biomes as it's built: UV1 and UV2 name the surface table columns each triangle blends, and vertex color holds their weights. Every chunk shares one instance of **Terrain Material** that has the surface table set. `Source/Raf/Biomes/README.md` explains the paint, the surface table and what the material must read.
 
 ## Setting it up
 
-1. **Blueprint.** Create a Blueprint Class with parent **Raf World Generator**, saved as `Content/World/BP_WorldGenerator`. Set **Biome Library** to `DA_BiomeLibrary` and **Terrain Material** to `M_Terrain` (both in `Content/Biomes`; see `Source/Raf/Biomes/README.md`). It also sets the cave sizes in **Terrain** (see Terrain shape), and a **Generation Radius** of 300 m with a **Chunk Size** of 64 m (see Rendering). Without a library, any **Terrain Material** works: a world-aligned (triplanar) material suits the mesh, which has normals and UVs in meters but no tangents. Without a material, the engine's default grid material shows.
+1. **Blueprint.** Create a Blueprint Class with parent **Raf World Generator**, saved as `Content/World/BP_WorldGenerator`. Set **Biome Library** to `DA_BiomeLibrary` and **Terrain Material** to `M_Terrain` (both in `Content/Biomes`; see `Source/Raf/Biomes/README.md`). It also sets the cave sizes in **Terrain** (see Terrain shape), and a **Generation Radius** of 500 m with a **Chunk Size** of 64 m, leaving **Detail Radius** at 200 m (see Far chunks and Rendering). Without a library, any **Terrain Material** works: a world-aligned (triplanar) material suits the mesh, which has normals and UVs in meters but no tangents. Without a material, the engine's default grid material shows.
 2. **Test level.** File > New Level > Basic. Delete the floor and save the level as `Content/World/Lvl_WorldGenTest`.
 3. **Generator.** Place `BP_WorldGenerator` anywhere. It never moves, and it generates in world coordinates.
 4. **Vehicle and spawn.** Place `BP_GreyboxVehicle` clear of the ground but well within Generation Radius of it, so the terrain shows from inside, and move the Player Start inside it.
-5. **Fog.** The terrain's edge is Generation Radius away in every direction, so the fog must hide it looking up and down as well as across. On the Exponential Height Fog, set **Fog Height Falloff** to its minimum (0.001), which makes the fog even at every height, and raise **Fog Density** until the edge fades out. `Lvl_WorldGenTest` uses 0.25 for its 300 m radius, which fogs 45% at 50 m, 90% at 200 m and 97% at 300 m. Halving the density doubles how far players see, so scale it with the radius: 0.5 suits 150 m. There's no sky for the fog to take its color from (see Lighting), so **Fog Inscattering Luminance** sets it: a dark teal, (0.008, 0.022, 0.026) in `Lvl_WorldGenTest`, so the edge fades into dark water. Keep it near the brightness of lit rock, or the water glows like daylight.
+5. **Fog.** The terrain's edge is Generation Radius away in every direction, so the fog must hide it looking up and down as well as across. On the Exponential Height Fog, set **Fog Height Falloff** to its minimum (0.001), which makes the fog even at every height, and raise **Fog Density** until the edge fades out. `Lvl_WorldGenTest` uses 0.15 for its 500 m radius, which fogs 45% at 83 m, 76% at 200 m, where far chunks begin, and 97% at 500 m. Halving the density doubles how far players see, so scale it with the radius: 0.5 suits 150 m and 0.25 suits 300 m. There's no sky for the fog to take its color from (see Lighting), so **Fog Inscattering Luminance** sets it: a dark teal, (0.008, 0.022, 0.026) in `Lvl_WorldGenTest`, so the edge fades into dark water. Keep it near the brightness of lit rock, or the water glows like daylight.
 6. **Lighting (the user's call): no sun.** The world is underwater, so the level has no Directional Light, Sky Atmosphere or Volumetric Cloud. A Sky Light gives every surface a faint, even fill instead:
    - **Source Type** Specified Cubemap with `/Engine/EngineResources/GrayTextureCube` (a uniform grey), and **Real Time Capture** off. **Light Color** then sets the tint and **Intensity** the brightness. `Lvl_WorldGenTest` uses a dark blue-green (0.27, 0.63, 0.67) at 0.5, the user's "dim, shapes readable".
    - On the unbound Post Process Volume, Lumen Global Illumination > **Skylight Leaking** 1 lets that fill reach caves and the vehicle's inside, which Lumen would otherwise shadow.
@@ -134,9 +150,10 @@ Tune the terrain in the generator's **Terrain** settings, and the radii and budg
 ## Testing
 
 In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest`:
-- `LogRaf` shows the host's `world seed N (random)` and the client's `received world seed N`. Each machine then logs `the terrain around the players is ready`, with the chunk count and the average build times of the chunks with terrain and of the empty ones.
+- `LogRaf` shows the host's `world seed N (random)` and the client's `received world seed N`, and with far chunks the sizes and radii of both levels. Each machine then logs `the terrain around the players is ready`, with the chunk count, how many are far, and the average build times of the chunks with terrain and of the empty ones.
 - Lighting: away from lamps, nearby rock is dimly visible in dark teal, with no sun shading, and fades into dark teal water farther off. Rock in caves and under overhangs is dim too, but never pitch black. Both windows look the same.
-- `raf.World.Debug 1` draws this machine's chunks with terrain: green shown, blue collision only, yellow building. Open water has none. It also lists the counts and build times on screen. Run it in each window with `raf.Debug.ExecOn 0 …` and `raf.Debug.ExecOn 1 …`. The host shows blue chunks around the client.
+- `raf.World.Debug 1` draws this machine's chunks with terrain: green shown, cyan far, blue collision only, yellow building. Open water has none. It also lists the counts and build times on screen. Run it in each window with `raf.Debug.ExecOn 0 …` and `raf.Debug.ExecOn 1 …`. The host shows blue chunks around the client.
+- Far chunks: past about 200 m the terrain shows bigger facets, but the same surfaces in patterns of the same size, with no cracks where near and far chunks meet. Swimming or driving a few hundred meters swaps blocks between near and far chunks without holes or flicker. A client 150 m from the host stands on near chunks in both windows.
 - `raf.World.DebugCaves 1` draws orange points just inside the cave walls within 150 m of the view, in every direction, so the tunnels and hollow cells show through the rock as outlines. Dive with `raf.Debug.Noclip` to follow them down. Both windows draw the same caves.
 - A hollow cell is a hall hundreds of meters wide, its ceiling at least 50 m under the seafloor. Tunnels open into it through rounded mouths at its corners and run as channels along its edges. The seafloor above it is whole, and both windows show the same hall.
 - Cave walls show sharp ridges and flat facets, and the seafloor shows flat facets without ridges, the same in both windows. To compare, untick **Flat Shading** on `BP_WorldGenerator` between plays for smooth shading, or set **Cave Wall Roughness** to 0 for smooth walls.
@@ -148,7 +165,8 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 
 - **Seeds in the UI:** a seed field for new worlds. Saved worlds keep their seed already (`Source/Raf/Save`), but not yet the terrain settings they were made with.
 - **Holding players until the ground exists.** The world save holds the players and drops it restores until their ground has collision. A new player who spawns or joins far from generated terrain, or moves faster than chunks build, can still fall before their ground has collision.
-- **Ground under item drops nobody is near.** The server keeps ground only around players and vehicles, so a drop left farther away falls when its chunk unloads, and with no Kill Z (see Setting it up) it keeps falling.
+- **Ground under item drops nobody is near.** The server keeps ground only around players and vehicles, so a drop left farther away falls when its chunk unloads, and with no Kill Z (see Setting it up) it keeps falling. Far chunks have no collision, so for this, ground ends at Detail Radius.
+- **More levels of detail.** Far chunks are the only coarser level. Seeing well past 500 m cheaply would take a third ring, with 16 m cells, which blocks extend to: a block of far chunks would show either them or one coarser chunk.
 - **Scattered detail:** rocks, plants and ruins, for example with PCG runtime generation placing prebuilt Nanite meshes on the terrain.
 - **The realistic terrain material and water** that changes with depth: the next phases of `Source/Raf/Biomes`.
 - **The deep world (the user's call):** large-scale depth in the terrain (shelves, drop-offs, abyssal plains and trenches, about 1–2 km deep), after the biome system. Chunks already stream by 3D distance, so it needs only the ground's shape.

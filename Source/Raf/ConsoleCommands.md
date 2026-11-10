@@ -229,7 +229,7 @@ Source: `Source/Raf/World/RafWorldGenerator.cpp` and `RafWorldDebug.cpp`. See `S
 
 ### `raf.World.Debug` (0/1)
 
-Draws the terrain chunks this machine has: green shown, blue collision only, yellow building. Lists the seed, the chunk counts and the build times on screen. Blue chunks show around vehicles on every machine, and around clients on the host. Only chunks with terrain are drawn: the empty ones, all water or all rock, are only counted.
+Draws the terrain chunks this machine has: green shown, cyan far, blue collision only, yellow building. Lists the seed, the chunk counts and the build times on screen. Far chunks show past Detail Radius around this window's player. Blue chunks show around vehicles on every machine, and around clients on the host. Only chunks with terrain are drawn: the empty ones, all water or all rock, are only counted.
 
 ### `raf.World.DebugCaves` (0/1)
 
