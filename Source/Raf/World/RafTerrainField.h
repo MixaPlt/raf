@@ -154,7 +154,7 @@ public:
 	/**
 	 *  Spacing of the world-aligned grid chunks sample cave distances on, blending between its points. Tunnels are
 	 *  meters wide, so this keeps their shape at a fraction of the cost of sampling every point. Far chunks, with
-	 *  coarser cells, use a multiple of it (see ARafWorldGenerator).
+	 *  coarser cells, use a multiple of it (see FRafTerrainGrid::GetLayout).
 	 */
 	static constexpr double CaveGridStep = 200.0;
 

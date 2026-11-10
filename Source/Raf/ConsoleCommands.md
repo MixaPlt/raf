@@ -239,15 +239,17 @@ Draws orange points on a 6 m grid within 150 m of this window's view, in every d
 
 The seed the server uses for the next new world, instead of the world generator's Fixed Seed or a random one. 0 (the default) means no override. A saved world keeps its own seed, and PIE continues the map's saved world by default, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_<map>`. Set it before starting PIE.
 
-### `raf.World.ChunkHash [X Y [Z]]`
+### `raf.World.ChunkHash [X Y [Z]] [far]`
 
-Builds the terrain chunk at world position X, Y, Z from scratch and logs its coordinates, seed, vertex and triangle counts, hash and build time. Without a position it uses the local pawn's; without Z, it takes the chunk the ground passes through at X, Y, since most chunks are empty. With a Biome Library it also paints the chunk with its surfaces, whatever `raf.Biomes.View` shows, and logs the paint hash. Run it with the same position on the host and a client: equal hashes mean both machines build and paint the same terrain there. Give a Z below the ground to check a cave chunk.
+Builds the terrain chunk at world position X, Y, Z from scratch and logs its coordinates, seed, vertex and triangle counts, hash and build time. Without a position it uses the local pawn's; without Z, it takes the chunk the ground passes through at X, Y, since most chunks are empty. With `far` last, it builds the far chunk there instead, with its skirts and finer paint. With a Biome Library it also paints the chunk with its surfaces, whatever `raf.Biomes.View` shows, and logs the paint hash. Run it with the same position on the host and a client: equal hashes mean both machines build and paint the same terrain there. Give a Z below the ground to check a cave chunk. Compare only builds of one kind: the editor compiles with precise floating point and packaged games with fast, so their hashes can differ.
 
 ```
 raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000
 raf.Debug.ExecOn 1 raf.World.ChunkHash 1000 2000
 raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000
 raf.Debug.ExecOn 1 raf.World.ChunkHash 1000 2000 -20000
+raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000 far
+raf.Debug.ExecOn 1 raf.World.ChunkHash 1000 2000 -20000 far
 ```
 
 ## Engine commands used in testing

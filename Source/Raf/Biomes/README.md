@@ -20,8 +20,9 @@ The work is in phases. Phase 1, built: the biome data, painting the terrain with
 | `RafBiomeField` | `FRafBiomeField`, the library compiled for one seed into plain data: the zones, biomes and surfaces at any point, and the surface table the terrain material reads. Safe on any thread. |
 | `RafBiomeSubsystem` | `URafBiomeSubsystem`, a world subsystem that answers gameplay's questions about a place and draws `raf.Biomes.Debug`. |
 | `RafBiomesDebug` | The `raf.Biomes.Rebuild` command. Not in shipping builds. |
+| `RafTerrainSurfaces` | `FRafTerrainSurfaces`, which the world generator holds: the library compiled for the world's seed, the surface table, the terrain material instance that reads it, and the paint view and version. |
 
-Painting is in `Source/Raf/World`: `RafTerrainMesher::PaintChunk` paints a chunk, and `ARafWorldGenerator` compiles the library, makes the surface table and the terrain material instance, and repaints chunks. The noise is the terrain's own, in `World/RafTerrainNoise.h`.
+`RafTerrainMesher::PaintChunk` in `Source/Raf/World` paints a chunk, and the generator's `FRafTerrainChunks` repaints them all. The noise is the terrain's own, in `World/RafTerrainNoise.h`.
 
 ## How it works
 
@@ -83,7 +84,7 @@ The generator makes the surface table at play start: a float texture `FRafBiomeF
 6. the cave view's two colors: seafloor (blue) and cave (orange)
 
 The terrain material, `M_Terrain` in `Content/Biomes`, reads it:
-- The generator sets two parameters on its material instance: the texture `SurfaceTable` and the scalar `SurfaceTableWidth` (the number of columns). Like reflected names, these are an API between the C++ (`ARafWorldGenerator::SurfaceTableParameterName` and `SurfaceTableWidthParameterName`) and the asset.
+- The generator sets two parameters on its material instance: the texture `SurfaceTable` and the scalar `SurfaceTableWidth` (the number of columns). Like reflected names, these are an API between the C++ (`FRafTerrainSurfaces::SurfaceTableParameterName` and `SurfaceTableWidthParameterName`) and the asset.
 - For each of the four slots it takes the column (UV1's X and Y, then UV2's X and Y, rounded) and the weight (vertex color R, G, B, A). It samples row 0 at ((column + 0.5) / SurfaceTableWidth, 0.125) without filtering.
 - It blends the four samples by weight, divided by the weights' sum since 8-bit colors don't add up exactly. The result's RGB is the base color and its A the roughness.
 

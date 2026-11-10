@@ -2,18 +2,16 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "RafBiomeField.h"
+#include "RafTerrainChunks.h"
 #include "RafTerrainField.h"
-#include "Tasks/Task.h"
+#include "RafTerrainGrid.h"
+#include "RafTerrainStreaming.h"
+#include "RafTerrainSurfaces.h"
+#include "RafWorldDebug.h"
 #include "RafWorldGenerator.generated.h"
 
-class UDynamicMeshComponent;
-class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class URafBiomeLibrary;
-class UTexture2D;
-struct FRafTerrainChunkLayout;
-struct FRafTerrainChunkMesh;
 
 /**
  *  Generates the endless, static terrain at runtime from a seed. Place one in a level, as the Blueprint
@@ -25,21 +23,16 @@ struct FRafTerrainChunkMesh;
  *  Radius of what it simulates without seeing: on the server other players, and on every machine vehicles. Both
  *  radii reach in every direction, up and down too.
  *
- *  The world is generated in chunks: cubes Chunk Size on each side, so it has no top or bottom. Chunks of only water
- *  or only rock have nothing to show and get no component. Worker threads build each chunk with marching cubes
- *  (RafTerrainMesher), and the generator adds a few finished ones per frame as Dynamic Mesh Components. They're Static
- *  ground with the BlockAll collision preset. Every machine names
- *  them after their coordinates and makes them addressable by name. So when the network refers to a chunk, for
- *  example as the ground under a character, each machine finds its own copy of it.
- *
- *  Past Detail Radius, out to Generation Radius, far chunks draw the terrain instead: FarScale chunks wide, with cells
- *  FarScale times bigger, so each holds as many cells as a near chunk. They have no collision and no network name, and
- *  skirts hide the cracks where they meet near chunks. The world is divided into blocks the size of a far chunk, and
- *  each shows either its far chunk or all its near chunks. It switches only once the other side is ready, so no hole
- *  opens.
- *
- *  With a Biome Library, the workers also paint each chunk with the surfaces of its biomes (RafTerrainMesher::PaintChunk),
- *  and the generator gives the terrain material the surface table to read them from. See Source/Raf/Biomes/README.md.
+ *  The world is generated in chunks: cubes Chunk Size on each side, so it has no top or bottom. Past Detail Radius,
+ *  out to Generation Radius, far chunks draw the terrain instead: FRafTerrainGrid::FarScale chunks wide, with cells as
+ *  many times bigger, and without collision. The generator holds the settings and the seed, and each frame runs the
+ *  parts that do the work:
+ *  - RafTerrainStreaming works out where this machine needs terrain and which chunks that takes.
+ *  - FRafTerrainChunks keeps the chunks, builds them on worker threads (RafTerrainMesher) and swaps near and far ones.
+ *  - RafTerrainChunkComponent turns finished chunks into Static components with names every machine agrees on.
+ *  - FRafTerrainSurfaces compiles the Biome Library and gives the terrain material the surface table. See
+ *    Source/Raf/Biomes/README.md.
+ *  - FRafWorldDebugViews draws raf.World.Debug and raf.World.DebugCaves.
  */
 UCLASS(Abstract)
 class ARafWorldGenerator : public AActor
@@ -75,12 +68,6 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
 	TObjectPtr<URafBiomeLibrary> BiomeLibrary;
-
-	/** Name of the terrain material's texture parameter that gets the surface table */
-	static const FName SurfaceTableParameterName;
-
-	/** Name of the terrain material's scalar parameter that gets the surface table's width, in columns */
-	static const FName SurfaceTableWidthParameterName;
 
 	/** Seed for new worlds instead of a random one. 0 picks a random seed for each new world. The raf.World.Seed console variable overrides it, and a saved world always keeps its own seed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World")
@@ -155,7 +142,7 @@ public:
 	TSharedPtr<const FRafTerrainField> GetTerrainField() const { return Field; }
 
 	/** Returns the compiled biomes, or null without a Biome Library or until the seed is known */
-	TSharedPtr<const FRafBiomeField> GetBiomeField() const { return BiomeField; }
+	TSharedPtr<const FRafBiomeField> GetBiomeField() const { return Surfaces.GetField(); }
 
 	/**
 	 *  Compiles the Biome Library again and repaints every chunk on this machine, so edits to biome assets show during
@@ -163,20 +150,11 @@ public:
 	 */
 	FString RebuildBiomes();
 
-	/** How many near chunks a far chunk spans along each side, and how many times bigger its cells are */
-	static constexpr int32 FarScale = 2;
+	/** Returns how the world is cut into chunks: Chunk Size rounded down to a multiple of Cell Size. Its sizes are 0 before play starts. */
+	const FRafTerrainGrid& GetGrid() const { return Grid; }
 
-	/** Returns the chunk size in use: Chunk Size rounded down to a multiple of Cell Size. 0 before play starts. */
-	int32 GetActiveChunkSize() const { return ActiveChunkSize; }
-
-	/** Returns the cell size in use. 0 before play starts. */
-	int32 GetActiveCellSize() const { return ActiveCellSize; }
-
-	/** Returns how near chunks are built, or with bFar far chunks. Its sizes are 0 before play starts. */
-	FRafTerrainChunkLayout GetChunkLayout(bool bFar) const;
-
-	/** Returns the coordinates of the near chunk containing Location, or with bFar of the far chunk */
-	FIntVector GetChunkAt(const FVector& Location, bool bFar = false) const;
+	/** Returns the chunks this machine has, for the debug views */
+	const FRafTerrainChunks& GetChunks() const { return Chunks; }
 
 	/** Returns the first world generator in World, or null */
 	static ARafWorldGenerator* Find(const UWorld* World);
@@ -205,70 +183,6 @@ protected:
 
 private:
 
-	/** A place this machine needs terrain around */
-	struct FSource
-	{
-		FVector Location = FVector::ZeroVector;
-		double Radius = 0.0;
-		/** Whether a local player sees around it; otherwise its terrain is collision only */
-		bool bVisible = false;
-	};
-
-	/** A chunk this machine has or is building */
-	struct FChunk
-	{
-		/** The build on a worker thread, while it runs */
-		UE::Tasks::TTask<TSharedPtr<FRafTerrainChunkMesh>> Task;
-		/** The chunk's component once added. Stays null for a chunk with no surface. */
-		TWeakObjectPtr<UDynamicMeshComponent> Component;
-		/** World bounds of the chunk's mesh, for debug drawing */
-		FBox Bounds = FBox(ForceInit);
-		/** Hash of the chunk's mesh, for checking that machines agree */
-		uint32 Hash = 0;
-		/** Number of triangles in the chunk's mesh */
-		int32 TriangleCount = 0;
-		/** Whether a worker thread is building the chunk */
-		bool bBuilding = false;
-		/** Whether local players see the chunk. Collision-only chunks are hidden. */
-		bool bVisible = false;
-		/** The chunk is no longer needed and goes away when its build finishes, since a build can't be cancelled */
-		bool bDiscard = false;
-	};
-
-	/** A chunk waiting for a free worker */
-	struct FQueuedChunk
-	{
-		FIntVector Key = FIntVector::ZeroValue;
-		bool bVisible = false;
-		bool bFar = false;
-	};
-
-	/** What a block shows */
-	enum class EBlockShown : uint8
-	{
-		/** Neither, yet */
-		Nothing,
-		/** Its far chunk */
-		Far,
-		/** Its near chunks */
-		Near
-	};
-
-	/**
-	 *  A cube of the world one far chunk wide, within Generation Radius of a local player. It shows either its far chunk
-	 *  or its near chunks, and keeps showing one until the other is ready.
-	 */
-	struct FBlock
-	{
-		/** Whether a local player is near enough for near chunks. It turns back to far only past Unload Margin. */
-		bool bNear = false;
-		/** What the block shows now */
-		EBlockShown Shown = EBlockShown::Nothing;
-	};
-
-	/** The coordinates of the near chunks in one block */
-	using FNearChunksOfBlock = TArray<FIntVector, TInlineAllocator<FarScale * FarScale * FarScale>>;
-
 	/** Picks the seed on the server, and sets OutSource to where it came from, for the log */
 	int32 ChooseSeed(FString& OutSource) const;
 
@@ -276,7 +190,7 @@ private:
 	void StartGenerating();
 
 	/**
-	 *  Compiles the Biome Library for the current seed, makes the surface table and the terrain material instance, and
+	 *  Compiles the Biome Library for the current seed, with the surface table and the terrain material instance, and
 	 *  hands the biomes to URafBiomeSubsystem. Chunks painted before are repainted when they're next added or by
 	 *  RepaintChunks.
 	 */
@@ -285,138 +199,43 @@ private:
 	/** Repaints every chunk this machine has with the current biomes and view, without touching their collision */
 	void RepaintChunks();
 
-	/** Returns the material chunks use: the terrain material instance with the surface table, or else Terrain Material */
-	UMaterialInterface* GetChunkMaterial() const;
-
-	/** Removes every chunk and drops the queue. Running builds finish on their own and are thrown away. */
-	void ClearChunks();
-
-	/** Lists the places this machine needs terrain around */
-	void GatherSources(TArray<FSource>& OutSources) const;
-
-	/** Works out which chunks are needed: removes the ones nobody is near, shows or hides the rest, and queues missing ones nearest first */
+	/** Lists this machine's sources, works out what they want, and brings the chunks in line */
 	void UpdateStreaming();
 
-	/** Starts building queued chunks while workers are free */
-	void LaunchQueuedChunks();
+	/** Logs, once per seed, when the terrain around the players is first ready */
+	void ReportFirstArea();
 
-	/** Adds up to Max Chunks Added Per Frame finished chunks to the world, nearest first */
-	void AddFinishedChunks();
+	/** Returns the radii from the settings */
+	FRafTerrainRadii GetRadii() const;
 
-	/** Creates the component that shows a finished chunk, and collides with it unless it's far */
-	UDynamicMeshComponent* CreateChunkComponent(FRafTerrainChunkMesh& ChunkMesh, bool bVisible, bool bFar);
-
-	/** Destroys a chunk's component and frees its name, so the chunk can come back under the same name */
-	void DestroyChunkComponent(UDynamicMeshComponent* Component);
-
-	/** Returns the name every machine gives the component of the near chunk at Chunk, such as TerrainChunk_12_-3_-1, or with bFar of the far chunk, such as TerrainFarChunk_6_-2_-1 */
-	static FName GetChunkComponentName(const FIntVector& Chunk, bool bFar);
-
-	/** Removes the near chunk at Key, or with bFar the far chunk, or marks it to be thrown away if it's still building */
-	void RemoveChunk(const FIntVector& Key, bool bFar);
-
-	/** Returns the near chunks this machine has, or with bFar the far chunks */
-	TMap<FIntVector, FChunk>& GetChunks(bool bFar) { return bFar ? FarChunks : Chunks; }
-	const TMap<FIntVector, FChunk>& GetChunks(bool bFar) const { return bFar ? FarChunks : Chunks; }
-
-	/** Returns whether Detail Radius leaves room for far chunks */
-	bool UsesFarChunks() const { return DetailRadius < GenerationRadius; }
-
-	/** Returns the width of a near chunk, or with bFar of a far chunk */
-	double GetChunkWidth(bool bFar) const { return static_cast<double>(ActiveChunkSize) * (bFar ? FarScale : 1); }
-
-	/** Returns the coordinates of the block that holds the near chunk at NearChunk, which are its far chunk's */
-	static FIntVector GetBlockOf(const FIntVector& NearChunk);
-
-	/** Returns the coordinates of the near chunks in the block at Block */
-	static FNearChunksOfBlock GetNearChunksOf(const FIntVector& Block);
-
-	/**
-	 *  Switches the block at Key to the side it should show once that side is ready: all its near chunks built, or its
-	 *  far chunk. With nothing shown yet, near chunks appear one by one as they're added. Then shows or hides the block's
-	 *  chunks to match, and drops the far chunk of a block that shows its near chunks.
-	 */
-	void ResolveBlock(const FIntVector& Key, FBlock& Block);
-
-	/** Shows the block's far chunk or its near chunks, as Shown says, and hides the other */
-	void ShowBlock(const FIntVector& Key, EBlockShown Shown);
-
-	/** Shows or hides a chunk, now if it has its component and otherwise once it's added */
-	static void SetChunkVisible(FChunk& Chunk, bool bVisible);
-
-	/** Returns the world position of the lowest corner of the near chunk at Key, or with bFar of the far chunk */
-	FVector GetChunkOrigin(const FIntVector& Key, bool bFar = false) const;
-
-	/** Returns the distance from Location to the nearest point of the near chunk at Key, or with bFar of the far chunk */
-	double GetDistanceToChunk(const FVector& Location, const FIntVector& Key, bool bFar = false) const;
-
-	/** Returns the distance from the near chunk at Key, or with bFar the far chunk, to the nearest source */
-	double GetDistanceToNearestSource(const FIntVector& Key, bool bFar) const;
-
-	/** Draws the chunks and lists the counts on screen, for raf.World.Debug */
-	void DrawDebug() const;
-
-	/** Draws points inside the caves around the local player, for raf.World.DebugCaves */
-	void DrawCaveDebug();
+	/** Returns what chunks are built, painted and added with now */
+	FRafTerrainChunkContext GetChunkContext();
 
 	/** The terrain's shape for the current seed; null until the seed is known */
 	TSharedPtr<const FRafTerrainField> Field;
 
-	/** Points inside the caves for raf.World.DebugCaves, found around CaveDebugCenter in CaveDebugField */
-	TArray<FVector> CaveDebugPoints;
-	FVector CaveDebugCenter = FVector::ZeroVector;
-	TWeakPtr<const FRafTerrainField> CaveDebugField;
+	/** How the world is cut into chunks, from the sizes checked at play start */
+	FRafTerrainGrid Grid;
 
-	/** The biomes for the current seed; null without a Biome Library or until the seed is known */
-	TSharedPtr<const FRafBiomeField> BiomeField;
-
-	/** The surface table the terrain material reads, made from BiomeField */
+	/** The biomes for the current seed, the surface table and the terrain material instance */
 	UPROPERTY(Transient)
-	TObjectPtr<UTexture2D> SurfaceTable;
+	FRafTerrainSurfaces Surfaces;
 
-	/** Terrain Material with the surface table set, which every chunk uses */
-	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> TerrainMaterialInstance;
-
-	/** What chunks are painted with: the surfaces, or a debug view */
-	ERafBiomeView PaintView = ERafBiomeView::Surfaces;
-
-	/** Goes up whenever the biomes or the view change, so chunks built before are repainted when they're added */
-	int32 PaintVersion = 0;
-
-	/** Near chunks this machine has or is building, empty ones included */
-	TMap<FIntVector, FChunk> Chunks;
-
-	/** Far chunks this machine has or is building, empty ones included, by block */
-	TMap<FIntVector, FChunk> FarChunks;
-
-	/** Blocks within Generation Radius of a local player, while there are far chunks */
-	TMap<FIntVector, FBlock> Blocks;
-
-	/** Chunks waiting for a free worker, nearest first, and the next one to start */
-	TArray<FQueuedChunk> Queue;
-	int32 QueueIndex = 0;
+	/** The chunks this machine has or is building */
+	FRafTerrainChunks Chunks;
 
 	/** Sources from the last streaming update */
-	TArray<FSource> Sources;
+	TArray<FRafTerrainSource> Sources;
 
-	/** Chunk and cell sizes in use, checked at play start */
-	int32 ActiveChunkSize = 0;
-	int32 ActiveCellSize = 0;
+	/** raf.World.Debug and raf.World.DebugCaves */
+	FRafWorldDebugViews DebugViews;
 
 	/** Seconds until the next streaming update */
 	float StreamingCountdown = 0.0f;
 
-	/** Number of chunks building on worker threads */
-	int32 BuildingCount = 0;
-
-	/** Totals for the log and raf.World.Debug: every chunk built, the far ones among them, and the ones with a surface */
-	int32 BuiltCount = 0;
-	int32 FarBuiltCount = 0;
-	double TotalBuildSeconds = 0.0;
-	int32 MeshedCount = 0;
-	double MeshedBuildSeconds = 0.0;
+	/** When the current seed's terrain started generating, for the log */
 	double GenerationStartTime = 0.0;
+
+	/** Whether the log has said that the terrain around the players is ready */
 	bool bReportedFirstArea = false;
-	bool bReportedRejectedTriangles = false;
 };

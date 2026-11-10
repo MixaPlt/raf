@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "RafBiomeField.h"
+#include "RafTerrainGrid.h"
 
 class FRafTerrainField;
 
@@ -30,40 +31,11 @@ struct FRafTerrainChunkMesh
 	/** Hash of the paint, for checking that two machines paint the same biomes. 0 when the chunk wasn't painted. */
 	uint32 PaintHash = 0;
 
-	/** Paint version of the world generator the chunk was painted for; see ARafWorldGenerator */
+	/** Paint version the chunk was painted for (FRafTerrainSurfaces::GetVersion), so a chunk painted before the biomes or the view changed is painted again */
 	int32 PaintVersion = INDEX_NONE;
 
 	/** Seconds the build took, painting included */
 	double BuildSeconds = 0.0;
-};
-
-/** How one level of detail builds its chunks. Machines that compare a chunk's hash must build it with the same layout. */
-struct FRafTerrainChunkLayout
-{
-	/** Width of a chunk in centimeters, a multiple of CellSize. Chunk coordinates count in it. */
-	int32 ChunkSize = 3200;
-
-	/** Size of the cells marching cubes builds the surface from, in centimeters */
-	int32 CellSize = 400;
-
-	/** Spacing of the world-aligned grid the caves are sampled on, in centimeters */
-	int32 CaveStep = 200;
-
-	/**
-	 *  Spacing the paint is sampled at, in centimeters. The paint lives on the vertices, so with bigger cells than this
-	 *  each triangle is split into four at its edges' midpoints, as often as it takes, without changing the shape. Far
-	 *  chunks then show the biomes' surface patterns at the same scale as near ones. 0 splits nothing.
-	 */
-	int32 PaintCellSize = 0;
-
-	/**
-	 *  How far skirts hang into the rock from the mesh's open edges, in centimeters, or 0 for none. Where a chunk meets
-	 *  a finer one, their surfaces differ a little along the shared face, and the skirts fill the cracks that leaves.
-	 */
-	int32 SkirtLength = 0;
-
-	/** Lights each triangle as one flat face */
-	bool bFlatShading = true;
 };
 
 /** Builds terrain chunk meshes from a FRafTerrainField with marching cubes, and paints them with biomes */

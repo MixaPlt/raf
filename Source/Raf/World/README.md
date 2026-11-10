@@ -15,11 +15,15 @@ The terrain players swim over. It's generated at runtime from a seed, with hills
 
 | File | What it is |
 |---|---|
-| `RafWorldGenerator` | `ARafWorldGenerator`, the actor placed in a level as `BP_WorldGenerator`. It holds the settings and the replicated seed, works out which chunks this machine needs, near and far, starts their builds and adds the finished ones as components. With a **Biome Library**, it also compiles the biomes, makes the surface table and the terrain material instance, and repaints chunks. |
+| `RafWorldGenerator` | `ARafWorldGenerator`, the actor placed in a level as `BP_WorldGenerator`. It holds the settings and the replicated seed, and each frame runs the parts below: it lists the sources, adds finished chunks, updates the streaming and starts builds. With a **Biome Library**, its `FRafTerrainSurfaces` (in `Source/Raf/Biomes`) compiles the biomes and makes the surface table and the terrain material instance. |
+| `RafTerrainGrid` | `FRafTerrainGrid`: how the world is cut into chunks at each level of detail (`ERafTerrainLod`), with chunk coordinates, origins, distances and blocks. `FRafTerrainChunkLayout` says how a level of detail builds its chunks. |
+| `RafTerrainStreaming` | `RafTerrainStreaming`: the places a machine needs terrain around (`GatherSources`), and which near chunks and blocks they want (`FindWanted`). |
+| `RafTerrainChunks` | `FRafTerrainChunks`: the chunks a machine has, near and far, the build queue and worker tasks, the blocks and their swaps between near and far, and repainting. |
+| `RafTerrainChunkComponent` | `RafTerrainChunkComponent`: turns a finished chunk into its component, with the name every machine agrees on, and removes it again. |
 | `RafTerrainField` | `FRafTerrainSettings` (the tunables) and `FRafTerrainField`, the terrain's shape as a density field: seeded noise for the ground, and caves along the edges of 3D Voronoi cells and through hollow cells. |
 | `RafTerrainNoise.h` | Raf's seeded noise in double precision, shared by the terrain and the biomes. Changing it changes every world, saved ones included. |
-| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, with the skirts and finer paint far chunks need, and `PaintChunk`, which paints a chunk with its biomes' surfaces (see `Source/Raf/Biomes/README.md`). `FRafTerrainChunkLayout` says how a level of detail builds its chunks. |
-| `RafWorldDebug` | The `raf.World.ChunkHash` console command. Not in shipping builds. |
+| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, with the skirts and finer paint far chunks need, and `PaintChunk`, which paints a chunk with its biomes' surfaces (see `Source/Raf/Biomes/README.md`). |
+| `RafWorldDebug` | `FRafWorldDebugViews`, which draws `raf.World.Debug` and `raf.World.DebugCaves`, and the `raf.World.ChunkHash` console command, which isn't in shipping builds. |
 
 ## How it works
 
@@ -38,6 +42,7 @@ Nothing about chunks replicates. Each machine builds its own, and they come out 
 - Each chunk is built on one thread, so the order of its triangles never depends on timing.
 - No GPU work.
 - **Chunk Size** and **Cell Size** are whole centimeters, so every sample position is exact.
+- Every machine runs the same build. The editor compiles with precise floating point and packaged games with fast floating point, so the editor and a packaged game can build slightly different terrain.
 
 The settings, Chunk Size and Cell Size must be the same on every machine. The radii and budgets may differ, since they only decide which chunks exist.
 
@@ -87,16 +92,16 @@ A chunk is a cube, **Chunk Size** on each side (32 m by default, 64 m on `BP_Wor
   - Only near chunks have these names, and near chunks reach as far as the smaller of Generation Radius and Detail Radius. Keep that at least the distance at which characters replicate (150 m by default), as it is by default. Otherwise a client may not have built the ground under a character it can see. Distances are measured to the nearest point of each chunk, so a 150 m radius covers the chunk under any character within 150 m.
 - **Static.** Chunks never move, so they're absolute ground: character movement doesn't send them with a player's moves, and positions on them need no base. Don't make chunks Movable. As a safety net for other ground made at runtime without names that match on every machine, `ARafCharacter::PreReplication` leaves static ground that can't be referenced out of a character's replicated base.
 - **Streaming.** Every **Streaming Interval**, the generator does the following:
-  1. Lists its sources: local players, other players on the server, and vehicles.
-  2. For local players, works out which blocks show near chunks and which show far ones (see Far chunks).
-  3. Loads missing chunks within their radii, in every direction and nearest first, **Max Building Chunks** at a time on worker threads.
-  4. Adds up to **Max Chunks Added Per Frame** finished chunks per frame.
+  1. Lists its sources: local players, other players on the server, and vehicles (`RafTerrainStreaming::GatherSources`).
+  2. Works out the chunks they want and, for local players, which blocks show near chunks and which show far ones (`RafTerrainStreaming::FindWanted`, see Far chunks).
+  3. Loads missing chunks within their radii, in every direction and nearest first, **Max Building Chunks** at a time on worker threads (`FRafTerrainChunks::Apply` queues them and `LaunchBuilds` starts them).
+  4. Adds up to **Max Chunks Added Per Frame** finished chunks per frame (`FRafTerrainChunks::AddFinished`).
   5. Removes chunks once they're **Unload Margin** past every radius. A chunk that's no longer needed while it's still building is thrown away when its build finishes.
 
 ### Far chunks
 
 Past **Detail Radius**, out to Generation Radius, far chunks draw the terrain (the user's call: full detail within 200 m, low detail out to 500 m on `BP_WorldGenerator`). The C++ defaults keep Detail Radius past Generation Radius, so there are none.
-- **Size.** A far chunk is `ARafWorldGenerator::FarScale` (2) chunks wide, with cells twice as big (8 m on `BP_WorldGenerator`) and caves sampled on a 4 m grid. It holds as many cells as a near chunk, so it costs about as much to build and draw.
+- **Size.** A far chunk is `FRafTerrainGrid::FarScale` (2) chunks wide, with cells twice as big (8 m on `BP_WorldGenerator`) and caves sampled on a 4 m grid. It holds as many cells as a near chunk, so it costs about as much to build and draw.
 - **Blocks.** The world is divided into blocks the size of a far chunk. A block within Detail Radius of a local player shows all its near chunks, so near chunks reach a little past Detail Radius. The other blocks within Generation Radius show their far chunk. A block turns back to far only once it's **Unload Margin** past Detail Radius, so moving back and forth doesn't swap it.
 - **Swapping.** A block keeps showing one side until the other is ready: its far chunk stays until all its near chunks are built, and its near chunks stay until its far chunk is. So no hole opens and nothing shows twice. Only at the start, with nothing shown yet, do near chunks appear one by one.
 - **Seams.** Where a far chunk meets near ones, the two surfaces differ a little along the shared face. Far chunks hang skirts one far cell long from their open edges into the rock, against the surface's normals, and these fill the cracks. Elsewhere the rock hides them.
@@ -157,7 +162,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 - `raf.World.DebugCaves 1` draws orange points just inside the cave walls within 150 m of the view, in every direction, so the tunnels and hollow cells show through the rock as outlines. Dive with `raf.Debug.Noclip` to follow them down. Both windows draw the same caves.
 - A hollow cell is a hall hundreds of meters wide, its ceiling at least 50 m under the seafloor. Tunnels open into it through rounded mouths at its corners and run as channels along its edges. The seafloor above it is whole, and both windows show the same hall.
 - Cave walls show sharp ridges and flat facets, and the seafloor shows flat facets without ridges, the same in both windows. To compare, untick **Flat Shading** on `BP_WorldGenerator` between plays for smooth shading, or set **Cave Wall Roughness** to 0 for smooth walls.
-- `raf.World.ChunkHash X Y [Z]` builds the chunk at that position from scratch (without Z, the one the ground passes through) and logs its hash, and with a Biome Library its paint hash. Run it with the same position on both machines, for example `raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000` and then instance 1. Equal hashes mean both machines build and paint the same terrain there.
+- `raf.World.ChunkHash X Y [Z] [far]` builds the chunk at that position from scratch (without Z, the one the ground passes through; with `far`, the far chunk there) and logs its hash, and with a Biome Library its paint hash. Run it with the same position on both machines, for example `raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000` and then instance 1. Equal hashes mean both machines build and paint the same terrain there.
 - `LogPhysics` shows no `UBodySetup::GetCookInfo: Triangle data … invalid` warnings. Each came from a chunk that held only slivers, which now comes out empty (see Chunks), so `raf.World.ChunkHash` there reports 0 vertices on both machines.
 - `raf.World.Seed 12345` before starting PIE gives every new world that seed. PIE continues the map's saved world by default, which keeps its own seed, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_Lvl_WorldGenTest`.
 
