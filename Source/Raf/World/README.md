@@ -9,7 +9,7 @@ The terrain players swim over. It's generated at runtime from a seed, with hills
 - chunks are cubes, so the world has no top or bottom. Underwater nobody sees far, so terrain is generated only within a sphere around each player.
 - the rock is sharp and faceted: 4 m cells, flat shading, and ridged cave walls, with the seafloor left smooth
 - 12% of the Voronoi cells are hollow: large open caves that the tunnels lead into. They keep a roof of rock, so they never break through the seafloor.
-- the user then doubled the draw distance to 300 m, and then asked for 500 m with full detail only within 200 m: `BP_WorldGenerator` generates within 500 m in 64 m chunks, with far chunks (128 m wide, 8 m cells) past 200 m, and `Lvl_WorldGenTest`'s fog thins to match. The C++ defaults are still 150 m and 32 m, with no far chunks.
+- the user then doubled the draw distance to 300 m, and then asked for 500 m with full detail only within 200 m: `BP_WorldGenerator` generates within 500 m in 64 m chunks, with far chunks (128 m wide, 8 m cells) past 200 m, and `Lvl_WorldGenTest`'s fog thins to match. The C++ defaults are still 150 m and 32 m, with no far chunks. The generator placed in `Lvl_WorldGenTest` overrides Chunk Size to 128 m, so play there uses 128 m near chunks and 256 m far ones.
 
 ## Files
 
@@ -24,8 +24,8 @@ The terrain players swim over. It's generated at runtime from a seed, with hills
 | `RafTerrainField` | `FRafTerrainField`, the terrain's shape as a density field: the ground from seeded noise, with the caves carved out of it. Its constructor corrects settings that contradict each other. |
 | `RafTerrainCaves` | `FRafTerrainCaves`, the caves: the Voronoi cell points and their spacing, hollow cells, and the distance to the nearest cave wall. |
 | `RafTerrainNoise.h` | Raf's seeded noise in double precision, shared by the terrain and the biomes. Changing it changes every world, saved ones included. |
-| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, with the skirts and the finer triangles far chunks need for their paint. Its steps, in order: sample the ground, sample the caves on their grid, run marching cubes, split for the paint, set the vertex normals, hang the skirts, set the shading, and hash. `FRafTerrainChunks::BuildChunk` then has `RafTerrainPainter` (in `Source/Raf/Biomes`) paint the chunk. |
-| `RafWorldDebug` | `FRafWorldDebugViews`, which draws `raf.World.Debug` and `raf.World.DebugCaves`, and the `raf.World.ChunkHash` console command, which isn't in shipping builds. |
+| `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, with the skirts and the finer triangles far chunks need for their paint. Its steps, in order: sample the ground, set up the cave grid (whose points are worked out as they're read), run marching cubes, split for the paint, set the vertex normals, hang the skirts, set the shading, and hash. `FRafTerrainChunks::BuildChunk` then has `RafTerrainPainter` (in `Source/Raf/Biomes`) paint the chunk. |
+| `RafWorldDebug` | `FRafWorldDebugViews`, which draws `raf.World.Debug` and `raf.World.DebugCaves`, and the `raf.World.ChunkHash` and `raf.World.HashArea` console commands, which aren't in shipping builds. |
 
 ## How it works
 
@@ -68,14 +68,14 @@ The terrain is a density field: positive inside rock, negative in water, and zer
   - **Depth.** Caves begin at **Cave Min Depth** below the ground and go down without end. Tunnels narrow to an end over **Cave End Length** where they reach Cave Min Depth, so at a Cave Min Depth of 0, tunnels that reach the ground open onto it as cave mouths.
   - **Off:** untick **Caves** to carve none.
 - **Rock** is wherever a point is below the ground and outside every cave. A smooth minimum rounds the edges where tunnels open onto the ground (**Cave Edge Rounding**).
-- **Sampling.** Finding a point's five nearest cell points means checking dozens of cells, and checking a cell's spacing means looking at its neighbours. So each chunk finds the points of the cells it can need once (`FRafTerrainField::GatherCaveCells`), and `RafTerrainMesher` samples caves on a 2 m grid over the chunk (`FRafTerrainField::CaveGridStep`, 4 m for far chunks) and blends between grid points. The grid is aligned to the world, so neighbouring chunks blend the same points and meet without cracks. Chunks below the ground that no cave comes near are left empty, as solid rock, and chunks inside a hollow cell come out empty too, as open water.
+- **Sampling.** Finding a point's five nearest cell points means checking dozens of cells, and checking a cell's spacing means looking at its neighbours. So each chunk finds the points of the cells it can need once (`FRafTerrainField::GatherCaveCells`), and `RafTerrainMesher` samples caves on a 2 m grid over the chunk (`FRafTerrainField::CaveGridStep`, 4 m for far chunks) and blends between grid points. With cells at least two grid steps wide, a grid point is worked out only when something reads it: marching cubes reads the points around its cells' corners, about a ninth of the grid with 4 m cells (more when the cells aren't a whole number of steps), and the vertex normals a few around each vertex. With finer cells marching cubes would read nearly every point, so the whole grid is worked out up front, as it always was. The grid is aligned to the world, so neighbouring chunks blend the same points and meet without cracks. Chunks below the ground that no cave comes near come out empty, as solid rock, and chunks inside a hollow cell come out empty too, as open water.
 
 ### Chunks
 
-A chunk is a cube, **Chunk Size** on each side (32 m by default, 64 m on `BP_WorldGenerator`), so the world has no top or bottom.
-- **Meshing.** Marching cubes runs at **Cell Size** (4 m) over the chunk. The user coarsened it twice, from 1 m to 2 m and then to 4 m, for a sharper look with about a sixteenth of the triangles: the triangle count grows with the square of how many cells fit in a meter. Most chunks hold only water or only rock and come out empty, without it:
+A chunk is a cube, **Chunk Size** on each side (32 m by default, 64 m on `BP_WorldGenerator`, 128 m on the generator in `Lvl_WorldGenTest`), so the world has no top or bottom.
+- **Meshing.** Marching cubes runs at **Cell Size** (4 m) over the chunk. The user coarsened it twice, from 1 m to 2 m and then to 4 m, for a sharper look with about a sixteenth of the triangles: the triangle count grows with the square of how many cells fit in a meter. Most chunks hold only water or only rock and come out empty:
   - A chunk above the ground is all water, whatever the caves do. The ground heights alone show it, so these take a fraction of a millisecond.
-  - A chunk below the ground is all rock unless a cave comes near it, which its cave grid shows. One inside a hollow cell is all water.
+  - A chunk below the ground is all rock unless a cave comes near it, which only sampling the caves shows. With a Cell Size of at least two cave grid steps (4 m cells on the 2 m grid), marching cubes reads only the grid points around its cells' corners (about a ninth with 4 m cells, more when the cells aren't a whole number of steps), so it simply runs, and in solid rock it finds no surface. With finer cells its corners would read nearly every grid point anyway, so the whole grid is worked out first, as before, and a chunk no cave comes near skips marching cubes. One inside a hollow cell is all water.
   - Where the surface only grazes a cell's corner, marching cubes leaves slivers with next to no area. Physics leaves them out of the collision, and cooking the collision of a chunk with nothing else logs a warning, so `BuildChunk` leaves them out first, with the same tests. A chunk of only slivers comes out empty.
   - Empty chunks get no component, but the generator keeps track of them until they're out of range, so they aren't built again.
 - **Precision.** Vertices are relative to the chunk's corner, so meshes stay precise far from the world origin.
@@ -121,6 +121,8 @@ Runtime meshes can't be Nanite: the engine builds Nanite data only in the editor
 
 The number of chunks costs more than their triangles. Each chunk is a component and at least one draw call, and at 4 m cells most hold only a few hundred triangles. So bigger chunks paid for the first bigger radius: on 2026-11-09, 64 m chunks within 300 m cost the same per frame as 32 m chunks within 150 m (318 against 314 draw calls), where 32 m chunks within 300 m needed 477. A 64 m chunk takes about 20 ms on a worker thread instead of about 4 ms, but there are an eighth as many. Far chunks then carried it to 500 m.
 
+Building got three to five times faster on 2026-11-14, when the cave grid started working out only the points something reads. Measured with `raf.World.HashArea` on the Mac (16 cores, editor build, Development) in `Lvl_WorldGenTest`'s 128 m chunks: a chunk with terrain went from about 90 ms on a worker thread (120 ms deep in the caves) to about 20–30 ms (25–35 ms), and a chunk of solid rock below the ground from about 116 ms to about 15–22 ms. Every chunk's mesh, shading and paint hashes stayed the same, at these 4 m cells and, in a temporary test build, at 25 cm, 50 cm and 1, 2, 3, 4.1, 5, 6 and 8 m. Cells finer than two grid steps work the whole grid out up front and blend as before, so they cost what they did; wider cells gain more the wider they are (about 3.7 times at 5 m, and 20 at 8 m).
+
 Measured in single-player PIE on 2026-11-10 (Ryzen 9 9950X, seed 806850508), from 25 m above the seafloor at the world's origin, looking 10° down. The editor caps PIE at 120 frames a second, so frame times are thread and GPU times:
 
 | | 300 m, all near (before) | 500 m, all near | 500 m, far past 200 m (`BP_WorldGenerator`) |
@@ -164,9 +166,60 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 - `raf.World.DebugCaves 1` draws orange points just inside the cave walls within 150 m of the view, in every direction, so the tunnels and hollow cells show through the rock as outlines. Dive with `raf.Debug.Noclip` to follow them down. Both windows draw the same caves.
 - A hollow cell is a hall hundreds of meters wide, its ceiling at least 50 m under the seafloor. Tunnels open into it through rounded mouths at its corners and run as channels along its edges. The seafloor above it is whole, and both windows show the same hall.
 - Cave walls show sharp ridges and flat facets, and the seafloor shows flat facets without ridges, the same in both windows. To compare, untick **Flat Shading** on `BP_WorldGenerator` between plays for smooth shading, or set **Cave Wall Roughness** to 0 for smooth walls.
-- `raf.World.ChunkHash X Y [Z] [far]` builds the chunk at that position from scratch (without Z, the one the ground passes through; with `far`, the far chunk there) and logs its hash, and with a Biome Library its paint hash. Run it with the same position on both machines, for example `raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000` and then instance 1. Equal hashes mean both machines build and paint the same terrain there.
+- `raf.World.ChunkHash X Y [Z] [far]` builds the chunk at that position from scratch (without Z, the one the ground passes through; with `far`, the far chunk there) and logs the hashes of its mesh and its shading, and with a Biome Library of its paint. Run it with the same position on both machines, for example `raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000` and then instance 1. Equal hashes mean both machines build, shade and paint the same terrain there.
+- `raf.World.HashArea [Radius [X Y [Z]]] [seed=N]` builds every near and far chunk within a radius of a point from scratch and logs one hash of all their meshes (positions and triangles), one of their shading (normals and UV0) and one of their paint, with build times. Run it with the same position on both machines (`raf.Debug.ExecOn 0 raf.World.HashArea 30000 0 0`, then instance 1): equal hashes mean both build the same terrain there. With the world's seed it also checks the meshes of the chunks each machine already has against fresh builds, and says whether they match; after a Live Coding patch, chunks built before it can differ. After changing the terrain code, the hash baselines below must still come out.
 - `LogPhysics` shows no `UBodySetup::GetCookInfo: Triangle data … invalid` warnings. Each came from a chunk that held only slivers, which now comes out empty (see Chunks), so `raf.World.ChunkHash` there reports 0 vertices on both machines.
 - `raf.World.Seed 12345` before starting PIE gives every new world that seed. PIE continues the map's saved world by default, which keeps its own seed, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_Lvl_WorldGenTest`.
+
+### Hash baselines
+
+`raf.World.HashArea` gave these on 2026-11-14 on the Mac's editor build (Development), with the generator as placed in `Lvl_WorldGenTest`: terrain settings hash B99BF6E4, 128 m chunks with 4 m cells, `DA_BiomeLibrary`. A change to a terrain setting, Chunk Size, Cell Size or a biome asset changes them, so record them again after one. Compare only builds of one kind: the Windows editor and packaged games haven't been compared with these yet. On another build, run these commands there before a change and compare after.
+
+| Command | Near chunks (with terrain) | Far chunks (with terrain) | Mesh hash | Shading hash | Paint hash |
+|---|---|---|---|---|---|
+| `raf.World.HashArea 50000 0 0 seed=526522012` | 408 (189) | 64 (48) | BCE26231 | C843F1BB | C0333986 |
+| `raf.World.HashArea 30000 -237000 -411000 -60000 seed=526522012` | 117 (87) | 27 (26) | 45256B8E | BD78E98F | F4B42532 |
+| `raf.World.HashArea 30000 523000 187000 seed=526522012` | 121 (80) | 28 (23) | E6FEC1D5 | 809DED47 | 92EDF47A |
+| `raf.World.HashArea 30000 -91000 64000 seed=806850508` | 134 (68) | 27 (20) | 4DBF5DC8 | DDC49379 | AC152F3B |
+
+The mesh hash covers vertex positions (to a tenth of a millimeter) and triangles, the shading hash the vertex normals and the normals the triangles are lit with (to a ten-thousandth) and UV0 (to a tenth of a millimeter), and the paint hash the paint's surface columns and 8-bit weights. The code from before the cave grid change (2026-11-14) gives the same shading hashes.
+
+Seed 526522012 is the PIE world's (`PIE_Lvl_WorldGenTest`). The second area lies 600 m under the seafloor at negative coordinates, through tunnels and solid rock; the others take in the seafloor.
+
+**Without opening the editor.** The game can run headless and quit once the commands are done. It writes nothing to the project's Saved folder or to world saves: with no world chosen it doesn't save, and `-UserDir` sends its files to a folder of your choosing. With the editor target built, on the Mac:
+
+```
+"/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" <project folder>/Raf.uproject /Game/World/Lvl_WorldGenTest -game -nullrhi -nosound -nosteam -unattended -nosplash -UserDir=<scratch folder>/ -abslog=<scratch folder>/hash.log -ExecCmds="raf.World.HashArea 50000 0 0 seed=526522012, raf.World.HashArea 30000 -237000 -411000 -60000 seed=526522012, quit"
+```
+
+It starts in about 10 s; the results are in the log and the chunk lists under `<scratch folder>/Saved/WorldHashes`. On Windows, `UnrealEditor.exe` in `Engine\Binaries\Win64` takes the same arguments.
+
+## Plan: generation by layers
+
+The user asked on 2026-11-12 for generation that runs by stages or layers, each one modifying the data the world is built from, working at different distances, and reading what earlier ones made. The design below was worked out against the code and against layered generators elsewhere (LayerProcGen, Minecraft's chunk statuses, PCG, Voxel Plugin), and the user started it on 2026-11-14. Phases 0 and 1 are built.
+- **Layers** are kinds of generated data: the megastructure plan, the ground, cave sites, cave cells, the cave graph and terrain chunks. Each has its own grid, key and distance. Its pieces never change once built, and each is a pure function of the seed, the settings and earlier layers, so every machine gets the same bits whatever the order.
+- **Stages** are the ordered steps inside a layer that create or rewrite the piece being built. The user's examples are stages: placing the Voronoi points, freeing space for a megastructure, making the edges that become tunnels, erasing edges, meshing, and placing resources on the mesh.
+- **Rules.** A stage writes only the piece being built, never a neighbour's: gather, never scatter. Modifying stages mark what they remove (cleared, erased) instead of deleting it, so later layers and debug views still see it. Stages of one layer run together, at its distance; a step that needs a distance of its own, or whose result other pieces must read, becomes a layer of its own.
+- **Distances.** The lower layers are cheap data, built once and shared by every chunk that needs them. Terrain to 500 m needs the cave graph to about 1.2 km and the cave sites to about 3 km. A map, sonar or navigation can ask for the graph farther out without meshing anything.
+
+| Layer | Stages, in order |
+|---|---|
+| Megastructure plan | Place, Spacing |
+| Cave sites | Lattice, Spacing, Clear for megastructures, Hollow tags |
+| Cave cells | Clip: each site's exact Voronoi cell, decided by exact predicates so every machine agrees |
+| Cave graph | Erase edges, Spokes to megastructures, Taper dead ends, Tags |
+| Terrain chunk | Ground, Cave field, Megastructure stamps, Mesh, Finish, Paint, Resources |
+
+Phases, each verified against the hash baselines where the terrain should stay the same:
+0. `raf.World.HashArea` and the baselines. Built.
+1. The cave grid worked out only where it's read. Built; terrain unchanged.
+2. The recipe (one snapshot of everything generation reads), the layer cache and verify tools, with cave sites as the first layer. Terrain unchanged.
+3. Cave cells and the cave graph as data, with a debug view, and the old and new cave shapes measured against each other. Terrain unchanged.
+4. Terrain from the graph, and edge erasing, the first modifying stage. Terrain changes once (the user's call, after phase 3's numbers).
+5. Megastructures, and an editable list of optional stages on the generator.
+6. Resources, with harvest state owned by the server, and the save.
+
+The chunk streamer (its queue, the near and far swap, the component names) stays as it is throughout. Still for the user to decide: accepting phase 4's terrain change, which visible result comes after the graph (edge erasing, megastructures, the deep world or resources), what megastructures are, and whether a settings hash may replicate beside the seed.
 
 ## Not done yet
 
