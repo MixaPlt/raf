@@ -8,7 +8,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 - **Variables** (`raf.<System>.Debug`, `raf.Biomes.View` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
 - **Each PIE window's console acts for that window's player** and that window's world. So a command that reads "this machine" shows what that window's machine has, and one that says "host only" must run in the listen server's window.
 - **Drive every window from one console** with `raf.Debug.ExecOn <PIE instance> <command>`: instance 0 is the listen server's window, 1 the first client's, and so on.
-- **Where results go.** Commands reply in the console. The `List`, `Info`, `ChunkHash` and `Rebuild` commands also write to `LogRaf`, with `[host]` or `[client]` in front, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP).
+- **Where results go.** Commands reply in the console. The `List`, `Info`, `ChunkHash`, `HashArea` and `Rebuild` commands also write to `LogRaf`, with `[host]` or `[client]` in front, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP).
 
 ## Quick reference
 
@@ -43,6 +43,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.World.DebugCaves` | Variable | Any | Draws points just inside the cave walls around the local player. |
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
 | `raf.World.ChunkHash [X Y [Z]]` | Command | Any | Builds a chunk and logs its hash and paint hash. |
+| `raf.World.HashArea [Radius [X Y [Z]]] [seed=<Seed>]` | Command | Any | Builds every chunk around a point and logs one hash of them all, with build times. |
 
 ## General
 
@@ -250,6 +251,21 @@ raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000
 raf.Debug.ExecOn 1 raf.World.ChunkHash 1000 2000 -20000
 raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000 -20000 far
 raf.Debug.ExecOn 1 raf.World.ChunkHash 1000 2000 -20000 far
+```
+
+### `raf.World.HashArea [Radius [X Y [Z]]] [seed=<Seed>]`
+
+Builds every near and every far terrain chunk within Radius (in cm, 20000 by default) of a point from scratch, on worker threads, and logs one hash of all their meshes and one of all their paint. Without a position it uses the local pawn's; without Z, the ground's at X, Y. Without `seed=` it uses the world's seed; with another seed it builds that seed's terrain and biomes from the generator's settings. The game waits while it builds: with `Lvl_WorldGenTest`'s 128 m chunks, a 500 m radius takes in about 470 chunks and a second or two, and half the Chunk Size means about eight times the chunks. It refuses more than 4,096 chunks, and a negative radius or an argument it doesn't understand, in the log too.
+
+The log line also gives the chunk counts, a hash of the terrain settings (so a changed setting can be told from a changed result), the chunk and cell sizes, the biome library, the platform and build, and the build times on worker threads. With the world's seed, it compares the meshes of the chunks this machine already has with their fresh builds; a mismatch means a chunk's result depends on how or when it was built, and logs a warning. Their paint isn't compared, since it shows whatever `raf.Biomes.View` asks for. The fresh builds are painted with the surfaces whatever the view. Every chunk's hashes and counts go to `Saved/WorldHashes/HashArea_<time>_<machine>_seed<seed>.txt`, after one summary line, so two runs of one build compare with a plain diff to find the chunks that differ.
+
+Use it before and after a change to the terrain code: equal hashes mean the change left the terrain as it was. The World README's Testing section has the baselines and a way to run it without opening the editor. Run it with the same position on the host and a client to check that both build the same terrain. As with `raf.World.ChunkHash`, compare only builds of one kind.
+
+```
+raf.World.HashArea
+raf.World.HashArea 50000 0 0 seed=526522012
+raf.World.HashArea 30000 -237000 -411000 -60000
+raf.Debug.ExecOn 1 raf.World.HashArea 30000 0 0
 ```
 
 ## Engine commands used in testing
