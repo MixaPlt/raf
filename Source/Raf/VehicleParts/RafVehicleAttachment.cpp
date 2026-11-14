@@ -19,6 +19,18 @@ ARafVehicle* ARafVehicleAttachment::GetVehicle() const
 	return Root ? Cast<ARafVehicle>(Root->GetAttachmentRootActor()) : nullptr;
 }
 
+void ARafVehicleAttachment::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	// it moves with its vehicle, so none of its components may be baked into the navmesh, as on the vehicle itself
+	TInlineComponentArray<UPrimitiveComponent*> Primitives(this);
+	for (UPrimitiveComponent* Primitive : Primitives)
+	{
+		Primitive->SetCanEverAffectNavigation(false);
+	}
+}
+
 void ARafVehicleAttachment::BeginPlay()
 {
 	Super::BeginPlay();

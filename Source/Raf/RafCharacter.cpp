@@ -10,6 +10,8 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
+#include "RafCharacterMovementComponent.h"
+#include "RafVehicle.h"
 #include "RafVehiclePassengerComponent.h"
 #include "RafInteractorComponent.h"
 #include "RafInventoryComponent.h"
@@ -17,7 +19,8 @@
 #include "RafInventoryScreenComponent.h"
 #include "Raf.h"
 
-ARafCharacter::ARafCharacter()
+ARafCharacter::ARafCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<URafCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
@@ -51,7 +54,7 @@ ARafCharacter::ARafCharacter()
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
-	// Let the character board vehicles
+	// Report which vehicle the character rides. Riding itself is the movement component's
 	VehiclePassenger = CreateDefaultSubobject<URafVehiclePassengerComponent>(TEXT("VehiclePassenger"));
 
 	// Let the character interact with doors, levers and other interactables
@@ -85,10 +88,14 @@ void ARafCharacter::PreReplication(IRepChangedPropertyTracker& ChangedPropertyTr
 	// A reference to ground that exists on one machine only, such as a generated terrain chunk, arrives as nothing, and
 	// a client told about a base it can't find skips simulating this character between updates. Ground that never moves
 	// isn't needed on clients at all, since positions on it are absolute, so send it as no base. Moving bases and bases
-	// that can be sent, such as vehicle decks and level geometry, replicate as before.
+	// that can be sent, such as vehicle hulls and level geometry, replicate as before.
+	// A base that's gone, such as a vehicle destroyed without letting its riders go, leaves clients waiting the same way,
+	// so it's sent as no base too.
 	FBasedMovementInfo& ReplicatedBase = GetReplicatedBasedMovement_Mutable();
 	const UObject* const BaseObject = ReplicatedBase.MovementBaseInterfaceData.PhysicsObjectOwner.Get();
-	if (BaseObject && !ReplicatedBase.HasRelativeLocation() && !BaseObject->IsSupportedForNetworking())
+	const bool bStaticLocalBase = BaseObject && !ReplicatedBase.HasRelativeLocation() && !BaseObject->IsSupportedForNetworking();
+	const bool bDeadBase = !ReplicatedBase.MovementBaseInterfaceData.IsValid() && ReplicatedBase.bServerHasBaseComponent;
+	if (bStaticLocalBase || bDeadBase)
 	{
 		ReplicatedBase.MovementBaseInterfaceData.Clear();
 		PRAGMA_DISABLE_DEPRECATION_WARNINGS
@@ -98,6 +105,35 @@ void ARafCharacter::PreReplication(IRepChangedPropertyTracker& ChangedPropertyTr
 		ReplicatedBase.bServerHasBaseComponent = false;
 		// stepping from one chunk to the next is then no change at all, so nothing is sent
 		ReplicatedBase.BaseID = 0;
+	}
+}
+
+bool ARafCharacter::IsBasedOnActor(const AActor* Other) const
+{
+	if (Super::IsBasedOnActor(Other))
+	{
+		return true;
+	}
+
+	// the engine asks this in two places. Moves that ignore bases, such as following a moving base, skip hits on what the
+	// character is based on: that covers the vehicle's own collision, but mounted attachments are actors of their own and
+	// would stop the follow move whenever the vehicle turns. Walking still collides with them as usual. Pawn relevancy
+	// (APawn::IsNetRelevantFor) asks too: a pawn attached to the vehicle would stay relevant to its riders, and riders
+	// would stay relevant to anyone whose view target is attached to the vehicle. Nothing like that is attached yet
+	const URafCharacterMovementComponent* const RafMovement = Cast<URafCharacterMovementComponent>(GetCharacterMovement());
+	const ARafVehicle* const Vehicle = RafMovement ? RafMovement->GetRidingVehicle() : nullptr;
+	return Vehicle && Other && Other != Vehicle && Other->IsAttachedTo(Vehicle);
+}
+
+void ARafCharacter::BaseChange()
+{
+	Super::BaseChange();
+
+	// here rather than in the movement component, because simulated proxies get their base through replication, which
+	// never calls the movement component's SetBase
+	if (URafCharacterMovementComponent* const RafMovement = Cast<URafCharacterMovementComponent>(GetCharacterMovement()))
+	{
+		RafMovement->UpdateRiding();
 	}
 }
 

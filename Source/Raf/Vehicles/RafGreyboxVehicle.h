@@ -15,7 +15,8 @@ class URafVehicleTestMotionComponent;
  *  submarine and moved around by a test motion component. Built from engine cubes, so it needs no assets.
  *  Players open and close the door through the interaction system.
  *  Its hull is a box sized in code: the constructor swaps the base class's static mesh hull for a UBoxComponent.
- *  BP_GreyboxVehicle (Content/Vehicles) adds two engines with switches and turns the test motion off.
+ *  BP_GreyboxVehicle (Content/Vehicles) mounts four BP_Thruster engines, each with its own switch, and turns the test
+ *  motion's drift off, keeping only its self-righting.
  */
 UCLASS()
 class ARafGreyboxVehicle : public ARafVehicle

@@ -1,172 +1,54 @@
 #include "RafVehiclePassengerComponent.h"
 #include "RafVehicle.h"
-#include "Components/BoxComponent.h"
-#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/Character.h"
-#include "GameFramework/CharacterMovementComponent.h"
-#include "Interfaces/MovementBaseInterface.h"
 #include "Raf.h"
 
-FRafPassengerMovementSettings FRafPassengerMovementSettings::From(const UCharacterMovementComponent& Movement)
+namespace RafVehiclePassengerPrivate
 {
-	FRafPassengerMovementSettings Settings;
-	Settings.bStayBasedInAir = Movement.bStayBasedInAir;
-	Settings.StayBasedInAirHeight = Movement.StayBasedInAirHeight;
-	Settings.bBaseOnAttachmentRoot = Movement.bBaseOnAttachmentRoot;
-	Settings.bBasedMovementIgnorePhysicsBase = Movement.bBasedMovementIgnorePhysicsBase;
-	return Settings;
-}
-
-void FRafPassengerMovementSettings::ApplyTo(UCharacterMovementComponent& Movement) const
-{
-	Movement.bStayBasedInAir = bStayBasedInAir;
-	Movement.StayBasedInAirHeight = StayBasedInAirHeight;
-	Movement.bBaseOnAttachmentRoot = bBaseOnAttachmentRoot;
-	Movement.bBasedMovementIgnorePhysicsBase = bBasedMovementIgnorePhysicsBase;
+	/** Returns "[host]" or "[client]", so the log shows which machine reported */
+	const TCHAR* GetNetTag(const UWorld* World)
+	{
+		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
+	}
 }
 
 URafVehiclePassengerComponent::URafVehiclePassengerComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	// after movement and physics, so a frame's corrections, replays and post-physics releases have all settled and a
+	// change is reported once
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PostUpdateWork;
 }
 
 ARafVehicle* URafVehiclePassengerComponent::GetVehicle() const
 {
-	return CurrentVehicle.Get();
+	return ARafVehicle::FindVehicleRiddenBy(Cast<ACharacter>(GetOwner()));
 }
 
-void URafVehiclePassengerComponent::EnterVehicle(ARafVehicle* Vehicle)
+void URafVehiclePassengerComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
-	ARafVehicle* const OldVehicle = CurrentVehicle.Get();
-	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	if (!Vehicle || Vehicle == OldVehicle || !Movement)
+	ARafVehicle* const Vehicle = GetVehicle();
+	ARafVehicle* const OldVehicle = ReportedVehicle.Get();
+	if (Vehicle == OldVehicle && bReportedRiding == (Vehicle != nullptr))
 	{
 		return;
 	}
 
-	// remember the character's own settings, not the ones a previous vehicle applied
-	if (!bHasSavedMovementSettings)
+	ReportedVehicle = Vehicle;
+	bReportedRiding = Vehicle != nullptr;
+
+	const TCHAR* const NetTag = RafVehiclePassengerPrivate::GetNetTag(GetWorld());
+	if (Vehicle)
 	{
-		SavedMovementSettings = FRafPassengerMovementSettings::From(*Movement);
-		bHasSavedMovementSettings = true;
+		UE_LOG(LogRaf, Log, TEXT("%s %s rides %s"), NetTag, *GetNameSafe(GetOwner()), *Vehicle->GetName());
+	}
+	else
+	{
+		UE_LOG(LogRaf, Log, TEXT("%s %s stopped riding %s"), NetTag, *GetNameSafe(GetOwner()), OldVehicle ? *OldVehicle->GetName() : TEXT("a vehicle that's gone"));
 	}
 
-	// stay based on the vehicle while jumping or falling, so the character keeps moving with it.
-	// Basing on the hull (the attachment root) makes leaving add the vehicle's linear and angular velocity,
-	// and ignoring the vehicle while following it keeps its own walls from blocking that move when it turns
-	FRafPassengerMovementSettings VehicleSettings;
-	VehicleSettings.bStayBasedInAir = true;
-	VehicleSettings.StayBasedInAirHeight = Vehicle->GetPassengerStayBasedInAirHeight();
-	VehicleSettings.bBaseOnAttachmentRoot = true;
-	VehicleSettings.bBasedMovementIgnorePhysicsBase = true;
-	VehicleSettings.ApplyTo(*Movement);
-
-	CurrentVehicle = Vehicle;
-
-	UE_LOG(LogRaf, Log, TEXT("%s boarded %s"), *GetNameSafe(GetOwner()), *GetNameSafe(Vehicle));
 	OnVehicleChanged.Broadcast(Vehicle, OldVehicle);
-}
-
-void URafVehiclePassengerComponent::ExitVehicle(ARafVehicle* Vehicle)
-{
-	if (!Vehicle || Vehicle != CurrentVehicle.Get())
-	{
-		return;
-	}
-
-	// vehicles side by side: if the character is still inside another boarding volume, move over to that vehicle
-	if (ARafVehicle* OtherVehicle = FindOtherOverlappingVehicle(Vehicle))
-	{
-		EnterVehicle(OtherVehicle);
-		return;
-	}
-
-	if (ACharacter* Character = GetCharacter())
-	{
-		ReleaseFromVehicleBase(*Character, *Vehicle);
-	}
-
-	RestoreMovementSettings();
-	CurrentVehicle = nullptr;
-
-	UE_LOG(LogRaf, Log, TEXT("%s left %s"), *GetNameSafe(GetOwner()), *GetNameSafe(Vehicle));
-	OnVehicleChanged.Broadcast(nullptr, Vehicle);
-}
-
-void URafVehiclePassengerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
-{
-	RestoreMovementSettings();
-	CurrentVehicle = nullptr;
-
-	Super::EndPlay(EndPlayReason);
-}
-
-ACharacter* URafVehiclePassengerComponent::GetCharacter() const
-{
-	return Cast<ACharacter>(GetOwner());
-}
-
-UCharacterMovementComponent* URafVehiclePassengerComponent::GetCharacterMovement() const
-{
-	const ACharacter* Character = GetCharacter();
-	return Character ? Character->GetCharacterMovement() : nullptr;
-}
-
-void URafVehiclePassengerComponent::ReleaseFromVehicleBase(ACharacter& Character, const ARafVehicle& Vehicle) const
-{
-	// walking characters change base through floor detection. Airborne ones stay based on the vehicle,
-	// and nothing checks that base any more once bStayBasedInAir is restored, so let them go here
-	UCharacterMovementComponent* Movement = Character.GetCharacterMovement();
-	if (!Movement || !Movement->IsFalling())
-	{
-		return;
-	}
-
-	const UActorComponent* BaseComponent = Cast<UActorComponent>(Character.GetMovementBaseObject());
-	if (BaseComponent && BaseComponent->GetOwner() == &Vehicle)
-	{
-		Movement->ApplyImpartedMovementBaseVelocity();
-
-		FMovementBaseInterfaceData NoBase;
-		Movement->SetBase(&NoBase);
-	}
-}
-
-ARafVehicle* URafVehiclePassengerComponent::FindOtherOverlappingVehicle(const ARafVehicle* Excluded) const
-{
-	const ACharacter* Character = GetCharacter();
-	if (!Character)
-	{
-		return nullptr;
-	}
-
-	TArray<UPrimitiveComponent*> OverlappingComponents;
-	Character->GetCapsuleComponent()->GetOverlappingComponents(OverlappingComponents);
-
-	for (const UPrimitiveComponent* OtherComp : OverlappingComponents)
-	{
-		ARafVehicle* OtherVehicle = Cast<ARafVehicle>(OtherComp->GetOwner());
-		if (OtherVehicle && OtherVehicle != Excluded && OtherComp == OtherVehicle->GetBoardingVolume())
-		{
-			return OtherVehicle;
-		}
-	}
-
-	return nullptr;
-}
-
-void URafVehiclePassengerComponent::RestoreMovementSettings()
-{
-	if (!bHasSavedMovementSettings)
-	{
-		return;
-	}
-
-	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
-	{
-		SavedMovementSettings.ApplyTo(*Movement);
-	}
-
-	bHasSavedMovementSettings = false;
 }

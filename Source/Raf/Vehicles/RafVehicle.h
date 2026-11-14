@@ -4,11 +4,11 @@
 #include "GameFramework/Actor.h"
 #include "RafVehicle.generated.h"
 
-class UBoxComponent;
+class ACharacter;
 class UPrimitiveComponent;
 class URafSaveComponent;
 class URafVehiclePartsComponent;
-struct FHitResult;
+class USceneComponent;
 
 /**
  *  Base class for physics-driven vehicles that characters can ride inside or on top of.
@@ -26,8 +26,9 @@ struct FHitResult;
  *    what characters walk on and what traces hit. It follows the hull but never affects its
  *    physics, so it can use complex (per-polygon) collision.
  *
- *  Characters with a URafVehiclePassengerComponent that enter the BoardingVolume are bound to the
- *  vehicle: they stay based on it while jumping or falling, so they keep moving with it.
+ *  Characters ride the vehicle by standing on it, on its own passenger collision or on an attachment mounted on it.
+ *  URafCharacterMovementComponent bases them on the hull, so they move and turn with it, and keeps them based while
+ *  they jump or fall above it. A vehicle that's destroyed during play lets its riders go with its velocity.
  */
 UCLASS(Abstract)
 class ARafVehicle : public AActor
@@ -37,10 +38,6 @@ class ARafVehicle : public AActor
 	/** Simulated physics body of the vehicle. A static mesh component unless a C++ subclass swaps its class; only its simple collision is used. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UPrimitiveComponent> Hull;
-
-	/** Characters inside this volume are bound to the vehicle. Make it cover the jump height above every walkable deck. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
-	TObjectPtr<UBoxComponent> BoardingVolume;
 
 	/** Runs the vehicle's parts, such as thrusters, and holds the links from controls to parts */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
@@ -52,7 +49,7 @@ class ARafVehicle : public AActor
 
 protected:
 
-	/** How far below an airborne passenger to look for this vehicle's floor before releasing them with the vehicle's velocity */
+	/** How far below an airborne rider to look for a floor of this vehicle before letting them go with the vehicle's velocity */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Vehicle|Passengers", meta=(ClampMin="0", Units="cm"))
 	float PassengerStayBasedInAirHeight = 1000.f;
 
@@ -67,8 +64,12 @@ public:
 	/** Collision preset for everything characters walk on and traces hit */
 	static const FName PassengerCollisionProfile;
 
-	/** Collision preset of the boarding volume */
-	static const FName BoardingCollisionProfile;
+	/**
+	 *  Most crewmates standing on each other that riding follows down to a vehicle. Every walk up a chain of crewmates
+	 *  stops here: on a client, two characters' bases can briefly point at each other, because a replicated base is
+	 *  copied even when the engine refuses it as a loop.
+	 */
+	static constexpr int32 MaxCrewmateStack = 8;
 
 	/** Constructor */
 	ARafVehicle(const FObjectInitializer& ObjectInitializer);
@@ -76,33 +77,43 @@ public:
 	/** Keeps the moving vehicle out of the navmesh */
 	virtual void OnConstruction(const FTransform& Transform) override;
 
+	/**
+	 *  Returns the vehicle a component is part of: the one whose hull is the root of the component's attachment chain,
+	 *  through mounted attachments too, or null. Attachment chains cross actors only once they're attached, which on
+	 *  clients waits for the attachment to replicate.
+	 */
+	static ARafVehicle* FindVehicleOf(const USceneComponent* Component);
+
+	/** Returns the vehicle a character rides: the one its movement base is part of, or the one a crewmate it stands on rides, or null */
+	static ARafVehicle* FindVehicleRiddenBy(const ACharacter* Character);
+
 protected:
 
-	/** Validates the collision setup and boards characters that are already inside */
+	/** Validates the collision setup, and starts watching for its level streaming out */
 	virtual void BeginPlay() override;
 
-	/** Releases passengers when the vehicle is removed */
+	/** Lets riders go when the vehicle is destroyed while the world keeps running */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-	/** Boards characters entering the boarding volume */
-	UFUNCTION()
-	void OnBoardingVolumeBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
-
-	/** Releases characters leaving the boarding volume */
-	UFUNCTION()
-	void OnBoardingVolumeEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
 
 public:
 
 	/** Returns the simulated hull */
 	FORCEINLINE UPrimitiveComponent* GetHull() const { return Hull; }
 
-	/** Returns the boarding volume */
-	FORCEINLINE UBoxComponent* GetBoardingVolume() const { return BoardingVolume; }
-
 	/** Returns the component that runs the vehicle's parts */
 	FORCEINLINE URafVehiclePartsComponent* GetParts() const { return Parts; }
 
-	/** Returns how far below airborne passengers the vehicle floor is searched for */
+	/** Returns how far below airborne riders a floor of the vehicle is searched for */
 	FORCEINLINE float GetPassengerStayBasedInAirHeight() const { return PassengerStayBasedInAirHeight; }
+
+private:
+
+	/** Every machine: lets every character based on the vehicle go with its velocity, walking or falling, while the hull still exists */
+	void ReleaseRiders();
+
+	/** Lets riders go when the vehicle's level starts streaming out: by EndPlay, its hull is already unregistered and has no velocity to hand over */
+	void OnPreLevelRemovedFromWorld(ULevel* RemovedLevel, UWorld* RemovedFromWorld);
+
+	/** Binding to FWorldDelegates::PreLevelRemovedFromWorld while the vehicle plays */
+	FDelegateHandle LevelRemovedHandle;
 };

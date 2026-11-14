@@ -36,6 +36,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.Save.Info` | Command | Host | Logs the world save's contents. |
 | `raf.Settings.Debug` | Variable | Local player | Prints settings applies, reverts and rebinds on screen. |
 | `raf.UI.Debug` | Variable | Local player | Prints inventory screen and in-game menu state changes on screen. |
+| `raf.Vehicles.Debug` | Variable | Any | Shows which vehicle each character rides, its base and its stay-based-in-air height. |
 | `raf.VehicleParts.Debug` | Variable | Any | Draws every part's state and each hull's mass. |
 | `raf.VehicleParts.Damage <PartId> <Amount>` | Command | Host | Damages or repairs parts. |
 | `raf.VehicleParts.List` | Command | Any | Lists every vehicle's parts, controls and links. |
@@ -201,6 +202,14 @@ Source: `Source/Raf/UI/RafInventoryScreenComponent.cpp` and `RafGameMenuComponen
 
 Prints each state change of the local player's inventory screen (open or closed, and the container) and in-game menu (open or closed, and the page) on screen.
 
+## Vehicles
+
+Source: `Source/Raf/RafCharacterMovementComponent.cpp`. See "Riding" in `Source/Raf/Vehicles/README.md`.
+
+### `raf.Vehicles.Debug` (0/1)
+
+Shows above each character, from this machine's state: its net role (authority, autonomous or simulated), the vehicle it rides, its movement base, and how far below it a floor of the vehicle keeps it based in the air. For riders it also draws an arrow from the feet for the velocity a jump-off would take (half a second of travel) and a point at the hull's center of mass. Compare the windows to see what the host, the owning client and the other clients each work out.
+
 ## Vehicle parts
 
 Source: `Source/Raf/VehicleParts/RafVehiclePartsComponent.cpp` and `RafVehiclePartsDebug.cpp`. See `Source/Raf/VehicleParts/README.md`.
@@ -274,6 +283,7 @@ raf.Debug.ExecOn 1 raf.World.HashArea 30000 0 0
 | --- | --- |
 | `p.Chaos.DebugDraw.Enabled 1` with `p.Net.DebugDraw.ShowRepMode 1` | Marks where clients receive a vehicle's physics states: yellow for Predictive Interpolation, green for the old Default mode. See `Source/Raf/Vehicles/README.md`. |
 | `np2.PredictiveInterpolation.DrawDebugTargets 1` | Draws the received physics targets large and the extrapolated ones small. |
+| `p.NetShowCorrections 1` | Draws a capsule wherever the server corrected a character, and logs it to `LogNetPlayerMovement`. Use it with network emulation (`NetEmulation.PktLag 50`), since PIE has no lag otherwise. |
 | `ModelContextProtocol.StartServer` | Starts the Unreal MCP server in the editor, when Auto Start Server is off. |
 
 ## Command-line options
