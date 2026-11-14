@@ -183,7 +183,7 @@ The user chose the designs below on 2026-11-08.
 - **More in the Load panel:** deleting and renaming worlds, and naming a new world or giving it a seed. There's no Save button: autosaving plus saving on leave and quit is enough for now.
 - **The procedural world:**
   - **Settings.** A world should keep the terrain settings it was created with, so retuning the generator shows only in new worlds. Only the seed is saved so far. Clients build terrain from their own copy of the settings, so the saved settings would have to replicate too.
-  - **A generator version** that warns when code has changed the terrain's shape.
+  - **A generator version** that warns when code has changed the terrain's shape. `FRafWorldRecipe` (`Source/Raf/World`) now holds what a world's terrain is generated from, `GeneratorVersion` included, so saving it would cover both this and the settings above.
   - **Holding new players** until the ground exists, not only restored ones (the World README's "Holding players until the ground exists").
   - **Drops nobody is near** are stored with their chunk when it unloads, and come back when it loads.
   - **Chunk patches** cover generated objects only, since the terrain stays static: what players took or changed, under IDs the generator hands out per chunk.

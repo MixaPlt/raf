@@ -4,15 +4,18 @@
 #include "RafTerrainCaves.h"
 #include "RafTerrainSettings.h"
 
+class FRafWorldRecipe;
+
 /**
  *  The terrain's shape as a density field: positive inside rock, negative in air, zero on the surface. The ground
  *  height comes from layered noise, and the caves (FRafTerrainCaves) are carved through the ground: tunnels along the
  *  edges of 3D Voronoi cells, and hollow cells under a roof of rock, from just below the ground down without end.
  *
- *  Immutable after construction and safe to use from any thread. Every value depends only on the settings, the
- *  seed and the position asked about, never on what was generated before or on thread timing, so every machine
- *  builds identical terrain. It uses its own seeded noise in double precision because FMath::PerlinNoise2D works
- *  in float, can't be seeded and repeats every 256 units, which an endless world would show.
+ *  Safe to use from any thread. Every value depends only on the settings, the seed and the position asked about,
+ *  never on what was generated before or on thread timing, so every machine builds identical terrain. It holds the
+ *  layers generated from them (GetLayers), which keep the pieces they work out for whatever needs them next, but a
+ *  piece is the same whoever works it out. It uses its own seeded noise in double precision because
+ *  FMath::PerlinNoise2D works in float, can't be seeded and repeats every 256 units, which an endless world would show.
  */
 class FRafTerrainField
 {
@@ -31,8 +34,8 @@ public:
 	/** The points of a box of Voronoi cells, found once so that the many cave lookups of a chunk can share them */
 	using FCaveCells = FRafTerrainCaves::FCells;
 
-	/** Builds the field for Seed. Settings that contradict each other, such as a minimum above a maximum, are corrected. */
-	FRafTerrainField(const FRafTerrainSettings& InSettings, int32 InSeed);
+	/** Builds the field from Recipe: its corrected settings and its seed */
+	explicit FRafTerrainField(const FRafWorldRecipe& Recipe);
 
 	/** Returns the height of the ground at X, Y, ignoring caves */
 	double GetGroundHeight(double X, double Y) const;
@@ -54,18 +57,21 @@ public:
 	/** Returns the seed the field was built with */
 	int32 GetSeed() const { return Seed; }
 
-	/** Returns the settings the field was built with, after corrections */
+	/** Returns the settings the field was built with: the recipe's, corrected */
 	const FRafTerrainSettings& GetSettings() const { return Settings; }
 
-private:
+	/**
+	 *  Returns the layers made from the field's settings and seed, earliest first, for raf.World.Layers and
+	 *  raf.World.Verify. A layer reads only the layers before it, so they're checked in this order.
+	 */
+	TArray<const IRafWorldLayer*, TInlineAllocator<4>> GetLayers() const { return { &Caves.GetSites() }; }
 
-	/** Returns InSettings with what the details panel's limits would allow, and with no minimum above its maximum */
-	static FRafTerrainSettings CorrectSettings(const FRafTerrainSettings& InSettings);
+private:
 
 	/** Returns the seed that every noise layer's seed is derived from */
 	static uint64 GetBaseSeed(int32 InSeed);
 
-	/** Settings after corrections */
+	/** The recipe's settings, corrected */
 	FRafTerrainSettings Settings;
 
 	/** Seed the field was built with */

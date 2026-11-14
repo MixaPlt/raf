@@ -24,7 +24,6 @@
 #include "Misc/FileHelper.h"
 #include "Misc/OutputDevice.h"
 #include "Misc/Paths.h"
-#include "UObject/UnrealType.h"
 
 namespace RafWorldDebug
 {
@@ -376,42 +375,40 @@ namespace RafWorldDebug
 	}
 
 	/**
-	 *  Returns a hash of every field of Settings, so a hash area logged with other terrain settings can be told from one
-	 *  that changed for another reason. It reads the fields by reflection, so new settings count without code changes.
+	 *  Builds every piece each layer of Field keeps again from scratch and compares it with the kept one. Returns a
+	 *  sentence per layer for the log, and sets bOutAllMatch to whether every piece matched.
 	 */
-	uint32 HashSettings(const FRafTerrainSettings& Settings)
+	FString VerifyLayers(const FRafTerrainField& Field, bool& bOutAllMatch)
 	{
-		uint32 Hash = 0;
-		for (TFieldIterator<FProperty> It(FRafTerrainSettings::StaticStruct()); It; ++It)
+		FString Text;
+		bOutAllMatch = true;
+		for (const IRafWorldLayer* const Layer : Field.GetLayers())
 		{
-			const FProperty* const Property = *It;
-			// in lower case, since the spelling an FName keeps can differ between the editor and a packaged game
-			Hash = FCrc::StrCrc32(*Property->GetName().ToLower(), Hash);
-			const void* const Value = Property->ContainerPtrToValuePtr<void>(&Settings);
-			if (const FBoolProperty* const BoolProperty = CastField<FBoolProperty>(Property))
+			TArray<FString> Mismatches;
+			const int32 Compared = Layer->Verify(Mismatches);
+			Text += Compared == 0 ? FString::Printf(TEXT(" %s: nothing kept yet."), Layer->GetName())
+				: Mismatches.IsEmpty() ? FString::Printf(TEXT(" %s: the %d pieces kept match fresh builds."), Layer->GetName(), Compared)
+				: FString::Printf(TEXT(" %s: %d of the %d pieces kept differ from fresh builds: %s."), Layer->GetName(), Mismatches.Num(), Compared,
+					*FString::Join(TArrayView<const FString>(Mismatches.GetData(), FMath::Min(Mismatches.Num(), 8)), TEXT(", ")));
+			bOutAllMatch = bOutAllMatch && Mismatches.IsEmpty();
+
+			// pieces dropped when the cache was emptied can't be checked, so say when that happened
+			const int64 EmptiedCount = Layer->GetStats().EmptiedCount;
+			if (EmptiedCount > 0)
 			{
-				const uint8 Bool = BoolProperty->GetPropertyValue(Value) ? 1 : 0;
-				Hash = FCrc::MemCrc32(&Bool, sizeof(Bool), Hash);
-			}
-			else if (Property->IsA<FNumericProperty>())
-			{
-				Hash = FCrc::MemCrc32(Value, Property->GetElementSize(), Hash);
-			}
-			else
-			{
-				FString Text;
-				Property->ExportText_Direct(Text, Value, Value, nullptr, PPF_None);
-				Hash = FCrc::StrCrc32(*Text, Hash);
+				Text += FString::Printf(TEXT(" Its cache was emptied %lld times, so only the pieces kept since were checked."), EmptiedCount);
 			}
 		}
-		return Hash;
+		return Text;
 	}
 
 	/**
 	 *  Builds every near and every far chunk within a radius of a point from scratch, on worker threads, and logs one
 	 *  hash of all their meshes, one of their shading and one of their paint, so a code change can be shown to leave the
 	 *  terrain as it was, and two machines or two builds can be compared. Writes every chunk's hashes to a file under
-	 *  Saved/WorldHashes, to find the chunks that differ. Without seed=, it uses the world's seed.
+	 *  Saved/WorldHashes, to find the chunks that differ. It builds on a terrain field of its own, so it shares no layer
+	 *  caches with streaming, and then checks that every piece that field's layers kept matches a fresh build. Without
+	 *  seed=, it uses the world's seed.
 	 */
 	void HashArea(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
@@ -476,10 +473,19 @@ namespace RafWorldDebug
 			return;
 		}
 
-		// the world's own field and biomes when the seed is the world's, so its chunks can be compared with these builds
+		// the grid play uses; before the generator plays it has none yet, so it's made from the same properties
+		const FRafTerrainGrid Grid = Generator->GetGrid().ChunkSize > 0 ? Generator->GetGrid() : FRafTerrainGrid(Generator->ChunkSize, Generator->CellSize, Generator->bFlatShading);
+
+		// Always a field of its own, even for the world's seed, so these builds share no layer caches with streaming, and
+		// comparing them with the chunks this machine already has compares two separate builds
+		const FRafWorldRecipe Recipe(Seed, Generator->Terrain, Grid);
+		const TSharedRef<const FRafTerrainField> Field = MakeShared<const FRafTerrainField>(Recipe);
 		const TSharedPtr<const FRafTerrainField> WorldField = Generator->GetTerrainField();
 		const bool bWorldSeed = WorldField.IsValid() && WorldField->GetSeed() == Seed;
-		const TSharedRef<const FRafTerrainField> Field = bWorldSeed ? WorldField.ToSharedRef() : MakeShared<const FRafTerrainField>(Generator->Terrain, Seed);
+		// the world's chunks were built from the recipe at play start, so they compare only while the settings are the same
+		const bool bWorldTerrain = bWorldSeed && Generator->GetRecipe().GetHash() == Recipe.GetHash();
+
+		// the world's biomes when the seed is the world's; they keep nothing between reads, so sharing them changes nothing
 		TSharedPtr<const FRafBiomeField> Biomes;
 		if (bWorldSeed)
 		{
@@ -490,9 +496,6 @@ namespace RafWorldDebug
 			FRafBiomeAssets Assets;
 			Biomes = MakeShared<const FRafBiomeField>(*Generator->BiomeLibrary, Seed, Assets);
 		}
-
-		// the grid play uses; before the generator plays it has none yet, so it's made from the same properties
-		const FRafTerrainGrid Grid = Generator->GetGrid().ChunkSize > 0 ? Generator->GetGrid() : FRafTerrainGrid(Generator->ChunkSize, Generator->CellSize, Generator->bFlatShading);
 		const double Radius = Numbers.IsEmpty() ? DefaultHashAreaRadius : Numbers[0];
 		FVector Center;
 		if (Numbers.Num() >= 3)
@@ -632,7 +635,7 @@ namespace RafWorldDebug
 		// raf.Biomes.View asks for, and its hash isn't kept.
 		int32 ComparedCount = 0;
 		TArray<FString> Mismatches;
-		if (bWorldSeed)
+		if (bWorldTerrain)
 		{
 			for (FAreaChunk& Chunk : Chunks)
 			{
@@ -650,16 +653,26 @@ namespace RafWorldDebug
 			}
 		}
 
+		// The builds above filled the layers' caches from several threads at once, and every piece kept must still match
+		// a fresh build
+		bool bLayersMatch = true;
+		const FString LayerText = VerifyLayers(*Field, bLayersMatch);
+
 		const FString Build = FString::Printf(TEXT("%s %s %s"), ANSI_TO_TCHAR(FPlatformProperties::IniPlatformName()), LexToString(FApp::GetBuildConfiguration()), WITH_EDITOR ? TEXT("editor build") : TEXT("game build"));
 		const FString Summary = FString::Printf(
-			TEXT("seed %d, within %.0f m of X %.0f Y %.0f Z %.0f: %d near chunks, %d with terrain, and %d far, %d with terrain. Mesh hash %08X, shading hash %08X, paint hash %08X. Terrain settings %08X, %g m chunks with %g m cells, biomes %s, %s."),
+			TEXT("seed %d, within %.0f m of X %.0f Y %.0f Z %.0f: %d near chunks, %d with terrain, and %d far, %d with terrain. Mesh hash %08X, shading hash %08X, paint hash %08X. Terrain recipe %08X, %g m chunks with %g m cells, flat shading %s, biomes %s, %s."),
 			Seed, Radius / 100.0, Center.X, Center.Y, Center.Z, Counts[0], MeshedCounts[0], Counts[1], MeshedCounts[1], MeshHash, ShadingHash, Biomes.IsValid() ? PaintHash : 0u,
-			HashSettings(Field->GetSettings()), Grid.ChunkSize / 100.0, Grid.CellSize / 100.0, Generator->BiomeLibrary ? *Generator->BiomeLibrary->GetName() : TEXT("none"), *Build);
+			Recipe.GetHash(), Grid.ChunkSize / 100.0, Grid.CellSize / 100.0, Grid.bFlatShading ? TEXT("on") : TEXT("off"),
+			Generator->BiomeLibrary ? *Generator->BiomeLibrary->GetName() : TEXT("none"), *Build);
 		const FString Timing = FString::Printf(TEXT("Built in %.1f s; on worker threads the %d with terrain took %.1f ms each, and the %d empty ones %.1f ms each."),
 			WallSeconds, MeshedCount, MeshedCount > 0 ? MeshedSeconds * 1000.0 / MeshedCount : 0.0, EmptyCount, EmptyCount > 0 ? EmptySeconds * 1000.0 / EmptyCount : 0.0);
 
 		FString Comparison;
-		if (ComparedCount > 0)
+		if (bWorldSeed && !bWorldTerrain)
+		{
+			Comparison = TEXT(" The generator's terrain settings changed since play started, so the chunks this machine has weren't compared.");
+		}
+		else if (ComparedCount > 0)
 		{
 			Comparison = Mismatches.IsEmpty()
 				? FString::Printf(TEXT(" The meshes of the %d of them this machine already has match."), ComparedCount)
@@ -699,14 +712,61 @@ namespace RafWorldDebug
 			? FString::Printf(TEXT(" Every chunk's hashes are in %s."), *Path)
 			: FString::Printf(TEXT(" Couldn't write the list of chunks to %s."), *Path);
 
-		Ar.CategorizedLogf(LogRaf.GetCategoryName(), Mismatches.IsEmpty() ? ELogVerbosity::Log : ELogVerbosity::Warning,
-			TEXT("%s raf.World.HashArea: %s %s%s%s%s"), MachineTag(World), *Summary, *Timing, *Comparison, *Rejected, *ListText);
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), Mismatches.IsEmpty() && bLayersMatch ? ELogVerbosity::Log : ELogVerbosity::Warning,
+			TEXT("%s raf.World.HashArea: %s %s%s%s Layers:%s%s"), MachineTag(World), *Summary, *Timing, *Comparison, *Rejected, *LayerText, *ListText);
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice HashAreaCommand(
 		TEXT("raf.World.HashArea"),
 		TEXT("raf.World.HashArea [Radius [X Y [Z]]] [seed=<Seed>]: builds every near and far terrain chunk within Radius cm (default 20000) of a point (default: your pawn, or your view without one; without Z, the ground at X Y) from scratch and logs one hash of all their meshes (positions and triangles), one of their shading (normals and UV0) and one of their paint, with build times. Every chunk's hashes go to a file under Saved/WorldHashes. The game waits while it builds. Equal hashes before and after a code change mean the change left the terrain's shape, shading and paint as they were; equal hashes on two machines given the same position mean they build the same terrain."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&HashArea));
+
+	/** Logs what each layer of this machine's terrain has built and kept */
+	void ListLayers(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
+		const TSharedPtr<const FRafTerrainField> Field = Generator ? Generator->GetTerrainField() : nullptr;
+		if (!Field.IsValid())
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Layers: this world has no world generator with a seed yet."), MachineTag(World));
+			return;
+		}
+
+		FString Text = FString::Printf(TEXT("%s raf.World.Layers: seed %d, terrain recipe %08X."), MachineTag(World), Field->GetSeed(), Generator->GetRecipe().GetHash());
+		for (const IRafWorldLayer* const Layer : Field->GetLayers())
+		{
+			const FRafLayerStats Stats = Layer->GetStats();
+			Text += FString::Printf(TEXT(" %s: %d pieces kept (%.0f KB), %lld built in %.1f ms in all, %lld reads served from the cache, emptied %lld times."),
+				Layer->GetName(), Stats.PieceCount, Stats.Bytes / 1024.0, Stats.BuildCount, Stats.BuildSeconds * 1000.0, Stats.HitCount, Stats.EmptiedCount);
+		}
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s"), *Text);
+	}
+
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice LayersCommand(
+		TEXT("raf.World.Layers"),
+		TEXT("raf.World.Layers: logs each layer of this machine's terrain: how many pieces it keeps and the memory they take, how many it has built and how long that took on whichever threads built them, how many reads its cache served, and how often the cache was emptied. Also logs the terrain recipe's hash, which every machine should share."),
+		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&ListLayers));
+
+	/** Builds every piece the layers of this machine's terrain keep again from scratch, and logs whether they match */
+	void VerifyLayersCommand(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
+		const TSharedPtr<const FRafTerrainField> Field = Generator ? Generator->GetTerrainField() : nullptr;
+		if (!Field.IsValid())
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Verify: this world has no world generator with a seed yet."), MachineTag(World));
+			return;
+		}
+
+		bool bAllMatch = true;
+		const FString Text = VerifyLayers(*Field, bAllMatch);
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bAllMatch ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.Verify:%s"), MachineTag(World), *Text);
+	}
+
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice VerifyCommand(
+		TEXT("raf.World.Verify"),
+		TEXT("raf.World.Verify: builds every piece the layers of this machine's terrain keep again from scratch, and compares each with the kept one. A mismatch means a piece depends on more than its inputs, such as the thread or the order it was built in, and logs a warning."),
+		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&VerifyLayersCommand));
 }
 
 #endif // !UE_BUILD_SHIPPING

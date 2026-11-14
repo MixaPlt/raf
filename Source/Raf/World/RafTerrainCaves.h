@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RafCaveSites.h"
 #include "RafTerrainSettings.h"
 
 /**
@@ -10,8 +11,9 @@
  *  tunnels along their edges and from their corners lead into. Noise bends the caves, varies the tunnels' width and
  *  roughens the walls with sharp ridges, and the caves reach from just below the ground down without end.
  *
- *  FRafTerrainField holds one and carves it out of the ground. Like the field, it's immutable after construction and
- *  safe to use from any thread, and every value depends only on the settings, the seed and the position asked about.
+ *  The cell points come from the cave sites layer (FRafCaveSites), which this holds. FRafTerrainField holds one of these
+ *  and carves it out of the ground. Like the field, it's safe to use from any thread, and every value depends only on
+ *  the settings, the seed and the position asked about; the sites layer only remembers what it has worked out.
  */
 class FRafTerrainCaves
 {
@@ -24,12 +26,7 @@ public:
 	struct FCells
 	{
 		/** One cell: its point, unless the point gave way to a neighbour's (see Cave Min Point Spacing), and whether it's hollow */
-		struct FCell
-		{
-			FVector Point = FVector::ZeroVector;
-			bool bHasPoint = false;
-			bool bHollow = false;
-		};
+		using FCell = FRafCaveSites::FSite;
 
 		int64 FirstX = 0;
 		int64 FirstY = 0;
@@ -54,20 +51,10 @@ public:
 	 */
 	double GetDistance(const FVector& Position, double GroundHeight, const FCells* Cells = nullptr) const;
 
+	/** Returns the cave sites layer the cell points come from */
+	const FRafCaveSites& GetSites() const { return Sites; }
+
 private:
-
-	/** Returns where the jittered point of Voronoi cell CellX, CellY, CellZ lies, if the cell keeps it */
-	FVector GetCandidatePoint(int64 CellX, int64 CellY, int64 CellZ) const;
-
-	/**
-	 *  Returns whether cell CellX, CellY, CellZ keeps its point Candidate: false when a neighbour's point is closer than
-	 *  the minimum spacing and has a higher priority. Neighbours that give way still count, so the points that are
-	 *  kept are never too close, and each cell decides from its neighbours alone.
-	 */
-	bool KeepsCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FVector& Candidate) const;
-
-	/** Returns whether cell CellX, CellY, CellZ is hollow, from Cave Hollow Cell Chance. Only matters for a cell that keeps its point. */
-	bool IsHollowCell(int64 CellX, int64 CellY, int64 CellZ) const;
 
 	/**
 	 *  Sets OutPoint to the point of cell CellX, CellY, CellZ and bOutHollow to whether the cell is hollow, from Cells when
@@ -78,17 +65,14 @@ private:
 	/** The terrain settings, after the field's corrections */
 	FRafTerrainSettings Settings;
 
+	/** The cell points: one per lattice cell, kept or given way, and hollow or not */
+	FRafCaveSites Sites;
+
 	/** Seeds of the caves' noise layers, derived from the field's base seed */
-	uint64 CaveSeed = 0;
 	uint64 CaveBendSeed = 0;
 	uint64 CaveWidthSeed = 0;
-	uint64 CavePrioritySeed = 0;
 	uint64 CaveRidgeSeed = 0;
-	uint64 CaveHollowSeed = 0;
 
 	/** Layers of cells searched above and below a point's own for its nearest cell points */
 	int32 CaveVerticalReach = 1;
-
-	/** Closest two cell points may come, in centimeters, from Cave Min Point Spacing */
-	double CaveMinPointDistance = 0.0;
 };
