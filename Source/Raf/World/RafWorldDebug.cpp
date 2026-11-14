@@ -202,6 +202,60 @@ void FRafWorldDebugViews::DrawCaves(const ARafWorldGenerator& Generator)
 
 namespace RafWorldDebug
 {
+	/** Folds a normal into Hash, rounded to a ten-thousandth, as the mesh hash rounds positions to a tenth of a millimeter */
+	uint32 HashRounded(const FVector3f& Normal, uint32 Hash)
+	{
+		const int32 Rounded[3] = {
+			FMath::RoundToInt32(static_cast<double>(Normal.X) * 10000.0),
+			FMath::RoundToInt32(static_cast<double>(Normal.Y) * 10000.0),
+			FMath::RoundToInt32(static_cast<double>(Normal.Z) * 10000.0)
+		};
+		return FCrc::MemCrc32(Rounded, sizeof(Rounded), Hash);
+	}
+
+	/** Folds a UV in meters into Hash, rounded to a tenth of a millimeter, as the mesh hash rounds positions */
+	uint32 HashRounded(const FVector2f& UV, uint32 Hash)
+	{
+		const int32 Rounded[2] = {
+			FMath::RoundToInt32(static_cast<double>(UV.X) * 10000.0),
+			FMath::RoundToInt32(static_cast<double>(UV.Y) * 10000.0)
+		};
+		return FCrc::MemCrc32(Rounded, sizeof(Rounded), Hash);
+	}
+
+	/**
+	 *  Returns a hash of how Mesh is shaded, which the mesh hash leaves out: the vertex normals, which steer the paint, the
+	 *  normals the triangles are lit with (one per face with flat shading), and UV0.
+	 */
+	uint32 HashShading(const UE::Geometry::FDynamicMesh3& Mesh)
+	{
+		uint32 Hash = 0;
+		if (Mesh.HasVertexNormals())
+		{
+			for (const int32 VertexID : Mesh.VertexIndicesItr())
+			{
+				Hash = HashRounded(Mesh.GetVertexNormal(VertexID), Hash);
+			}
+		}
+
+		const UE::Geometry::FDynamicMeshAttributeSet* const Attributes = Mesh.HasAttributes() ? Mesh.Attributes() : nullptr;
+		const UE::Geometry::FDynamicMeshNormalOverlay* const Normals = Attributes ? Attributes->PrimaryNormals() : nullptr;
+		const UE::Geometry::FDynamicMeshUVOverlay* const UVs = Attributes ? Attributes->PrimaryUV() : nullptr;
+		constexpr int32 Unset = INDEX_NONE;
+		for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+		{
+			// corner by corner, since flat shading gives each corner an element of its own
+			const UE::Geometry::FIndex3i NormalElements = Normals ? Normals->GetTriangle(TriangleID) : UE::Geometry::FIndex3i::Invalid();
+			const UE::Geometry::FIndex3i UVElements = UVs ? UVs->GetTriangle(TriangleID) : UE::Geometry::FIndex3i::Invalid();
+			for (int32 Corner = 0; Corner < 3; ++Corner)
+			{
+				Hash = NormalElements[Corner] >= 0 ? HashRounded(Normals->GetElement(NormalElements[Corner]), Hash) : FCrc::MemCrc32(&Unset, sizeof(Unset), Hash);
+				Hash = UVElements[Corner] >= 0 ? HashRounded(UVs->GetElement(UVElements[Corner]), Hash) : FCrc::MemCrc32(&Unset, sizeof(Unset), Hash);
+			}
+		}
+		return Hash;
+	}
+
 	/**
 	 *  Builds the chunk at a world position from scratch and logs its hash, so two machines can check that they build
 	 *  the same terrain. Without a position it uses the local player's pawn, and without a height the ground's. With
@@ -249,20 +303,20 @@ namespace RafWorldDebug
 		const FRafTerrainGrid& Grid = Generator->GetGrid();
 		const FIntVector Chunk = Grid.GetChunkAt(Location, Lod);
 		const TSharedPtr<const FRafBiomeField> Biomes = Generator->GetBiomeField();
-		// the hash covers positions and triangles, not normals, so the shading doesn't change it
 		const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = FRafTerrainChunks::BuildChunk(*Field, Biomes.Get(), ERafBiomeView::Surfaces, Chunk, Grid.GetLayout(Lod));
 
 		const FString PaintText = Biomes.IsValid() ? FString::Printf(TEXT(", paint hash %08X"), ChunkMesh->PaintHash) : FString();
-		const FString Message = FString::Printf(TEXT("%s raf.World.ChunkHash: seed %d, %schunk (%d, %d, %d) at X %.0f Y %.0f Z %.0f: %d vertices, %d triangles, hash %08X%s, built in %.1f ms"),
+		// Into LogRaf through the output device alone: a console's device passes what it gets on to the log, and under
+		// -ExecCmds the device is the log itself, so logging it separately as well would log it twice
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log,
+			TEXT("%s raf.World.ChunkHash: seed %d, %schunk (%d, %d, %d) at X %.0f Y %.0f Z %.0f: %d vertices, %d triangles, hash %08X, shading hash %08X%s, built in %.1f ms"),
 			MachineTag(World), Field->GetSeed(), bFar ? TEXT("far ") : TEXT(""), Chunk.X, Chunk.Y, Chunk.Z, Location.X, Location.Y, Location.Z,
-			ChunkMesh->Mesh.VertexCount(), ChunkMesh->Mesh.TriangleCount(), ChunkMesh->Hash, *PaintText, ChunkMesh->BuildSeconds * 1000.0);
-		Ar.Log(Message);
-		UE_LOG(LogRaf, Log, TEXT("%s"), *Message);
+			ChunkMesh->Mesh.VertexCount(), ChunkMesh->Mesh.TriangleCount(), ChunkMesh->Hash, HashShading(ChunkMesh->Mesh), *PaintText, ChunkMesh->BuildSeconds * 1000.0);
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice ChunkHashCommand(
 		TEXT("raf.World.ChunkHash"),
-		TEXT("raf.World.ChunkHash [X Y [Z]] [far]: builds the terrain chunk at a world position (default: where your pawn is; without Z, where the ground is at X Y), or with far the far chunk there, and logs its hash, and with biomes its paint hash. Run it on the host and a client with the same position, for example through raf.Debug.ExecOn; equal hashes mean both machines build and paint the same terrain."),
+		TEXT("raf.World.ChunkHash [X Y [Z]] [far]: builds the terrain chunk at a world position (default: where your pawn is; without Z, where the ground is at X Y), or with far the far chunk there, and logs the hash of its mesh (positions and triangles), the hash of its shading (normals and UV0), and with biomes its paint hash. Run it on the host and a client with the same position, for example through raf.Debug.ExecOn; equal hashes mean both machines build, shade and paint the same terrain."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&ChunkHash));
 
 	/** Radius raf.World.HashArea builds within when none is given */
@@ -270,6 +324,9 @@ namespace RafWorldDebug
 
 	/** Most chunks raf.World.HashArea builds at once, so a mistyped radius doesn't freeze the game for minutes */
 	constexpr int32 MaxHashAreaChunks = 4096;
+
+	/** Largest radius or coordinate raf.World.HashArea takes, in cm, well within what chunk coordinates can count to */
+	constexpr double MaxHashAreaNumber = 1.0e12;
 
 	/** A chunk raf.World.HashArea builds, and what came out */
 	struct FAreaChunk
@@ -280,6 +337,8 @@ namespace RafWorldDebug
 		int32 TriangleCount = 0;
 		int32 RejectedTriangleCount = 0;
 		uint32 Hash = 0;
+		/** Hash of the normals and UV0 (HashShading), which the mesh hash leaves out */
+		uint32 ShadingHash = 0;
 		uint32 PaintHash = 0;
 		double BuildSeconds = 0.0;
 		/** Whether this machine already had the chunk, built by streaming, and the mesh hash of its copy */
@@ -350,18 +409,18 @@ namespace RafWorldDebug
 
 	/**
 	 *  Builds every near and every far chunk within a radius of a point from scratch, on worker threads, and logs one
-	 *  hash of all their meshes and one of all their paint, so a code change can be shown to leave the terrain as it
-	 *  was, and two machines or two builds can be compared. Writes every chunk's hash to a file under Saved/WorldHashes,
-	 *  to find the chunks that differ. Without seed=, it uses the world's seed.
+	 *  hash of all their meshes, one of their shading and one of their paint, so a code change can be shown to leave the
+	 *  terrain as it was, and two machines or two builds can be compared. Writes every chunk's hashes to a file under
+	 *  Saved/WorldHashes, to find the chunks that differ. Without seed=, it uses the world's seed.
 	 */
 	void HashArea(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
-		// refusals go to the log too, since runs through raf.Debug.ExecOn or a command line are read there
+		// Refusals and results go to LogRaf, since runs through raf.Debug.ExecOn or a command line are read in the log.
+		// The output device takes them there alone: a console's device passes what it gets on to the log, and under
+		// -ExecCmds the device is the log itself, so logging them separately as well would log every line twice.
 		const auto Refuse = [World, &Ar](const FString& Reason)
 		{
-			const FString Message = FString::Printf(TEXT("%s raf.World.HashArea: %s"), MachineTag(World), *Reason);
-			Ar.Log(Message);
-			UE_LOG(LogRaf, Warning, TEXT("%s"), *Message);
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.HashArea: %s"), MachineTag(World), *Reason);
 		};
 
 		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
@@ -388,7 +447,13 @@ namespace RafWorldDebug
 			}
 			else if (IsNumber(Arg) && Numbers.Num() < 4)
 			{
-				Numbers.Add(FCString::Atod(*Arg));
+				const double Number = FCString::Atod(*Arg);
+				if (!FMath::IsFinite(Number) || FMath::Abs(Number) > MaxHashAreaNumber)
+				{
+					Refuse(FString::Printf(TEXT("%s is too big. Keep the radius and the position within %.0f cm."), *Arg, MaxHashAreaNumber));
+					return;
+				}
+				Numbers.Add(Number);
 			}
 			else
 			{
@@ -462,11 +527,15 @@ namespace RafWorldDebug
 			}
 		}
 
+		// chunks to look at on each side of the point's chunk: one more than the radius needs, so a chunk exactly at the
+		// radius counts below the point as it does above, even when the point lies on a chunk's face
+		const auto GetReach = [&Grid, Radius](ERafTerrainLod Lod) { return FMath::CeilToDouble(Radius / Grid.GetChunkWidth(Lod)) + 1.0; };
+
 		// the cube of chunks around the point, before the radius trims it, so a mistyped radius is refused before any work
 		double CubeCount = 0.0;
 		for (const ERafTerrainLod Lod : { ERafTerrainLod::Near, ERafTerrainLod::Far })
 		{
-			const double Side = 2.0 * FMath::CeilToDouble(Radius / Grid.GetChunkWidth(Lod)) + 1.0;
+			const double Side = 2.0 * GetReach(Lod) + 1.0;
 			CubeCount += Side * Side * Side;
 		}
 		if (CubeCount > 4.0 * MaxHashAreaChunks)
@@ -480,7 +549,7 @@ namespace RafWorldDebug
 		for (const ERafTerrainLod Lod : { ERafTerrainLod::Near, ERafTerrainLod::Far })
 		{
 			const FIntVector CenterKey = Grid.GetChunkAt(Center, Lod);
-			const int32 Reach = FMath::CeilToInt32(Radius / Grid.GetChunkWidth(Lod));
+			const int32 Reach = static_cast<int32>(GetReach(Lod));
 			for (int32 OffsetZ = -Reach; OffsetZ <= Reach; ++OffsetZ)
 			{
 				for (int32 OffsetY = -Reach; OffsetY <= Reach; ++OffsetY)
@@ -515,12 +584,14 @@ namespace RafWorldDebug
 			Chunk.TriangleCount = ChunkMesh->Mesh.TriangleCount();
 			Chunk.RejectedTriangleCount = ChunkMesh->RejectedTriangleCount;
 			Chunk.Hash = ChunkMesh->Hash;
+			Chunk.ShadingHash = HashShading(ChunkMesh->Mesh);
 			Chunk.PaintHash = ChunkMesh->PaintHash;
 			Chunk.BuildSeconds = ChunkMesh->BuildSeconds;
 		}, EParallelForFlags::Unbalanced);
 		const double WallSeconds = FPlatformTime::Seconds() - StartTime;
 
 		uint32 MeshHash = 0;
+		uint32 ShadingHash = 0;
 		uint32 PaintHash = 0;
 		int32 Counts[2] = { 0, 0 };
 		int32 MeshedCounts[2] = { 0, 0 };
@@ -534,6 +605,9 @@ namespace RafWorldDebug
 			MeshHash = FCrc::MemCrc32(&Lod, sizeof(Lod), MeshHash);
 			MeshHash = FCrc::MemCrc32(&Chunk.Key, sizeof(Chunk.Key), MeshHash);
 			MeshHash = FCrc::MemCrc32(&Chunk.Hash, sizeof(Chunk.Hash), MeshHash);
+			ShadingHash = FCrc::MemCrc32(&Lod, sizeof(Lod), ShadingHash);
+			ShadingHash = FCrc::MemCrc32(&Chunk.Key, sizeof(Chunk.Key), ShadingHash);
+			ShadingHash = FCrc::MemCrc32(&Chunk.ShadingHash, sizeof(Chunk.ShadingHash), ShadingHash);
 			PaintHash = FCrc::MemCrc32(&Lod, sizeof(Lod), PaintHash);
 			PaintHash = FCrc::MemCrc32(&Chunk.Key, sizeof(Chunk.Key), PaintHash);
 			PaintHash = FCrc::MemCrc32(&Chunk.PaintHash, sizeof(Chunk.PaintHash), PaintHash);
@@ -578,8 +652,8 @@ namespace RafWorldDebug
 
 		const FString Build = FString::Printf(TEXT("%s %s %s"), ANSI_TO_TCHAR(FPlatformProperties::IniPlatformName()), LexToString(FApp::GetBuildConfiguration()), WITH_EDITOR ? TEXT("editor build") : TEXT("game build"));
 		const FString Summary = FString::Printf(
-			TEXT("seed %d, within %.0f m of X %.0f Y %.0f Z %.0f: %d near chunks, %d with terrain, and %d far, %d with terrain. Mesh hash %08X, paint hash %08X. Terrain settings %08X, %.0f m chunks with %.0f m cells, biomes %s, %s."),
-			Seed, Radius / 100.0, Center.X, Center.Y, Center.Z, Counts[0], MeshedCounts[0], Counts[1], MeshedCounts[1], MeshHash, Biomes.IsValid() ? PaintHash : 0u,
+			TEXT("seed %d, within %.0f m of X %.0f Y %.0f Z %.0f: %d near chunks, %d with terrain, and %d far, %d with terrain. Mesh hash %08X, shading hash %08X, paint hash %08X. Terrain settings %08X, %g m chunks with %g m cells, biomes %s, %s."),
+			Seed, Radius / 100.0, Center.X, Center.Y, Center.Z, Counts[0], MeshedCounts[0], Counts[1], MeshedCounts[1], MeshHash, ShadingHash, Biomes.IsValid() ? PaintHash : 0u,
 			HashSettings(Field->GetSettings()), Grid.ChunkSize / 100.0, Grid.CellSize / 100.0, Generator->BiomeLibrary ? *Generator->BiomeLibrary->GetName() : TEXT("none"), *Build);
 		const FString Timing = FString::Printf(TEXT("Built in %.1f s; on worker threads the %d with terrain took %.1f ms each, and the %d empty ones %.1f ms each."),
 			WallSeconds, MeshedCount, MeshedCount > 0 ? MeshedSeconds * 1000.0 / MeshedCount : 0.0, EmptyCount, EmptyCount > 0 ? EmptySeconds * 1000.0 / EmptyCount : 0.0);
@@ -589,23 +663,23 @@ namespace RafWorldDebug
 		{
 			Comparison = Mismatches.IsEmpty()
 				? FString::Printf(TEXT(" The meshes of the %d of them this machine already has match."), ComparedCount)
-				: FString::Printf(TEXT(" The meshes of %d of the %d this machine already has differ from their fresh builds: %s."), Mismatches.Num(), ComparedCount,
-					*FString::Join(TArrayView<const FString>(Mismatches.GetData(), FMath::Min(Mismatches.Num(), 8)), TEXT(", ")));
+				: FString::Printf(TEXT(" The meshes of %d of the %d this machine already has differ from their fresh builds: %s. Either a chunk's result depends on how or when it's built, or the code changed after they were built, as with a Live Coding patch."),
+					Mismatches.Num(), ComparedCount, *FString::Join(TArrayView<const FString>(Mismatches.GetData(), FMath::Min(Mismatches.Num(), 8)), TEXT(", ")));
 		}
 		const FString Rejected = RejectedTriangleCount > 0 ? FString::Printf(TEXT(" They refused %d triangles."), RejectedTriangleCount) : FString();
 
-		// the summary, then one line per chunk, without the timings that change from run to run, so two runs of one build
-		// compare with a plain diff
-		FString List = Summary + LINE_TERMINATOR;
+		// The summary, then one line per chunk, without the timings that change from run to run, so two runs of one build
+		// compare with a plain diff. Lines end in \n on every platform, so files from two platforms compare too.
+		FString List = Summary + TEXT("\n");
 		for (const FAreaChunk& Chunk : Chunks)
 		{
-			List += FString::Printf(TEXT("%s (%d, %d, %d): %d vertices, %d triangles, hash %08X, paint %08X"),
-				Chunk.Lod == ERafTerrainLod::Far ? TEXT("far") : TEXT("near"), Chunk.Key.X, Chunk.Key.Y, Chunk.Key.Z, Chunk.VertexCount, Chunk.TriangleCount, Chunk.Hash, Chunk.PaintHash);
+			List += FString::Printf(TEXT("%s (%d, %d, %d): %d vertices, %d triangles, hash %08X, shading %08X, paint %08X"),
+				Chunk.Lod == ERafTerrainLod::Far ? TEXT("far") : TEXT("near"), Chunk.Key.X, Chunk.Key.Y, Chunk.Key.Z, Chunk.VertexCount, Chunk.TriangleCount, Chunk.Hash, Chunk.ShadingHash, Chunk.PaintHash);
 			if (Chunk.bHadCopy && Chunk.CopyHash != Chunk.Hash)
 			{
 				List += FString::Printf(TEXT(", but this machine's copy has hash %08X"), Chunk.CopyHash);
 			}
-			List += LINE_TERMINATOR;
+			List += TEXT("\n");
 		}
 
 		// named to the millisecond and by machine, since one command line can run several within a second and PIE's
@@ -625,21 +699,13 @@ namespace RafWorldDebug
 			? FString::Printf(TEXT(" Every chunk's hashes are in %s."), *Path)
 			: FString::Printf(TEXT(" Couldn't write the list of chunks to %s."), *Path);
 
-		const FString Message = FString::Printf(TEXT("%s raf.World.HashArea: %s %s%s%s%s"), MachineTag(World), *Summary, *Timing, *Comparison, *Rejected, *ListText);
-		Ar.Log(Message);
-		if (Mismatches.IsEmpty())
-		{
-			UE_LOG(LogRaf, Log, TEXT("%s"), *Message);
-		}
-		else
-		{
-			UE_LOG(LogRaf, Warning, TEXT("%s"), *Message);
-		}
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), Mismatches.IsEmpty() ? ELogVerbosity::Log : ELogVerbosity::Warning,
+			TEXT("%s raf.World.HashArea: %s %s%s%s%s"), MachineTag(World), *Summary, *Timing, *Comparison, *Rejected, *ListText);
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice HashAreaCommand(
 		TEXT("raf.World.HashArea"),
-		TEXT("raf.World.HashArea [Radius [X Y [Z]]] [seed=<Seed>]: builds every near and far terrain chunk within Radius cm (default 20000) of a point (default: your pawn; without Z, the ground at X Y) from scratch and logs one hash of all their meshes and one of all their paint, with build times. Every chunk's hashes go to a file under Saved/WorldHashes. The game waits while it builds. Equal hashes before and after a code change mean the change left the terrain as it was; equal hashes on two machines given the same position mean they build the same terrain."),
+		TEXT("raf.World.HashArea [Radius [X Y [Z]]] [seed=<Seed>]: builds every near and far terrain chunk within Radius cm (default 20000) of a point (default: your pawn, or your view without one; without Z, the ground at X Y) from scratch and logs one hash of all their meshes (positions and triangles), one of their shading (normals and UV0) and one of their paint, with build times. Every chunk's hashes go to a file under Saved/WorldHashes. The game waits while it builds. Equal hashes before and after a code change mean the change left the terrain's shape, shading and paint as they were; equal hashes on two machines given the same position mean they build the same terrain."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&HashArea));
 }
 
