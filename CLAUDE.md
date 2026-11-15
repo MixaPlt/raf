@@ -20,6 +20,7 @@ What that means for code:
 - **New C++ defaults don't reach overrides.** Blueprints and placed actors that already override a property keep their value. Name the ones the user should check.
 - **Hands off** engine files (read them, never edit), `.uasset` and `.umap` files on disk (change assets only through Unreal MCP), and the generated `Binaries/`, `Intermediate/`, `Saved/` and `DerivedDataCache/` folders. Reading `Saved/Logs` is fine.
 - **Docs change with the code.** A change to how a system works updates its README in the same change, and this file too when a cross-file essential changes.
+- **Code reviews post as the bot.** Reviews, inline comments and replies that Claude posts on pull requests go through `gh reviewer` (as in `gh reviewer pr review <n> --comment --body "…"`), which runs `gh` as `raf-code-reviewer[bot]`, a GitHub App installed on this repo, so the user can tell them from their own. Everything else, such as opening PRs and pushing, stays on plain `gh`. The bot can read the code and write to PRs and issues, but can't push. `gh reviewer` is set up per machine, in `~/.config/gh-apps`; where `gh extension list` doesn't show it, post with plain `gh` and say the review went out under the user's name.
 
 ## Building and verification
 

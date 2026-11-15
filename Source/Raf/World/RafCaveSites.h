@@ -30,7 +30,7 @@ public:
 
 	/**
 	 *  Most tiles kept before the cache is emptied: about 36 MB at about 2.2 KB a tile. A player's surroundings take a
-	 *  dozen or so tiles with BP_WorldGenerator's 576 m cells, and about 80 with the C++ default 96 m cells.
+	 *  dozen or so tiles with BP_WorldGenerator's 576 m cells, and about 100 with the C++ default 96 m cells.
 	 */
 	static constexpr int32 MaxTiles = 16384;
 
@@ -60,7 +60,7 @@ public:
 		uint32 Hash = 0;
 	};
 
-	/** Sets up the sites of InSettings, already corrected by the field, from BaseSeed, which the field derives from the world seed */
+	/** Sets up the sites of InSettings, already corrected by the recipe, from BaseSeed, which the field derives from the world seed */
 	FRafCaveSites(const FRafTerrainSettings& InSettings, uint64 BaseSeed);
 
 	/**

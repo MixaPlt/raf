@@ -7,8 +7,9 @@
 /**
  *  Everything a world's terrain is generated from, apart from the biomes: the generator's version, the seed, the terrain
  *  settings with whatever contradicts itself corrected, and the chunk and cell sizes. The world generator makes one when
- *  the seed is known and builds the terrain field, and through it every layer, from it, so generation reads nothing
- *  else. Immutable once made.
+ *  the seed is known and builds the terrain field, and through it every layer, from it. Chunk builds take their layout
+ *  from the generator's grid, the one the recipe copies its chunk and cell sizes from so that its hash covers them, so a
+ *  recipe that comes from anywhere else, such as a save, must set the grid too. Immutable once made.
  *
  *  Every machine must have the same recipe to build the same terrain. Only the seed replicates (the user's call), so each
  *  machine logs the recipe's hash when it starts generating, and raf.World.HashArea logs it with its results. The biomes,
@@ -46,13 +47,19 @@ public:
 	/**
 	 *  Returns a hash of the recipe, folded field by field in a fixed order, so it's the same on every machine whose
 	 *  recipe is the same. It leaves out the seed, which the log shows on its own, so worlds made with the same settings
-	 *  share it. The terrain settings are read by reflection, so new settings count without code changes.
+	 *  share it. The terrain settings are read by reflection, so new settings count without code changes: numbers and
+	 *  enums as their bytes wherever they sit (in structs, containers, optionals, instanced structs and instanced
+	 *  subobjects), names and paths in lower case without PIE's prefix, and editor-only, transient and deprecated
+	 *  properties not at all.
 	 */
 	uint32 GetHash() const { return Hash; }
 
 private:
 
-	/** Returns InTerrain with what the details panel's limits would allow, and with no minimum above its maximum */
+	/**
+	 *  Returns InTerrain with every setting within what generation can work with, which for several settings is looser
+	 *  than the details panel's limits, and with no minimum above its maximum
+	 */
 	static FRafTerrainSettings CorrectTerrain(const FRafTerrainSettings& InTerrain);
 
 	/** Works out GetHash's value */

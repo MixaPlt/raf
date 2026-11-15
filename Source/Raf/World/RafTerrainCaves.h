@@ -37,7 +37,7 @@ public:
 		TArray<FCell> Cells;
 	};
 
-	/** Sets up the caves of InSettings, already corrected by the field, from BaseSeed, which the field derives from the world seed */
+	/** Sets up the caves of InSettings, already corrected by the recipe, from BaseSeed, which the field derives from the world seed */
 	FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed);
 
 	/** Finds the cells that GetDistance can look at for any position from Min to Max, to pass to it */
@@ -62,7 +62,7 @@ private:
 	 */
 	bool GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FCells* Cells, FVector& OutPoint, bool& bOutHollow) const;
 
-	/** The terrain settings, after the field's corrections */
+	/** The terrain settings, after the recipe's corrections */
 	FRafTerrainSettings Settings;
 
 	/** The cell points: one per lattice cell, kept or given way, and hollow or not */
