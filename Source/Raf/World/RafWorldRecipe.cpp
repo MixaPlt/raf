@@ -201,6 +201,7 @@ FRafTerrainSettings FRafWorldRecipe::CorrectTerrain(const FRafTerrainSettings& I
 	Corrected.CaveCellSize = FMath::Max(Corrected.CaveCellSize, 100.0f);
 	Corrected.CaveCellHeight = FMath::Max(Corrected.CaveCellHeight, 100.0f);
 	Corrected.CaveMinPointSpacing = FMath::Clamp(Corrected.CaveMinPointSpacing, 0.0f, 1.0f);
+	Corrected.CaveEdgeEraseChance = FMath::Clamp(Corrected.CaveEdgeEraseChance, 0.0f, 1.0f);
 	Corrected.CaveHollowCellChance = FMath::Clamp(Corrected.CaveHollowCellChance, 0.0f, 1.0f);
 	Corrected.CaveHollowCellRoof = FMath::Max(Corrected.CaveHollowCellRoof, 0.0f);
 	Corrected.CaveHollowMouthRounding = FMath::Clamp(Corrected.CaveHollowMouthRounding, 0.0f, 2.0f);

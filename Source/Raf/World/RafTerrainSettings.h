@@ -52,8 +52,8 @@ struct FRafTerrainSettings
 
 	/**
 	 *  Carves caves through the ground: tunnels along the edges of 3D Voronoi cells, where three cells meet, and some
-	 *  cells hollowed out whole. The tunnels form a lattice with four meeting at each junction, from Cave Min Depth below
-	 *  the ground down without end.
+	 *  cells hollowed out whole. The tunnels form a lattice with four meeting at each junction (fewer where Cave Edge
+	 *  Erase Chance erases some), from Cave Min Depth below the ground down without end.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves")
 	bool bCaves = true;
@@ -76,8 +76,17 @@ struct FRafTerrainSettings
 	float CaveMinPointSpacing = 0.7f;
 
 	/**
+	 *  Share of the tunnels erased at random, each by a hash of the three cells it runs between, so every machine erases
+	 *  the same ones. A junction that loses most of its tunnels leaves a dead end, and a few pockets may be cut off from
+	 *  the rest. 0 erases none.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="1"))
+	float CaveEdgeEraseChance = 0.0f;
+
+	/**
 	 *  Chance that a Voronoi cell is hollow: the rock between its tunnels is gone, leaving one open cave the size of the
-	 *  cell. A tunnel leads away from each of its corners, and hollow neighbours merge into bigger halls. 0 makes none.
+	 *  cell. A tunnel leads away from each of its corners unless Cave Edge Erase Chance erases it, and hollow neighbours
+	 *  merge into bigger halls. 0 makes none.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="1"))
 	float CaveHollowCellChance = 0.12f;

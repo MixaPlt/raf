@@ -25,8 +25,11 @@ namespace RafTerrainMesher
 		 *  or more steps wide, marching cubes reads only the points around its cells' corners (about a ninth of them with
 		 *  4 m cells on the 2 m grid, more when the cells aren't a whole number of steps), and the normals a few around
 		 *  each vertex, so most of the grid is never needed. With finer cells, marching cubes would read nearly every
-		 *  point, so WorkOutAll works them all out up front instead. Reading a point can write it, so one grid must only be
-		 *  read from the thread that set it up (checked whenever a point is worked out, and on every read in debug builds).
+		 *  point, so WorkOutAll works them all out up front instead. The cave graph is gathered for the whole grid the first
+		 *  time a point is read, and each block of GraphBlock points along each side takes its share of it the first time
+		 *  one of its points is, so a lookup weighs only the few edges near its block, without the layers' caches. Reading
+		 *  a point can write it, so one grid must only be read from the thread that set it up (checked whenever a point is
+		 *  worked out, and on every read in debug builds).
 		 */
 		struct FCaveGrid
 		{
@@ -46,8 +49,17 @@ namespace RafTerrainMesher
 			TArray<double> GroundHeights;
 			/** Which columns of GroundHeights have been worked out */
 			TBitArray<> KnownColumns;
-			/** The Voronoi cells every point of the grid can look at */
-			FRafTerrainField::FCaveCells Cells;
+			/** Points along each side of the blocks the cave graph is filtered for */
+			static constexpr int32 GraphBlock = 8;
+			/** The cave graph every point of the grid can look at, once a point has been read */
+			FRafTerrainField::FCaveGraphCells Graph;
+			bool bGraphGathered = false;
+			/** The part of Graph each block of points can look at, once one of its points has been read */
+			TArray<FRafTerrainField::FCaveGraphCells> BlockGraphs;
+			TBitArray<> KnownBlocks;
+			int32 BlocksX = 0;
+			int32 BlocksY = 0;
+			int32 BlocksZ = 0;
 			/** Whether WorkOutAll has worked out every point, so reads need no check */
 			bool bAllKnown = false;
 			/** The thread that set the grid up, the only one that may read it */
@@ -69,12 +81,42 @@ namespace RafTerrainMesher
 				KnownPoints.Init(false, Distances.Num());
 				GroundHeights.SetNumUninitialized(CountX * CountY);
 				KnownColumns.Init(false, GroundHeights.Num());
+				BlocksX = FMath::DivideAndRoundUp(CountX, GraphBlock);
+				BlocksY = FMath::DivideAndRoundUp(CountY, GraphBlock);
+				BlocksZ = FMath::DivideAndRoundUp(CountZ, GraphBlock);
+				BlockGraphs.SetNum(BlocksX * BlocksY * BlocksZ);
+				KnownBlocks.Init(false, BlockGraphs.Num());
+			}
 
-				// every grid point looks at the same few Voronoi cells, so their points are found once
-				InField.GatherCaveCells(
-					FVector(static_cast<double>(FirstX), static_cast<double>(FirstY), static_cast<double>(FirstZ)) * Step,
-					FVector(static_cast<double>(FirstX + CountX - 1), static_cast<double>(FirstY + CountY - 1), static_cast<double>(FirstZ + CountZ - 1)) * Step,
-					Cells);
+			/** Returns where the grid point X, Y, Z lies */
+			FVector GetPoint(int32 X, int32 Y, int32 Z) const
+			{
+				return FVector(static_cast<double>(FirstX + X), static_cast<double>(FirstY + Y), static_cast<double>(FirstZ + Z)) * Step;
+			}
+
+			/**
+			 *  Returns the cave graph the grid point X, Y, Z looks at: its block's share of the grid's, gathering the grid's
+			 *  and filtering the block's the first time
+			 */
+			const FRafTerrainField::FCaveGraphCells& GetGraph(int32 X, int32 Y, int32 Z)
+			{
+				const int32 BlockX = X / GraphBlock;
+				const int32 BlockY = Y / GraphBlock;
+				const int32 BlockZ = Z / GraphBlock;
+				const int32 Block = BlockX + BlocksX * (BlockY + BlocksY * BlockZ);
+				if (!KnownBlocks[Block])
+				{
+					if (!bGraphGathered)
+					{
+						Field->GatherCaveGraph(GetPoint(0, 0, 0), GetPoint(CountX - 1, CountY - 1, CountZ - 1), Graph);
+						bGraphGathered = true;
+					}
+					const FIntVector BlockFirst(BlockX * GraphBlock, BlockY * GraphBlock, BlockZ * GraphBlock);
+					const FIntVector BlockLast(FMath::Min(BlockFirst.X + GraphBlock, CountX) - 1, FMath::Min(BlockFirst.Y + GraphBlock, CountY) - 1, FMath::Min(BlockFirst.Z + GraphBlock, CountZ) - 1);
+					Field->FilterCaveGraph(Graph, GetPoint(BlockFirst.X, BlockFirst.Y, BlockFirst.Z), GetPoint(BlockLast.X, BlockLast.Y, BlockLast.Z), BlockGraphs[Block]);
+					KnownBlocks[Block] = true;
+				}
+				return BlockGraphs[Block];
 			}
 
 			int32 GetIndex(int32 X, int32 Y, int32 Z) const
@@ -96,7 +138,7 @@ namespace RafTerrainMesher
 						for (int32 Z = 0; Z < CountZ; ++Z)
 						{
 							const double WorldZ = static_cast<double>(FirstZ + Z) * Step;
-							Distances[GetIndex(X, Y, Z)] = static_cast<float>(Field->GetCaveDistance(FVector(WorldX, WorldY, WorldZ), Ground, &Cells));
+							Distances[GetIndex(X, Y, Z)] = static_cast<float>(Field->GetCaveDistance(FVector(WorldX, WorldY, WorldZ), Ground, GetGraph(X, Y, Z)));
 						}
 					}
 				}
@@ -121,7 +163,7 @@ namespace RafTerrainMesher
 						KnownColumns[Column] = true;
 					}
 					const double WorldZ = static_cast<double>(FirstZ + Z) * Step;
-					Distances[Index] = static_cast<float>(Field->GetCaveDistance(FVector(WorldX, WorldY, WorldZ), GroundHeights[Column], &Cells));
+					Distances[Index] = static_cast<float>(Field->GetCaveDistance(FVector(WorldX, WorldY, WorldZ), GroundHeights[Column], GetGraph(X, Y, Z)));
 					KnownPoints[Index] = true;
 				}
 				return static_cast<double>(Distances[Index]);

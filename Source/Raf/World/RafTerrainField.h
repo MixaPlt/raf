@@ -31,10 +31,7 @@ public:
 	 */
 	static constexpr double CaveGridStep = 200.0;
 
-	/** The points of a box of Voronoi cells, found once so that the many cave lookups of a chunk can share them */
-	using FCaveCells = FRafTerrainCaves::FCells;
-
-	/** The exact cave graph near a box, found once so that the many lookups of GetGraphCaveDistance in it can share it */
+	/** The exact cave graph near a box, found once so that the many lookups of GetCaveDistance in it can share it */
 	using FCaveGraphCells = FRafTerrainCaves::FGraphCells;
 
 	/** Builds the field from Recipe: its corrected settings and its seed */
@@ -43,25 +40,19 @@ public:
 	/** Returns the height of the ground at X, Y, ignoring caves */
 	double GetGroundHeight(double X, double Y) const;
 
-	/** Finds the cells that GetCaveDistance can look at for any position from Min to Max, to pass to it */
-	void GatherCaveCells(const FVector& Min, const FVector& Max, FCaveCells& OutCells) const { Caves.GatherCells(Min, Max, OutCells); }
+	/** Finds the cave graph that GetCaveDistance can look at for any position from Min to Max, to pass to it (see FRafTerrainCaves::GatherGraph) */
+	void GatherCaveGraph(const FVector& Min, const FVector& Max, FCaveGraphCells& OutGraph) const { Caves.GatherGraph(Min, Max, OutGraph); }
+
+	/** Sets OutGraph to the part of Whole that lookups from Min to Max can need, without reading the layers (see FRafTerrainCaves::FilterGraph) */
+	void FilterCaveGraph(const FCaveGraphCells& Whole, const FVector& Min, const FVector& Max, FCaveGraphCells& OutGraph) const { Caves.FilterGraph(Whole, Min, Max, OutGraph); }
 
 	/**
 	 *  Returns how far Position is from the nearest cave wall: negative inside a tunnel or a hollow cell, positive in rock, and
-	 *  FarFromCaves where there are no caves. GroundHeight must be GetGroundHeight at Position's X and Y. Exact but
-	 *  slow, so chunks sample it on a grid of CaveGridStep (see RafTerrainMesher). Cells, from GatherCaveCells for a box
-	 *  around Position, saves finding the cell points again; the result is the same with or without it.
+	 *  FarFromCaves where there are no caves. GroundHeight must be GetGroundHeight at Position's X and Y, and Graph must
+	 *  come from GatherCaveGraph or FilterCaveGraph for a box that holds Position; the value doesn't depend on which box.
+	 *  Exact but slow, so chunks sample it on a grid of CaveGridStep (see RafTerrainMesher).
 	 */
-	double GetCaveDistance(const FVector& Position, double GroundHeight, const FCaveCells* Cells = nullptr, ERafCaveTerm* OutTerm = nullptr) const { return Caves.GetDistance(Position, GroundHeight, Cells, OutTerm); }
-
-	/** Finds the cave graph that GetGraphCaveDistance can look at for any position from Min to Max, to pass to it */
-	void GatherCaveGraph(const FVector& Min, const FVector& Max, FCaveGraphCells& OutGraph) const { Caves.GatherGraph(Min, Max, OutGraph); }
-
-	/**
-	 *  Returns the cave distance measured from the exact cave graph rather than the five nearest cell points (see
-	 *  FRafTerrainCaves::GetGraphDistance). The terrain doesn't use it yet; raf.World.CompareCaves measures the two.
-	 */
-	double GetGraphCaveDistance(const FVector& Position, double GroundHeight, const FCaveGraphCells& Graph, ERafCaveTerm* OutTerm = nullptr) const { return Caves.GetGraphDistance(Position, GroundHeight, Graph, OutTerm); }
+	double GetCaveDistance(const FVector& Position, double GroundHeight, const FCaveGraphCells& Graph, ERafCaveTerm* OutTerm = nullptr) const { return Caves.GetDistance(Position, GroundHeight, Graph, OutTerm); }
 
 	/** Returns the caves, for tools that read their layers or the bend */
 	const FRafTerrainCaves& GetCaves() const { return Caves; }
