@@ -212,7 +212,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 | `raf.World.HashArea 30000 523000 187000 seed=526522012 chunk=12800` | 121 (80) | 28 (23) | FB7F4B23 | 2E859B8D | 30A56483 |
 | `raf.World.HashArea 30000 -91000 64000 seed=806850508 chunk=12800` | 134 (68) | 27 (20) | 33EC3F08 | 1ED6FEEA | 9075A211 |
 
-The mesh hash covers vertex positions (to a tenth of a millimeter) and triangles, the shading hash the vertex normals and the normals the triangles are lit with (to a ten-thousandth) and UV0 (to a tenth of a millimeter), and the paint hash the paint's surface columns and 8-bit weights. The code from before the cave grid change (2026-11-14) gives the same shading hashes.
+The mesh hash covers vertex positions (to a tenth of a millimeter) and triangles, the shading hash the vertex normals and the normals the triangles are lit with (to a ten-thousandth) and UV0 (to a tenth of a millimeter), and the paint hash the paint's surface columns and 8-bit weights. The code from before the cave grid change (2026-11-14) gives the same shading hashes as version 1, listed above the table.
 
 Seed 526522012 is the PIE world's (`PIE_Lvl_WorldGenTest`). The second area lies 600 m under the seafloor at negative coordinates, through tunnels and solid rock; the others take in the seafloor.
 

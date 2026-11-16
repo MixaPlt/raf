@@ -48,9 +48,10 @@ public:
 
 	/**
 	 *  Returns how far Position is from the nearest cave wall: negative inside a tunnel or a hollow cell, positive in rock, and
-	 *  FarFromCaves where there are no caves. GroundHeight must be GetGroundHeight at Position's X and Y, and Graph must
-	 *  come from GatherCaveGraph or FilterCaveGraph for a box that holds Position; the value doesn't depend on which box.
-	 *  Exact but slow, so chunks sample it on a grid of CaveGridStep (see RafTerrainMesher).
+	 *  FarFromCaves outside the band the caves lie in, with caves off, or when Graph wasn't gathered. GroundHeight must be
+	 *  GetGroundHeight at Position's X and Y, and Graph must come from GatherCaveGraph or FilterCaveGraph for a box that
+	 *  holds Position; the value doesn't depend on which box. Exact but slow, so chunks sample it on a grid of
+	 *  CaveGridStep (see RafTerrainMesher).
 	 */
 	double GetCaveDistance(const FVector& Position, double GroundHeight, const FCaveGraphCells& Graph, ERafCaveTerm* OutTerm = nullptr) const { return Caves.GetDistance(Position, GroundHeight, Graph, OutTerm); }
 

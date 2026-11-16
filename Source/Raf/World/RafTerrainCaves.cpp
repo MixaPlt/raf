@@ -72,11 +72,6 @@ double FRafTerrainCaves::Compose(const FVector& Position, const FVector& Bent, d
 {
 	using namespace RafTerrainNoise;
 
-	if (EdgeDistance >= FarFromCaves && HollowDistance >= FarFromCaves)
-	{
-		return FarFromCaves;
-	}
-
 	// the width changes smoothly along the tunnels
 	const FVector WidthNoise = Bent / Settings.CaveTurnDistance;
 	const double Width = FMath::Clamp(0.5 + 0.5 * Perlin3D(CaveWidthSeed, WidthNoise.X, WidthNoise.Y, WidthNoise.Z), 0.0, 1.0);
@@ -93,14 +88,12 @@ double FRafTerrainCaves::Compose(const FVector& Position, const FVector& Bent, d
 		const double Small = 1.0 - 2.0 * FMath::Abs(Perlin3D(CaveRidgeSeed + 1, 2.0 * RidgeNoise.X, 2.0 * RidgeNoise.Y, 2.0 * RidgeNoise.Z));
 		Ridges = Large + 0.5 * Small;
 	}
-	const double Tunnel = EdgeDistance < FarFromCaves
-		? EdgeDistance - Radius + Settings.CaveWallRoughness * Radius * Ridges / 1.5
-		: FarFromCaves;
+	const double Tunnel = EdgeDistance - Radius + Settings.CaveWallRoughness * Radius * Ridges / 1.5;
 	if (HollowDistance >= FarFromCaves)
 	{
 		if (OutTerm)
 		{
-			*OutTerm = EdgeDistance < FarFromCaves ? ERafCaveTerm::Tunnel : ERafCaveTerm::None;
+			*OutTerm = ERafCaveTerm::Tunnel;
 		}
 		return Tunnel;
 	}

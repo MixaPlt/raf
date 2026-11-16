@@ -10,7 +10,7 @@
 /** Which part of the caves a cave distance came from */
 enum class ERafCaveTerm : uint8
 {
-	/** No caves there: outside the band they lie in, or no cave close enough to count */
+	/** No caves there: outside the band they lie in, with caves off, or where the graph wasn't gathered */
 	None,
 	/** A tunnel along an edge */
 	Tunnel,
@@ -115,11 +115,12 @@ public:
 
 	/**
 	 *  Returns how far Position is from the nearest cave wall: negative inside a tunnel or a hollow cell, positive in
-	 *  rock, and FarFromCaves where there are no caves. GroundHeight must be the ground's height at Position's X and Y,
-	 *  and Graph must come from GatherGraph or FilterGraph for a box that holds Position. It measures to the nearest
-	 *  edge as a capsule, up to TunnelCap beyond the walls, and to the nearest site's faces with its true face neighbours
-	 *  of the other kind, with the band, width, ridges, roof and mouths on top. Chunks sample it on a grid (see
-	 *  FRafTerrainField::CaveGridStep). OutTerm, when given, says which part of the caves the distance came from.
+	 *  rock, and FarFromCaves outside the band the caves lie in, with caves off, or when Graph wasn't gathered.
+	 *  GroundHeight must be the ground's height at Position's X and Y, and Graph must come from GatherGraph or
+	 *  FilterGraph for a box that holds Position. It measures to the nearest edge as a capsule, up to TunnelCap beyond
+	 *  the walls, and to the nearest site's faces with its true face neighbours of the other kind, with the band,
+	 *  width, ridges, roof and mouths on top. Chunks sample it on a grid (see FRafTerrainField::CaveGridStep). OutTerm,
+	 *  when given, says which part of the caves the distance came from.
 	 */
 	double GetDistance(const FVector& Position, double GroundHeight, const FGraphCells& Graph, ERafCaveTerm* OutTerm = nullptr) const;
 
@@ -147,9 +148,10 @@ private:
 	double GetBand(double Depth) const;
 
 	/**
-	 *  Returns the cave distance from the distance to the nearest edge and to the nearest face between a hollow cell and
-	 *  a solid one, at Position, its bent point Bent, Depth below the ground and Band: the tunnels' width and ridges,
-	 *  the halls' roof, and the mouths between them. Sets OutTerm, when given, to which part it came from.
+	 *  Returns the cave distance from the distance to the nearest edge, which GetDistance caps at GetEdgeReach, and to
+	 *  the nearest face between a hollow cell and a solid one, FarFromCaves or -FarFromCaves where there's none, at
+	 *  Position, its bent point Bent, Depth below the ground and Band: the tunnels' width and ridges, the halls' roof,
+	 *  and the mouths between them. Sets OutTerm, when given, to which part it came from.
 	 */
 	double Compose(const FVector& Position, const FVector& Bent, double Depth, double Band, double EdgeDistance, double HollowDistance, ERafCaveTerm* OutTerm) const;
 
