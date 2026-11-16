@@ -233,7 +233,7 @@ Phases, each verified against the hash baselines where the terrain should stay t
 5. Megastructures, and an editable list of optional stages on the generator.
 6. Resources, with harvest state owned by the server, and the save.
 
-The chunk streamer (its queue, the near and far swap, the component names) stays as it is throughout. Still for the user to decide: accepting phase 4's terrain change, which visible result comes after the graph (edge erasing, megastructures, the deep world or resources), what megastructures are, and whether a settings hash may replicate beside the seed.
+The chunk streamer (its queue, the near and far swap, the component names) stays as it is throughout. Still for the user to decide: accepting phase 4's terrain change, which visible result comes after the graph (edge erasing, megastructures or resources), what megastructures are, and whether a settings hash may replicate beside the seed.
 
 ## Not done yet
 
@@ -243,5 +243,4 @@ The chunk streamer (its queue, the near and far swap, the component names) stays
 - **More levels of detail.** Far chunks are the only coarser level. Seeing well past 500 m cheaply would take a third ring, with 16 m cells, which blocks extend to: a block of far chunks would show either them or one coarser chunk.
 - **Scattered detail:** rocks, plants and ruins, for example with PCG runtime generation placing prebuilt Nanite meshes on the terrain.
 - **The realistic terrain material and water** that changes with depth: the next phases of `Source/Raf/Biomes`.
-- **The deep world (the user's call):** large-scale depth in the terrain (shelves, drop-offs, abyssal plains and trenches, about 1–2 km deep), after the biome system. Chunks already stream by 3D distance, so it needs only the ground's shape.
 - **AI navigation on terrain:** chunks don't affect navigation.
