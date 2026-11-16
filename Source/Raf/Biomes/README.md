@@ -6,9 +6,8 @@ The ocean's biomes: depth zones that hold everywhere, biomes that two world maps
 - caves have biomes of their own
 - the look is realistic
 - biomes change only what covers the ground, not the terrain's shape; shape per biome may come later
-- the world gets large-scale depth (shelves, drop-offs and trenches, about 1–2 km deep) after the biome system
 
-The work is in phases. Phase 1, built: the biome data, painting the terrain with it, a greybox look and debug views. Next: the realistic terrain material, water that changes with depth, then the deep world's terrain (see Not done yet).
+The work is in phases. Phase 1, built: the biome data, painting the terrain with it, a greybox look and debug views. Next: the realistic terrain material, then water that changes with depth (see Not done yet).
 
 ## Files
 
@@ -122,7 +121,7 @@ Assets go in `Content/Biomes`.
 
 **The greybox content** (placeholders to rename or replace):
 - **Surfaces:** sand, coral rubble, algae mat, rock, silt, bacterial mat, ooze, basalt, sulfur and crystal, as flat colors.
-- **Zones:** today's terrain lies between about −60 m and +210 m, so until the deep world exists, `DA_BiomeLibrary` puts sea level at 200 m and squeezes the zones in:
+- **Zones:** today's terrain lies between about −60 m and +210 m, so `DA_BiomeLibrary` puts sea level at 200 m and squeezes the zones in:
   - Shallows from the surface, on the mountains: coral reef, kelp forest and sand flats.
   - Twilight from 140 m deep, on the hills: silt slopes and sponge garden.
   - Midnight from 200 m deep, in the valleys and plains: ooze plain and vent field.
@@ -150,7 +149,6 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
   - triplanar projection, height blending, and large-scale variation against tiling
   - the table's rows 1 to 3 for each surface's tile size, slice and blend settings
 - **Water by depth** (phase 3): visibility, color, absorption and remaining sunlight per zone and biome, applied from each player's camera. It starts from the level's underwater lighting (`Source/Raf/World/README.md`, Setting it up: Fog and Lighting): no sun, a uniform Sky Light whose color and intensity set the ambient, and fog with its own color. Those are the values it would vary by zone and biome, and remaining sunlight in the shallows would be a new light it drives.
-- **The deep world** (phase 4): large-scale depth in the terrain itself, and zones re-tuned to real depths.
 - **Later:** scattered rocks, kelp, coral and vents (PCG), research targets per biome, terrain shape per biome, ambient sound.
 - **Speed.** Painting works out the maps and rules at every vertex. If chunk builds get slow, work the maps out on the cell grid and blend them instead.
 - **Saved worlds** keep only their seed, so changing the library repaints them.

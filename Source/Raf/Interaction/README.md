@@ -51,7 +51,7 @@ An interactable's covered primitives are the ones whose hits resolve to it. They
 
 The `Interaction` trace channel (`ECC_GameTraceChannel1`, default Block) responds like Visibility: solid geometry blocks it, so players can't interact through walls. Pawn capsules, triggers, overlap volumes, invisible walls, UI, `VehicleHull` and `VehicleBoarding` ignore it. Character meshes block it.
 
-To make part of a large mesh interactable, for example a ramp that's part of `SM_Body`, put a box with the `InteractionVolume` preset over that part and attach the interactable to the box. That preset blocks the Interaction channel and nothing else.
+To make part of a large mesh interactable, for example a ramp that's part of a vehicle's body mesh, put a box with the `InteractionVolume` preset over that part and attach the interactable to the box. That preset blocks the Interaction channel and nothing else.
 
 ## Making an interactable
 

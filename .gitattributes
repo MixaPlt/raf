@@ -4,8 +4,10 @@
 # .md, .json) stay in plain Git.
 #   Check a path:       git check-attr filter -- <path>
 #   List files in LFS:  git lfs ls-files
-#   Add a file type:    add a line below, then run `git add --renormalize .`
-#                       to move already-committed files of that type into LFS.
+#   Add a file type:    add a line below, check `git status`, then run
+#                       `git add --renormalize -- ':(icase)*.<ext>'` to move
+#                       already-committed files of that type into LFS. Not `.`,
+#                       which would also stage every other changed tracked file.
 #
 # Unreal writes its own files in lower case. The other patterns spell each
 # letter as [xX] so upper-case extensions (.TGA, .FBX, .WAV) also match on
