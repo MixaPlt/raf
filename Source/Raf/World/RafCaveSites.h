@@ -29,10 +29,11 @@ public:
 	static constexpr int32 TileCells = 4;
 
 	/**
-	 *  Most tiles kept before the cache is emptied: about 36 MB at about 2.2 KB a tile. A player's surroundings take a
-	 *  dozen or so tiles with BP_WorldGenerator's 576 m cells, and about 100 with the C++ default 96 m cells.
+	 *  Memory the kept tiles may take before the cache is emptied, at about 2.2 KB a tile. A player's surroundings take a
+	 *  dozen or so tiles with BP_WorldGenerator's 576 m cells, and about 100 with the C++ default 96 m cells, and the
+	 *  cave cells layer reads a few km around them.
 	 */
-	static constexpr int32 MaxTiles = 16384;
+	static constexpr int64 MaxBytes = 32 * 1024 * 1024;
 
 	/** One lattice cell's site */
 	struct FSite
@@ -58,10 +59,47 @@ public:
 
 		/** Hash of every site, for checking that the tile comes out the same each time it's built */
 		uint32 Hash = 0;
+
+		/** Returns the memory the tile takes, for the cache's limit */
+		int64 GetAllocatedBytes() const { return sizeof(FTile) + Sites.GetAllocatedSize(); }
+	};
+
+	/** A site and the lattice cell it belongs to, its ID */
+	struct FCellSite
+	{
+		FInt64Vector Cell = FInt64Vector(0, 0, 0);
+		FSite Site;
 	};
 
 	/** Sets up the sites of InSettings, already corrected by the recipe, from BaseSeed, which the field derives from the world seed */
 	FRafCaveSites(const FRafTerrainSettings& InSettings, uint64 BaseSeed);
+
+	/** Returns the width of the lattice cells, Cave Cell Size */
+	double GetCellSize() const { return CellSize; }
+
+	/** Returns the height of the lattice cells, Cave Cell Height */
+	double GetCellHeight() const { return CellHeight; }
+
+	/**
+	 *  Sets OutFirst and OutLast to the first and last lattice cells, along each axis, that can hold a point within Radius
+	 *  of Center. A cell's point lies inside the cell, so no cell outside them can.
+	 */
+	void GetCellRange(const FVector& Center, double Radius, FInt64Vector& OutFirst, FInt64Vector& OutLast) const;
+
+	/**
+	 *  Sets OutSites to the sites, kept or not, whose points lie within Radius of Center, Z slowest, then Y, then X.
+	 *  Returns false, leaving it empty, for a radius that takes in more than MaxRangeCells lattice cells.
+	 */
+	bool GetSitesWithin(const FVector& Center, double Radius, TArray<FCellSite>& OutSites) const;
+
+	/**
+	 *  Finds the kept site nearest Point, the lowest ID (FRafVoronoiCell::IsIdLess) winning a tie, no farther than
+	 *  MaxDistance. Returns whether there is one; false too when the search would read more than MaxRangeCells cells.
+	 */
+	bool FindNearest(const FVector& Point, double MaxDistance, FCellSite& OutSite) const;
+
+	/** Most lattice cells GetSitesWithin reads at once */
+	static constexpr int64 MaxRangeCells = 1 << 20;
 
 	/**
 	 *  Sets OutSites to the sites of the box of cells starting at First, Count cells along each axis, X fastest, then Y,
