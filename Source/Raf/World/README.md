@@ -50,7 +50,7 @@ Nothing about chunks replicates. Each machine builds its own, and they come out 
 - Each chunk is built on one thread, so the order of its triangles never depends on timing.
 - No GPU work.
 - **Chunk Size** and **Cell Size** are whole centimeters, so every sample position is exact.
-- Every machine runs the same build. The editor compiles with precise floating point and packaged games with fast floating point, so the editor and a packaged game can build slightly different terrain.
+- Every machine runs the same build: the same platform and target type. On Windows (MSVC) the editor compiles with precise floating point and Game targets, such as packaged games, with fast floating point, so the editor and a packaged Windows game can build slightly different terrain. On the Mac both are precise. Math library calls, such as the `acos` behind the paint's slope, may also differ between the Mac and Windows.
 
 The settings, Chunk Size and Cell Size must be the same on every machine. The radii and budgets may differ, since they only decide which chunks exist. Only the seed replicates, so nothing checks the rest for you: each machine logs `terrain recipe <hash>` when it starts generating (see Layers), and the hashes must match.
 
@@ -153,7 +153,7 @@ Measured in single-player PIE on 2026-11-10 (Ryzen 9 9950X, seed 806850508), fro
 | Triangles drawn | 74k | 146k | 219k |
 | GPU memory | baseline | +65 MB | +95 MB |
 
-At the start, `BP_WorldGenerator` built 800 chunks, 352 of them far, in 2.0 s. So on this machine 500 m costs about the same per frame either way. Far chunks save draw calls, collision cooking and build time. They draw more triangles than near chunks would, from the paint split and the skirts, which cost nothing measurable here.
+At the start, `BP_WorldGenerator` built 800 chunks, 352 of them far, in 2.0 s. So on that PC 500 m costs about the same per frame either way. Far chunks save draw calls, collision cooking and build time. They draw more triangles than near chunks would, from the paint split and the skirts, which cost nothing measurable here.
 
 A 2 km jump rebuilds the whole sphere at once. On 2026-11-09, with 300 m and 32 m or 64 m chunks, it gave two or three frames over 16.7 ms, the worst 115–131 ms, while 99% of frames stayed under 10 ms. So the jump itself causes that hitch, not the radius or the chunk size.
 
@@ -248,7 +248,7 @@ Phases, each verified against the hash baselines where the terrain should stay t
 5. Megastructures, and an editable list of optional stages on the generator.
 6. Resources, with harvest state owned by the server, and the save.
 
-The chunk streamer (its queue, the near and far swap, the component names) stays as it is throughout. Still for the user to decide: accepting phase 4's terrain change, which visible result comes after the graph (edge erasing, megastructures, the deep world or resources), what megastructures are, and whether a settings hash may replicate beside the seed.
+The chunk streamer (its queue, the near and far swap, the component names) stays as it is throughout. Still for the user to decide: accepting phase 4's terrain change, which visible result comes after the graph (edge erasing, megastructures or resources), what megastructures are, and whether a settings hash may replicate beside the seed.
 
 ## Not done yet
 
@@ -258,5 +258,4 @@ The chunk streamer (its queue, the near and far swap, the component names) stays
 - **More levels of detail.** Far chunks are the only coarser level. Seeing well past 500 m cheaply would take a third ring, with 16 m cells, which blocks extend to: a block of far chunks would show either them or one coarser chunk.
 - **Scattered detail:** rocks, plants and ruins, for example with PCG runtime generation placing prebuilt Nanite meshes on the terrain.
 - **The realistic terrain material and water** that changes with depth: the next phases of `Source/Raf/Biomes`.
-- **The deep world (the user's call):** large-scale depth in the terrain (shelves, drop-offs, abyssal plains and trenches, about 1–2 km deep), after the biome system. Chunks already stream by 3D distance, so it needs only the ground's shape.
 - **AI navigation on terrain:** chunks don't affect navigation.
