@@ -1,5 +1,6 @@
 #include "RafCaveSites.h"
 #include "RafTerrainNoise.h"
+#include "RafVoronoiCell.h"
 #include "Misc/Crc.h"
 
 namespace RafCaveSitesPrivate
@@ -23,7 +24,7 @@ FRafCaveSites::FRafCaveSites(const FRafTerrainSettings& InSettings, uint64 BaseS
 	: CellSize(InSettings.CaveCellSize)
 	, CellHeight(InSettings.CaveCellHeight)
 	, HollowCellChance(InSettings.CaveHollowCellChance)
-	, Tiles(MaxTiles)
+	, Tiles(MaxBytes)
 {
 	using namespace RafTerrainNoise;
 	CaveSeed = Mix(BaseSeed + 4);
@@ -71,6 +72,87 @@ void FRafCaveSites::GetSites(const FInt64Vector& First, const FIntVector& Count,
 	}
 }
 
+void FRafCaveSites::GetCellRange(const FVector& Center, double Radius, FInt64Vector& OutFirst, FInt64Vector& OutLast) const
+{
+	OutFirst = FInt64Vector(FMath::FloorToInt64((Center.X - Radius) / CellSize), FMath::FloorToInt64((Center.Y - Radius) / CellSize), FMath::FloorToInt64((Center.Z - Radius) / CellHeight));
+	OutLast = FInt64Vector(FMath::FloorToInt64((Center.X + Radius) / CellSize), FMath::FloorToInt64((Center.Y + Radius) / CellSize), FMath::FloorToInt64((Center.Z + Radius) / CellHeight));
+}
+
+bool FRafCaveSites::GetSitesWithin(const FVector& Center, double Radius, TArray<FCellSite>& OutSites) const
+{
+	OutSites.Reset();
+	FInt64Vector First;
+	FInt64Vector Last;
+	GetCellRange(Center, Radius, First, Last);
+	const FInt64Vector Count(Last.X - First.X + 1, Last.Y - First.Y + 1, Last.Z - First.Z + 1);
+	if (Count.X <= 0 || Count.Y <= 0 || Count.Z <= 0 || Count.X > MaxRangeCells || Count.Y > MaxRangeCells || Count.Z > MaxRangeCells
+		|| Count.X * Count.Y * Count.Z > MaxRangeCells)
+	{
+		return false;
+	}
+
+	TArray<FSite> Box;
+	GetSites(First, FIntVector(static_cast<int32>(Count.X), static_cast<int32>(Count.Y), static_cast<int32>(Count.Z)), Box);
+	const double RadiusSquared = Radius * Radius;
+	int32 Index = 0;
+	for (int64 Z = First.Z; Z <= Last.Z; ++Z)
+	{
+		for (int64 Y = First.Y; Y <= Last.Y; ++Y)
+		{
+			for (int64 X = First.X; X <= Last.X; ++X)
+			{
+				const FSite& Site = Box[Index++];
+				if (FVector::DistSquared(Site.Point, Center) <= RadiusSquared)
+				{
+					OutSites.Add({ FInt64Vector(X, Y, Z), Site });
+				}
+			}
+		}
+	}
+	return true;
+}
+
+bool FRafCaveSites::FindNearest(const FVector& Point, double MaxDistance, FCellSite& OutSite) const
+{
+	// a cell's own point is usually within a cell of it, so start there and widen only when needed
+	double Radius = FMath::Min(FMath::Max(CellSize, CellHeight), MaxDistance);
+	TArray<FCellSite> Near;
+	for (;;)
+	{
+		if (!GetSitesWithin(Point, Radius, Near))
+		{
+			return false;
+		}
+		const FCellSite* Best = nullptr;
+		double BestSquared = 0.0;
+		for (const FCellSite& Candidate : Near)
+		{
+			if (!Candidate.Site.bHasPoint)
+			{
+				continue;
+			}
+			const double Squared = FVector::DistSquared(Candidate.Site.Point, Point);
+			if (!Best || Squared < BestSquared || (Squared == BestSquared && FRafVoronoiCell::IsIdLess(Candidate.Cell, Best->Cell)))
+			{
+				Best = &Candidate;
+				BestSquared = Squared;
+			}
+		}
+
+		// every site within Radius was read, so the nearest of them is the nearest of all
+		if (Best)
+		{
+			OutSite = *Best;
+			return true;
+		}
+		if (Radius >= MaxDistance)
+		{
+			return false;
+		}
+		Radius = FMath::Min(2.0 * Radius, MaxDistance);
+	}
+}
+
 FRafCaveSites::FSite FRafCaveSites::BuildSite(const FInt64Vector& Cell) const
 {
 	FSite Site;
@@ -88,9 +170,7 @@ FRafCaveSites::FSite FRafCaveSites::BuildSite(const FInt64Vector& Cell) const
 
 FRafLayerStats FRafCaveSites::GetStats() const
 {
-	// a tile's sites, plus its shared-pointer controller and its entry in the cache's map, roughly
-	constexpr int64 OverheadBytes = 64;
-	return Tiles.GetStats(sizeof(FTile) + static_cast<int64>(TileCells * TileCells * TileCells) * sizeof(FSite) + OverheadBytes);
+	return Tiles.GetStats();
 }
 
 int32 FRafCaveSites::Verify(TArray<FString>& OutMismatches) const

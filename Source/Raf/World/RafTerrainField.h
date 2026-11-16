@@ -34,6 +34,9 @@ public:
 	/** The points of a box of Voronoi cells, found once so that the many cave lookups of a chunk can share them */
 	using FCaveCells = FRafTerrainCaves::FCells;
 
+	/** The exact cave graph near a box, found once so that the many lookups of GetGraphCaveDistance in it can share it */
+	using FCaveGraphCells = FRafTerrainCaves::FGraphCells;
+
 	/** Builds the field from Recipe: its corrected settings and its seed */
 	explicit FRafTerrainField(const FRafWorldRecipe& Recipe);
 
@@ -49,7 +52,19 @@ public:
 	 *  slow, so chunks sample it on a grid of CaveGridStep (see RafTerrainMesher). Cells, from GatherCaveCells for a box
 	 *  around Position, saves finding the cell points again; the result is the same with or without it.
 	 */
-	double GetCaveDistance(const FVector& Position, double GroundHeight, const FCaveCells* Cells = nullptr) const { return Caves.GetDistance(Position, GroundHeight, Cells); }
+	double GetCaveDistance(const FVector& Position, double GroundHeight, const FCaveCells* Cells = nullptr, ERafCaveTerm* OutTerm = nullptr) const { return Caves.GetDistance(Position, GroundHeight, Cells, OutTerm); }
+
+	/** Finds the cave graph that GetGraphCaveDistance can look at for any position from Min to Max, to pass to it */
+	void GatherCaveGraph(const FVector& Min, const FVector& Max, FCaveGraphCells& OutGraph) const { Caves.GatherGraph(Min, Max, OutGraph); }
+
+	/**
+	 *  Returns the cave distance measured from the exact cave graph rather than the five nearest cell points (see
+	 *  FRafTerrainCaves::GetGraphDistance). The terrain doesn't use it yet; raf.World.CompareCaves measures the two.
+	 */
+	double GetGraphCaveDistance(const FVector& Position, double GroundHeight, const FCaveGraphCells& Graph, ERafCaveTerm* OutTerm = nullptr) const { return Caves.GetGraphDistance(Position, GroundHeight, Graph, OutTerm); }
+
+	/** Returns the caves, for tools that read their layers or the bend */
+	const FRafTerrainCaves& GetCaves() const { return Caves; }
 
 	/** Returns the density at Position from the ground height at its X and Y (GetGroundHeight) and its cave distance */
 	double GetDensity(const FVector& Position, double GroundHeight, double CaveDistance) const;
@@ -64,7 +79,7 @@ public:
 	 *  Returns the layers made from the field's settings and seed, earliest first, for raf.World.Layers and
 	 *  raf.World.Verify. A layer reads only the layers before it, so they're checked in this order.
 	 */
-	TArray<const IRafWorldLayer*, TInlineAllocator<4>> GetLayers() const { return { &Caves.GetSites() }; }
+	TArray<const IRafWorldLayer*, TInlineAllocator<4>> GetLayers() const { return { &Caves.GetSites(), &Caves.GetCells(), &Caves.GetGraph() }; }
 
 private:
 

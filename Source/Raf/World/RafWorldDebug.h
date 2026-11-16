@@ -6,7 +6,8 @@ class ARafWorldGenerator;
 class FRafTerrainField;
 
 /**
- *  The world generator's debug views, raf.World.Debug and raf.World.DebugCaves, and what they keep between frames.
+ *  The world generator's debug views, raf.World.Debug, raf.World.DebugCaves and raf.World.DebugCaveGraph, and what they
+ *  keep between frames.
  *  ARafWorldGenerator holds one and draws it every frame; each view draws only while its console variable is on.
  */
 class FRafWorldDebugViews
@@ -24,8 +25,36 @@ private:
 	/** Draws points inside the caves around the local player, for raf.World.DebugCaves */
 	void DrawCaves(const ARafWorldGenerator& Generator);
 
+	/** Draws the cave graph around the local player, for raf.World.DebugCaveGraph, where the caves look it up (Mode 1) or bent back into the world (Mode 2) */
+	void DrawCaveGraph(const ARafWorldGenerator& Generator, int32 Mode);
+
 	/** Points inside the caves for raf.World.DebugCaves, found around CaveCenter in CaveField */
 	TArray<FVector> CavePoints;
 	FVector CaveCenter = FVector::ZeroVector;
 	TWeakPtr<const FRafTerrainField> CaveField;
+
+	/** A line or a point raf.World.DebugCaveGraph draws */
+	struct FGraphLine
+	{
+		FVector Start = FVector::ZeroVector;
+		FVector End = FVector::ZeroVector;
+		FColor Color = FColor::White;
+	};
+	struct FGraphPoint
+	{
+		FVector Position = FVector::ZeroVector;
+		FColor Color = FColor::White;
+		float Size = 0.0f;
+	};
+
+	/** What raf.World.DebugCaveGraph draws, found around GraphCenter in GraphField for GraphMode */
+	TArray<FGraphLine> GraphLines;
+	TArray<FGraphPoint> GraphPoints;
+	FVector GraphCenter = FVector::ZeroVector;
+	int32 GraphMode = 0;
+	int32 GraphEdgeCount = 0;
+	int32 GraphSiteCount = 0;
+	/** Whether the cave cells were too small for the view to read its whole radius of them */
+	bool bGraphRefused = false;
+	TWeakPtr<const FRafTerrainField> GraphField;
 };
