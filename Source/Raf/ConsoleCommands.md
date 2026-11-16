@@ -8,7 +8,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 - **Variables** (`raf.<System>.Debug`, `raf.Biomes.View` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
 - **Each PIE window's console acts for that window's player** and that window's world. So a command that reads "this machine" shows what that window's machine has, and one that says "host only" must run in the listen server's window.
 - **Drive every window from one console** with `raf.Debug.ExecOn <PIE instance> <command>`: instance 0 is the listen server's window, 1 the first client's, and so on.
-- **Where results go.** Commands reply in the console. The `List`, `Info`, `ChunkHash`, `HashArea` and `Rebuild` commands also write to `LogRaf`, with `[host]` or `[client]` in front, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP).
+- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `Layers` and `Verify`, `raf.Biomes.Rebuild`, `raf.Save.Info`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
 
 ## Quick reference
 
@@ -44,6 +44,8 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
 | `raf.World.ChunkHash [X Y [Z]]` | Command | Any | Builds a chunk and logs its mesh, shading and paint hashes. |
 | `raf.World.HashArea [Radius [X Y [Z]]] [seed=<Seed>]` | Command | Any | Builds every chunk around a point and logs mesh, shading and paint hashes of them all, with build times. |
+| `raf.World.Layers` | Command | Any | Logs what each layer of the terrain has built and kept. |
+| `raf.World.Verify` | Command | Any | Builds every piece the terrain's layers keep again and checks it matches. |
 
 ## General
 
@@ -257,7 +259,7 @@ raf.Debug.ExecOn 1 raf.World.ChunkHash 1000 2000 -20000 far
 
 Builds every near and every far terrain chunk within Radius (in cm, 20000 by default) of a point from scratch, on worker threads, and logs three hashes of them all: the meshes (vertex positions to a tenth of a millimeter, and triangles), the shading (the vertex normals, which steer the paint, and the normals the triangles are lit with, both to a ten-thousandth, and UV0 to a tenth of a millimeter) and the paint (8-bit weights and surface columns). Without a position it uses the local pawn's, or the view's without a pawn; without Z, the ground's at X, Y. Without `seed=` it uses the world's seed; with another seed it builds that seed's terrain and biomes from the generator's settings. The game waits while it builds: with `Lvl_WorldGenTest`'s 128 m chunks, a 500 m radius takes in about 470 chunks and a second or two, and half the Chunk Size means about eight times the chunks. It refuses more than 4,096 chunks, a negative radius, a radius or position beyond 10¹² cm, and an argument it doesn't understand. Results and refusals go to `LogRaf`, once on every console.
 
-The log line also gives the chunk counts, a hash of the terrain settings (so a changed setting can be told from a changed result), the chunk and cell sizes, the biome library, the platform and build, and the build times on worker threads. With the world's seed, it compares the meshes of the chunks this machine already has with their fresh builds; a mismatch logs a warning, and means a chunk's result depends on how or when it was built, unless the code changed after the chunk was built, as with a Live Coding patch. Their shading and paint aren't compared: those hashes aren't kept for streamed chunks, and their paint shows whatever `raf.Biomes.View` asks for. The fresh builds are painted with the surfaces whatever the view. Every chunk's hashes and counts go to `Saved/WorldHashes/HashArea_<time>_<machine>_seed<seed>.txt`, after one summary line, with lines ending in `\n` on every platform, so two runs of one build compare with a plain diff to find the chunks that differ.
+The log line also gives the chunk counts, the terrain recipe's hash (see `raf.World.Layers`; a changed setting changes it, so it tells a changed setting from a changed result), the chunk and cell sizes, whether Flat Shading is on (it changes the shading hash but not the recipe), the biome library, the platform and build, and the build times on worker threads. With the world's seed, it compares the meshes of the chunks this machine already has with their fresh builds; a mismatch logs a warning, and means a chunk's result depends on how or when it was built, unless the code changed after the chunk was built, as with a Live Coding patch. Their shading and paint aren't compared: those hashes aren't kept for streamed chunks, and their paint shows whatever `raf.Biomes.View` asks for. The fresh builds are painted with the surfaces whatever the view. It always builds on a terrain field of its own, even for the world's seed, so it shares no layer caches with streaming and the comparison above compares two separate builds; if the generator's settings changed since play started, it says so and skips the comparison. Then it does what `raf.World.Verify` does, for that field: its layers kept what the builds worked out, from several threads at once, and every piece they kept must match a fresh build. Every chunk's hashes and counts go to `Saved/WorldHashes/HashArea_<time>_<machine>_seed<seed>.txt`, after one summary line, with lines ending in `\n` on every platform, so two runs of one build compare with a plain diff to find the chunks that differ.
 
 Use it before and after a change to the terrain code: equal hashes mean the change left the terrain's shape, shading and paint as they were. The World README's Testing section has the baselines and a way to run it without opening the editor. Run it with the same position on the host and a client to check that both build the same terrain. As with `raf.World.ChunkHash`, compare only builds of one kind.
 
@@ -267,6 +269,19 @@ raf.World.HashArea 50000 0 0 seed=526522012
 raf.World.HashArea 30000 -237000 -411000 -60000
 raf.Debug.ExecOn 1 raf.World.HashArea 30000 0 0
 ```
+
+### `raf.World.Layers`
+
+Logs each layer of this machine's terrain (see the World README's Layers): how many pieces it keeps and the memory they take, how many it has built and how long that took in all, on whichever threads built them, how many reads its cache served without a build, and how often the cache was emptied for growing past its limit. Two threads can build the same piece at once and keep the first, so a layer can have built more pieces than it keeps. The line starts with the seed and the terrain recipe's hash, which leaves out the seed and must be the same on every machine; each machine also logs it, as `terrain recipe <hash>`, when it starts generating.
+
+```
+raf.Debug.ExecOn 0 raf.World.Layers
+raf.Debug.ExecOn 1 raf.World.Layers
+```
+
+### `raf.World.Verify`
+
+Builds every piece the layers of this machine's terrain keep again from scratch, without touching their caches, and compares each with the kept one. All matching means the pieces depend only on their inputs; a mismatch logs a warning naming the pieces, and means a piece depends on more, such as the thread or the order it was built in. Layers are checked earliest first, since a layer reads the ones before it. Pieces dropped when a cache was emptied can't be checked, and the line says when that happened. Run it after playing a while, when the caches are full.
 
 ## Engine commands used in testing
 

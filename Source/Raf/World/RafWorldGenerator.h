@@ -8,6 +8,7 @@
 #include "RafTerrainStreaming.h"
 #include "RafTerrainSurfaces.h"
 #include "RafWorldDebug.h"
+#include "RafWorldRecipe.h"
 #include "RafWorldGenerator.generated.h"
 
 class UMaterialInterface;
@@ -141,6 +142,9 @@ public:
 	/** Returns the terrain field, or null until the seed is known */
 	TSharedPtr<const FRafTerrainField> GetTerrainField() const { return Field; }
 
+	/** Returns what the terrain is generated from, with a hash every machine should share. Empty until the seed is known. */
+	const FRafWorldRecipe& GetRecipe() const { return Recipe; }
+
 	/** Returns the compiled biomes, or null without a Biome Library or until the seed is known */
 	TSharedPtr<const FRafBiomeField> GetBiomeField() const { return Surfaces.GetField(); }
 
@@ -211,8 +215,11 @@ private:
 	/** Returns what chunks are built, painted and added with now */
 	FRafTerrainChunkContext GetChunkContext();
 
-	/** The terrain's shape for the current seed; null until the seed is known */
+	/** The terrain's shape for the current seed, with the layers generated from it; null until the seed is known */
 	TSharedPtr<const FRafTerrainField> Field;
+
+	/** What Field was built from: everything the terrain is generated from but the biomes */
+	FRafWorldRecipe Recipe;
 
 	/** How the world is cut into chunks, from the sizes checked at play start */
 	FRafTerrainGrid Grid;

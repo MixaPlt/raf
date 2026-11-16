@@ -3,17 +3,8 @@
 
 namespace RafTerrainCavesPrivate
 {
-	/** How far a cell's point may sit from the cell's center, as a share of the cell. Below 1, so the 3×3 search around a point still finds its nearest points. */
-	constexpr double CellJitter = 0.9;
-
 	/** Cell points a cave lookup weighs: the nearest few, enough to find every edge near the point and where each one ends */
 	constexpr int32 CaveNearestPoints = 5;
-
-	/** Maps 21 bits of a hash, starting at Shift, to [0, 1) */
-	double ToUnit21(uint64 Hash, int32 Shift)
-	{
-		return static_cast<double>((Hash >> Shift) & 0x1FFFFF) * (1.0 / 2097152.0);
-	}
 
 	/** Returns 0 below Low, 1 above High, and a smooth step between; a hard step when they're equal */
 	double CaveStep(double Value, double Low, double High)
@@ -131,104 +122,15 @@ namespace RafTerrainCavesPrivate
 
 FRafTerrainCaves::FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed)
 	: Settings(InSettings)
+	, Sites(InSettings, BaseSeed)
 {
 	using namespace RafTerrainNoise;
-	CaveSeed = Mix(BaseSeed + 4);
 	CaveBendSeed = Mix(BaseSeed + 5);
 	CaveWidthSeed = Mix(BaseSeed + 6);
-	CavePrioritySeed = Mix(BaseSeed + 7);
 	CaveRidgeSeed = Mix(BaseSeed + 8);
-	CaveHollowSeed = Mix(BaseSeed + 9);
 
 	// Flat cells stack closer than they're wide, so a point's nearest cell points can be more than one layer away
 	CaveVerticalReach = FMath::Clamp(FMath::CeilToInt32(Settings.CaveCellSize / Settings.CaveCellHeight), 1, 4);
-
-	// Points two cells apart are always more than a cell's smaller side apart, so only direct neighbours can be too close
-	CaveMinPointDistance = Settings.CaveMinPointSpacing * FMath::Min(Settings.CaveCellSize, Settings.CaveCellHeight);
-}
-
-FVector FRafTerrainCaves::GetCandidatePoint(int64 CellX, int64 CellY, int64 CellZ) const
-{
-	using namespace RafTerrainNoise;
-	using namespace RafTerrainCavesPrivate;
-
-	// one hash gives all three offsets, 21 bits each
-	const uint64 Hash = HashPoint(CaveSeed, CellX, CellY, CellZ);
-	return FVector(
-		(static_cast<double>(CellX) + 0.5 + CellJitter * (ToUnit21(Hash, 0) - 0.5)) * Settings.CaveCellSize,
-		(static_cast<double>(CellY) + 0.5 + CellJitter * (ToUnit21(Hash, 21) - 0.5)) * Settings.CaveCellSize,
-		(static_cast<double>(CellZ) + 0.5 + CellJitter * (ToUnit21(Hash, 42) - 0.5)) * Settings.CaveCellHeight);
-}
-
-bool FRafTerrainCaves::KeepsCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FVector& Candidate) const
-{
-	using namespace RafTerrainNoise;
-	using namespace RafTerrainCavesPrivate;
-
-	if (CaveMinPointDistance <= 0.0)
-	{
-		return true;
-	}
-
-	const double MinSquared = FMath::Square(CaveMinPointDistance);
-	const double Size = Settings.CaveCellSize;
-	const double Height = Settings.CaveCellHeight;
-	// a neighbour's point lies within this much of its cell's center along each axis
-	const double ReachXY = 0.5 * CellJitter * Size;
-	const double ReachZ = 0.5 * CellJitter * Height;
-
-	uint64 Priority = 0;
-	bool bHasPriority = false;
-	for (int64 OffsetZ = -1; OffsetZ <= 1; ++OffsetZ)
-	{
-		for (int64 OffsetY = -1; OffsetY <= 1; ++OffsetY)
-		{
-			for (int64 OffsetX = -1; OffsetX <= 1; ++OffsetX)
-			{
-				if (OffsetX == 0 && OffsetY == 0 && OffsetZ == 0)
-				{
-					continue;
-				}
-				const int64 X = CellX + OffsetX;
-				const int64 Y = CellY + OffsetY;
-				const int64 Z = CellZ + OffsetZ;
-
-				// most neighbours can't have a point close enough, which their cell's bounds show without hashing them
-				const double GapX = FMath::Max(FMath::Abs((static_cast<double>(X) + 0.5) * Size - Candidate.X) - ReachXY, 0.0);
-				const double GapY = FMath::Max(FMath::Abs((static_cast<double>(Y) + 0.5) * Size - Candidate.Y) - ReachXY, 0.0);
-				const double GapZ = FMath::Max(FMath::Abs((static_cast<double>(Z) + 0.5) * Height - Candidate.Z) - ReachZ, 0.0);
-				if (GapX * GapX + GapY * GapY + GapZ * GapZ >= MinSquared
-					|| FVector::DistSquared(Candidate, GetCandidatePoint(X, Y, Z)) >= MinSquared)
-				{
-					continue;
-				}
-
-				// of two points too close together, the one with the lower priority gives way. Equal priorities are all
-				// but impossible, but the cell further along Z, then Y, then X wins them, so every machine agrees.
-				if (!bHasPriority)
-				{
-					Priority = HashPoint(CavePrioritySeed, CellX, CellY, CellZ);
-					bHasPriority = true;
-				}
-				const uint64 OtherPriority = HashPoint(CavePrioritySeed, X, Y, Z);
-				const bool bOtherWins = OtherPriority != Priority
-					? OtherPriority > Priority
-					: (OffsetZ != 0 ? OffsetZ > 0 : (OffsetY != 0 ? OffsetY > 0 : OffsetX > 0));
-				if (bOtherWins)
-				{
-					return false;
-				}
-			}
-		}
-	}
-	return true;
-}
-
-bool FRafTerrainCaves::IsHollowCell(int64 CellX, int64 CellY, int64 CellZ) const
-{
-	// ToUnit stays below 1, so a chance of 1 hollows every cell
-	return Settings.CaveHollowCellChance > 0.0f
-		&& RafTerrainNoise::ToUnit(RafTerrainNoise::HashPoint(CaveHollowSeed, CellX, CellY, CellZ)) < Settings.CaveHollowCellChance;
 }
 
 bool FRafTerrainCaves::GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FCells* Cells, FVector& OutPoint, bool& bOutHollow) const
@@ -247,14 +149,11 @@ bool FRafTerrainCaves::GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const
 		}
 	}
 
-	OutPoint = GetCandidatePoint(CellX, CellY, CellZ);
-	if (!KeepsCellPoint(CellX, CellY, CellZ, OutPoint))
-	{
-		bOutHollow = false;
-		return false;
-	}
-	bOutHollow = IsHollowCell(CellX, CellY, CellZ);
-	return true;
+	// worked out directly rather than through the sites' cache: a lookup per cell would cost more than the work
+	const FRafCaveSites::FSite Site = Sites.BuildSite(FInt64Vector(CellX, CellY, CellZ));
+	OutPoint = Site.Point;
+	bOutHollow = Site.bHollow;
+	return Site.bHasPoint;
 }
 
 void FRafTerrainCaves::GatherCells(const FVector& Min, const FVector& Max, FCells& OutCells) const
@@ -289,21 +188,7 @@ void FRafTerrainCaves::GatherCells(const FVector& Min, const FVector& Max, FCell
 	OutCells.CountX = static_cast<int32>(CountX);
 	OutCells.CountY = static_cast<int32>(CountY);
 	OutCells.CountZ = static_cast<int32>(CountZ);
-	OutCells.Cells.SetNum(OutCells.CountX * OutCells.CountY * OutCells.CountZ);
-	int32 Index = 0;
-	for (int32 Z = 0; Z < OutCells.CountZ; ++Z)
-	{
-		for (int32 Y = 0; Y < OutCells.CountY; ++Y)
-		{
-			for (int32 X = 0; X < OutCells.CountX; ++X)
-			{
-				FCells::FCell& Cell = OutCells.Cells[Index++];
-				Cell.Point = GetCandidatePoint(OutCells.FirstX + X, OutCells.FirstY + Y, OutCells.FirstZ + Z);
-				Cell.bHasPoint = KeepsCellPoint(OutCells.FirstX + X, OutCells.FirstY + Y, OutCells.FirstZ + Z, Cell.Point);
-				Cell.bHollow = Cell.bHasPoint && IsHollowCell(OutCells.FirstX + X, OutCells.FirstY + Y, OutCells.FirstZ + Z);
-			}
-		}
-	}
+	Sites.GetSites(FInt64Vector(OutCells.FirstX, OutCells.FirstY, OutCells.FirstZ), FIntVector(OutCells.CountX, OutCells.CountY, OutCells.CountZ), OutCells.Cells);
 }
 
 double FRafTerrainCaves::GetDistance(const FVector& Position, double GroundHeight, const FCells* Cells) const

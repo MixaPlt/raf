@@ -56,7 +56,8 @@ ARafWorldGenerator* ARafWorldGenerator::Find(const UWorld* World)
 {
 	if (World)
 	{
-		for (TActorIterator<ARafWorldGenerator> It(World); It; ++It)
+		// the first one; written without a loop, which clang rejects when it can only run once
+		if (TActorIterator<ARafWorldGenerator> It(World); It)
 		{
 			return *It;
 		}
@@ -104,6 +105,7 @@ void ARafWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Chunks.Clear();
 	Field.Reset();
+	Recipe = FRafWorldRecipe();
 	Surfaces.Reset();
 	if (URafBiomeSubsystem* const Biomes = URafBiomeSubsystem::Get(this))
 	{
@@ -171,7 +173,10 @@ void ARafWorldGenerator::StartGenerating()
 		UE_LOG(LogRaf, Log, TEXT("%s: received world seed %d."), *GetName(), Seed);
 	}
 
-	Field = MakeShared<const FRafTerrainField>(Terrain, Seed);
+	Recipe = FRafWorldRecipe(Seed, Terrain, Grid);
+	Field = MakeShared<const FRafTerrainField>(Recipe);
+	// only the seed replicates, so the log is where two machines' recipes can be compared
+	UE_LOG(LogRaf, Log, TEXT("%s %s: terrain recipe %08X (generator version %d)."), RafWorld::MachineTag(GetWorld()), *GetName(), Recipe.GetHash(), FRafWorldRecipe::GeneratorVersion);
 	BuildBiomes();
 	StreamingCountdown = 0.0f;
 	GenerationStartTime = FPlatformTime::Seconds();
