@@ -5,8 +5,11 @@
 
 namespace RafTerrainCavesPrivate
 {
-	/** Cell points a cave lookup weighs: the nearest few, enough to find every edge near the point and where each one ends */
-	constexpr int32 CaveNearestPoints = 5;
+	/**
+	 *  Slack taken off each segment's bound, far more than rounding in the distances can ever reach, so no segment a
+	 *  lookup skips could have been nearer than the one it found
+	 */
+	constexpr double SegmentBoundSlack = 10.0;
 
 	/** Returns 0 below Low, 1 above High, and a smooth step between; a hard step when they're equal */
 	double CaveStep(double Value, double Low, double High)
@@ -17,182 +20,18 @@ namespace RafTerrainCavesPrivate
 		}
 		return FMath::SmoothStep(Low, High, Value);
 	}
-
-	/**
-	 *  Returns the distance from the origin to the nearest Voronoi edge that Points form, or Far without one. Points are
-	 *  relative to the origin. Every three of them have a line of places equally near all three, and the part of it
-	 *  where no other point is nearer is an edge. Measuring to those parts, and not to the whole line of the three
-	 *  nearest points, keeps the distance continuous where the three nearest points change, so tunnels meet without seams.
-	 */
-	double GetNearestEdgeDistance(const FVector* Points, int32 Count, double Far)
-	{
-		double Nearest = Far;
-		for (int32 First = 0; First < Count; ++First)
-		{
-			for (int32 Second = First + 1; Second < Count; ++Second)
-			{
-				for (int32 Third = Second + 1; Third < Count; ++Third)
-				{
-					const FVector& Base = Points[First];
-					const FVector ToSecond = Points[Second] - Base;
-					const FVector ToThird = Points[Third] - Base;
-					const FVector Normal = FVector::CrossProduct(ToSecond, ToThird);
-					const double NormalSquared = Normal.SizeSquared();
-					// three points nearly in a row have no edge nearby
-					if (NormalSquared <= 1.0e-6 * ToSecond.SizeSquared() * ToThird.SizeSquared())
-					{
-						continue;
-					}
-
-					// the places equally near all three form the line through their circumcenter, square to their plane
-					const FVector Center = Base + FVector::CrossProduct(ToSecond.SizeSquared() * ToThird - ToThird.SizeSquared() * ToSecond, Normal) / (2.0 * NormalSquared);
-					const FVector Direction = Normal / FMath::Sqrt(NormalSquared);
-					const double BaseSquared = FVector::DistSquared(Base, Center);
-
-					// The line is an edge only where no other point is nearer, and each other point bounds it on one side:
-					// at T along the line, the other point is no nearer while Offset + Slope * T >= 0.
-					double Low = TNumericLimits<double>::Lowest();
-					double High = TNumericLimits<double>::Max();
-					bool bEdge = true;
-					for (int32 Other = 0; Other < Count && bEdge; ++Other)
-					{
-						if (Other == First || Other == Second || Other == Third)
-						{
-							continue;
-						}
-						const double Offset = FVector::DistSquared(Points[Other], Center) - BaseSquared;
-						const double Slope = -2.0 * FVector::DotProduct(Direction, Points[Other] - Base);
-						if (Slope > 0.0)
-						{
-							Low = FMath::Max(Low, -Offset / Slope);
-						}
-						else if (Slope < 0.0)
-						{
-							High = FMath::Min(High, -Offset / Slope);
-						}
-						else if (Offset < 0.0)
-						{
-							bEdge = false;
-						}
-						bEdge = bEdge && Low <= High;
-					}
-					if (!bEdge)
-					{
-						continue;
-					}
-
-					// the nearest place on that edge to the origin
-					const double Along = FMath::Clamp(-FVector::DotProduct(Center, Direction), Low, High);
-					Nearest = FMath::Min(Nearest, (Center + Direction * Along).Size());
-				}
-			}
-		}
-		return Nearest;
-	}
-
-	/**
-	 *  Returns how far the origin is from the nearest face between a hollow cell and a solid one: negative inside a
-	 *  hollow cell, positive in a solid one. Points are relative to the origin, nearest first, and bHollow says which of
-	 *  their cells are hollow. Two cells meet on the plane halfway between their points, so this is exact near the
-	 *  faces, where the surface is. Far means that no hollow cell is among Points, and -Far that only hollow ones are.
-	 */
-	double GetHollowDistance(const FVector* Points, const bool* bHollow, int32 Count, double Far)
-	{
-		if (Count == 0)
-		{
-			return Far;
-		}
-
-		const bool bInside = bHollow[0];
-		const double OwnSquared = Points[0].SizeSquared();
-		double Nearest = Far;
-		for (int32 Other = 1; Other < Count; ++Other)
-		{
-			if (bHollow[Other] != bInside)
-			{
-				// the plane halfway between the two points, which lies on the far side from the nearest point
-				const double Separation = FVector::Dist(Points[0], Points[Other]);
-				if (Separation > 0.0)
-				{
-					Nearest = FMath::Min(Nearest, (Points[Other].SizeSquared() - OwnSquared) / (2.0 * Separation));
-				}
-			}
-		}
-		return bInside ? -Nearest : Nearest;
-	}
 }
 
 FRafTerrainCaves::FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed)
 	: Settings(InSettings)
 	, Sites(InSettings, BaseSeed)
 	, CaveCells(Sites)
-	, CaveGraph(CaveCells)
+	, CaveGraph(CaveCells, InSettings.CaveEdgeEraseChance, RafTerrainNoise::Mix(BaseSeed + 10))
 {
 	using namespace RafTerrainNoise;
 	CaveBendSeed = Mix(BaseSeed + 5);
 	CaveWidthSeed = Mix(BaseSeed + 6);
 	CaveRidgeSeed = Mix(BaseSeed + 8);
-
-	// Flat cells stack closer than they're wide, so a point's nearest cell points can be more than one layer away
-	CaveVerticalReach = FMath::Clamp(FMath::CeilToInt32(Settings.CaveCellSize / Settings.CaveCellHeight), 1, 4);
-}
-
-bool FRafTerrainCaves::GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FCells* Cells, FVector& OutPoint, bool& bOutHollow) const
-{
-	if (Cells)
-	{
-		const int64 LocalX = CellX - Cells->FirstX;
-		const int64 LocalY = CellY - Cells->FirstY;
-		const int64 LocalZ = CellZ - Cells->FirstZ;
-		if (LocalX >= 0 && LocalX < Cells->CountX && LocalY >= 0 && LocalY < Cells->CountY && LocalZ >= 0 && LocalZ < Cells->CountZ)
-		{
-			const FCells::FCell& Cell = Cells->Cells[LocalX + Cells->CountX * (LocalY + Cells->CountY * LocalZ)];
-			OutPoint = Cell.Point;
-			bOutHollow = Cell.bHollow;
-			return Cell.bHasPoint;
-		}
-	}
-
-	// worked out directly rather than through the sites' cache: a lookup per cell would cost more than the work
-	const FRafCaveSites::FSite Site = Sites.BuildSite(FInt64Vector(CellX, CellY, CellZ));
-	OutPoint = Site.Point;
-	bOutHollow = Site.bHollow;
-	return Site.bHasPoint;
-}
-
-void FRafTerrainCaves::GatherCells(const FVector& Min, const FVector& Max, FCells& OutCells) const
-{
-	OutCells = FCells();
-	if (!Settings.bCaves)
-	{
-		return;
-	}
-
-	// Lookups are bent by up to Cave Meander of a cell, with room to spare since the noise can pass 1 a little, and
-	// then search the cells around the bent point
-	const double Size = Settings.CaveCellSize;
-	const double Height = Settings.CaveCellHeight;
-	const double BendXY = 1.5 * Settings.CaveMeander * Size;
-	const double BendZ = 1.5 * Settings.CaveMeander * Height;
-	OutCells.FirstX = FMath::FloorToInt64((Min.X - BendXY) / Size) - 1;
-	OutCells.FirstY = FMath::FloorToInt64((Min.Y - BendXY) / Size) - 1;
-	OutCells.FirstZ = FMath::FloorToInt64((Min.Z - BendZ) / Height) - CaveVerticalReach;
-	const int64 CountX = FMath::FloorToInt64((Max.X + BendXY) / Size) + 1 - OutCells.FirstX + 1;
-	const int64 CountY = FMath::FloorToInt64((Max.Y + BendXY) / Size) + 1 - OutCells.FirstY + 1;
-	const int64 CountZ = FMath::FloorToInt64((Max.Z + BendZ) / Height) + CaveVerticalReach - OutCells.FirstZ + 1;
-
-	// a box this big isn't one chunk's; its lookups find their cells as they go
-	constexpr int64 MaxCells = 65536;
-	if (CountX <= 0 || CountY <= 0 || CountZ <= 0 || CountX > MaxCells || CountY > MaxCells || CountZ > MaxCells || CountX * CountY * CountZ > MaxCells)
-	{
-		OutCells = FCells();
-		return;
-	}
-
-	OutCells.CountX = static_cast<int32>(CountX);
-	OutCells.CountY = static_cast<int32>(CountY);
-	OutCells.CountZ = static_cast<int32>(CountZ);
-	Sites.GetSites(FInt64Vector(OutCells.FirstX, OutCells.FirstY, OutCells.FirstZ), FIntVector(OutCells.CountX, OutCells.CountY, OutCells.CountZ), OutCells.Cells);
 }
 
 double FRafTerrainCaves::GetBand(double Depth) const
@@ -222,89 +61,16 @@ FVector FRafTerrainCaves::GetBendBound() const
 	return FVector(Bend, Bend, Bend * Settings.CaveCellHeight / Settings.CaveCellSize);
 }
 
-double FRafTerrainCaves::GetGraphEdgeReach() const
+double FRafTerrainCaves::GetEdgeReach() const
 {
 	// The walls stand Radius from the edge, less the ridges, which stay above 1.5 (1 - 2 NoiseBound), and the radius
-	// stays within Cave Max Radius. So an edge farther than this leaves the tunnel distance above GraphTunnelCap.
-	return GraphTunnelCap + static_cast<double>(Settings.CaveMaxRadius) * (1.0 + Settings.CaveWallRoughness * (2.0 * NoiseBound - 1.0));
-}
-
-double FRafTerrainCaves::GetDistance(const FVector& Position, double GroundHeight, const FCells* Cells, ERafCaveTerm* OutTerm) const
-{
-	using namespace RafTerrainCavesPrivate;
-
-	if (OutTerm)
-	{
-		*OutTerm = ERafCaveTerm::None;
-	}
-	if (!Settings.bCaves)
-	{
-		return FarFromCaves;
-	}
-
-	const double Depth = GroundHeight - Position.Z;
-	const double Band = GetBand(Depth);
-	if (Band <= 0.0)
-	{
-		return FarFromCaves;
-	}
-	const FVector Bent = GetBentPosition(Position);
-
-	// the nearest cell points, nearest first, relative to the bent point so the edge math keeps its precision
-	const int64 CellX = FMath::FloorToInt64(Bent.X / Settings.CaveCellSize);
-	const int64 CellY = FMath::FloorToInt64(Bent.Y / Settings.CaveCellSize);
-	const int64 CellZ = FMath::FloorToInt64(Bent.Z / Settings.CaveCellHeight);
-	FVector Nearest[CaveNearestPoints];
-	double NearestSquared[CaveNearestPoints];
-	bool NearestHollow[CaveNearestPoints];
-	int32 NearestCount = 0;
-	for (int64 OffsetZ = -CaveVerticalReach; OffsetZ <= CaveVerticalReach; ++OffsetZ)
-	{
-		for (int64 OffsetY = -1; OffsetY <= 1; ++OffsetY)
-		{
-			for (int64 OffsetX = -1; OffsetX <= 1; ++OffsetX)
-			{
-				FVector Point;
-				bool bHollow = false;
-				if (!GetCellPoint(CellX + OffsetX, CellY + OffsetY, CellZ + OffsetZ, Cells, Point, bHollow))
-				{
-					continue;
-				}
-				const FVector Relative = Point - Bent;
-				const double Squared = Relative.SizeSquared();
-				if (NearestCount == CaveNearestPoints && Squared >= NearestSquared[CaveNearestPoints - 1])
-				{
-					continue;
-				}
-				int32 Slot = NearestCount < CaveNearestPoints ? NearestCount++ : CaveNearestPoints - 1;
-				while (Slot > 0 && Squared < NearestSquared[Slot - 1])
-				{
-					NearestSquared[Slot] = NearestSquared[Slot - 1];
-					Nearest[Slot] = Nearest[Slot - 1];
-					NearestHollow[Slot] = NearestHollow[Slot - 1];
-					--Slot;
-				}
-				NearestSquared[Slot] = Squared;
-				Nearest[Slot] = Relative;
-				NearestHollow[Slot] = bHollow;
-			}
-		}
-	}
-
-	// the tunnels follow the edges where three cells meet, and hollow cells are open right up to their faces
-	const double EdgeDistance = GetNearestEdgeDistance(Nearest, NearestCount, FarFromCaves);
-	const double HollowDistance = GetHollowDistance(Nearest, NearestHollow, NearestCount, FarFromCaves);
-	return Compose(Position, Bent, Depth, Band, EdgeDistance, HollowDistance, OutTerm);
+	// stays within Cave Max Radius. So an edge farther than this leaves the tunnel distance above TunnelCap.
+	return TunnelCap + static_cast<double>(Settings.CaveMaxRadius) * (1.0 + Settings.CaveWallRoughness * (2.0 * NoiseBound - 1.0));
 }
 
 double FRafTerrainCaves::Compose(const FVector& Position, const FVector& Bent, double Depth, double Band, double EdgeDistance, double HollowDistance, ERafCaveTerm* OutTerm) const
 {
 	using namespace RafTerrainNoise;
-
-	if (EdgeDistance >= FarFromCaves && HollowDistance >= FarFromCaves)
-	{
-		return FarFromCaves;
-	}
 
 	// the width changes smoothly along the tunnels
 	const FVector WidthNoise = Bent / Settings.CaveTurnDistance;
@@ -322,14 +88,12 @@ double FRafTerrainCaves::Compose(const FVector& Position, const FVector& Bent, d
 		const double Small = 1.0 - 2.0 * FMath::Abs(Perlin3D(CaveRidgeSeed + 1, 2.0 * RidgeNoise.X, 2.0 * RidgeNoise.Y, 2.0 * RidgeNoise.Z));
 		Ridges = Large + 0.5 * Small;
 	}
-	const double Tunnel = EdgeDistance < FarFromCaves
-		? EdgeDistance - Radius + Settings.CaveWallRoughness * Radius * Ridges / 1.5
-		: FarFromCaves;
+	const double Tunnel = EdgeDistance - Radius + Settings.CaveWallRoughness * Radius * Ridges / 1.5;
 	if (HollowDistance >= FarFromCaves)
 	{
 		if (OutTerm)
 		{
-			*OutTerm = EdgeDistance < FarFromCaves ? ERafCaveTerm::Tunnel : ERafCaveTerm::None;
+			*OutTerm = ERafCaveTerm::Tunnel;
 		}
 		return Tunnel;
 	}
@@ -351,6 +115,8 @@ double FRafTerrainCaves::Compose(const FVector& Position, const FVector& Bent, d
 void FRafTerrainCaves::GatherGraph(const FVector& Min, const FVector& Max, FGraphCells& OutGraph) const
 {
 	OutGraph = FGraphCells();
+	OutGraph.Min = Min;
+	OutGraph.Max = Max;
 	if (!Settings.bCaves)
 	{
 		return;
@@ -375,7 +141,7 @@ void FRafTerrainCaves::GatherGraph(const FVector& Min, const FVector& Max, FGrap
 		return;
 	}
 	const double HallRadius = FVector::Dist(Nearest.Site.Point, Center) + 2.0 * HalfDiagonal;
-	const double EdgeReach = GetGraphEdgeReach();
+	const double EdgeReach = GetEdgeReach();
 	TArray<FRafCaveSites::FCellSite> Near;
 	if (!Sites.GetSitesWithin(Center, 2.0 * EdgeReach + HallRadius, Near))
 	{
@@ -391,11 +157,11 @@ void FRafTerrainCaves::GatherGraph(const FVector& Min, const FVector& Max, FGrap
 			continue;
 		}
 
-		// each edge once, from the site that owns it, if it can come within reach of the bent box
+		// each edge once, from the site that owns it, if it carves and can come within reach of the bent box
 		const TSharedRef<const FRafCaveGraph::FNode> Node = CaveGraph.GetNode(Site.Cell);
 		for (const FRafCaveGraph::FEdge& Edge : Node->Edges)
 		{
-			if (FBox(Edge.Ends[0].ComponentMin(Edge.Ends[1]), Edge.Ends[0].ComponentMax(Edge.Ends[1])).Intersect(Reached))
+			if (!Edge.bErased && FBox(Edge.Ends[0].ComponentMin(Edge.Ends[1]), Edge.Ends[0].ComponentMax(Edge.Ends[1])).Intersect(Reached))
 			{
 				FGraphCells::FSegment& Segment = OutGraph.Edges.AddDefaulted_GetRef();
 				Segment.Start = Edge.Ends[0];
@@ -422,7 +188,99 @@ void FRafTerrainCaves::GatherGraph(const FVector& Min, const FVector& Max, FGrap
 			Added.FaceCount = OutGraph.Faces.Num() - Added.FirstFace;
 		}
 	}
+	SortByBound(OutGraph.Edges, Center, HalfDiagonal);
 	OutGraph.bGathered = true;
+}
+
+void FRafTerrainCaves::FilterGraph(const FGraphCells& Whole, const FVector& Min, const FVector& Max, FGraphCells& OutGraph) const
+{
+	// a box outside Whole's could need what Whole left out, so it's gathered on its own
+	if (Min.X < Whole.Min.X || Min.Y < Whole.Min.Y || Min.Z < Whole.Min.Z || Max.X > Whole.Max.X || Max.Y > Whole.Max.Y || Max.Z > Whole.Max.Z)
+	{
+		if (!bReportedOutsideFilter.exchange(true))
+		{
+			UE_LOG(LogRaf, Warning, TEXT("A box of cave lookups from (%.0f, %.0f, %.0f) to (%.0f, %.0f, %.0f) reaches outside the cave graph it was to be filtered from, so it was gathered on its own. Later boxes don't report this again."),
+				Min.X, Min.Y, Min.Z, Max.X, Max.Y, Max.Z);
+		}
+		GatherGraph(Min, Max, OutGraph);
+		return;
+	}
+
+	OutGraph.Edges.Reset();
+	OutGraph.Sites.Reset();
+	OutGraph.Faces.Reset();
+	OutGraph.Min = Min;
+	OutGraph.Max = Max;
+	OutGraph.bGathered = Whole.bGathered;
+	if (!Whole.bGathered)
+	{
+		return;
+	}
+
+	// GatherGraph's bounds for the smaller box. Its bent points lie in Whole's bent box, so Whole holds every edge
+	// within reach of them, and the nearest site of each.
+	const FVector Bend = GetBendBound();
+	const FVector BentMin = Min - Bend;
+	const FVector BentMax = Max + Bend;
+	const FVector Center = (BentMin + BentMax) * 0.5;
+	const double HalfDiagonal = FVector::Dist(BentMax, Center);
+	const double EdgeReach = GetEdgeReach();
+	const FBox Reached(BentMin - FVector(EdgeReach), BentMax + FVector(EdgeReach));
+	for (const FGraphCells::FSegment& Segment : Whole.Edges)
+	{
+		if (FBox(Segment.Start.ComponentMin(Segment.End), Segment.Start.ComponentMax(Segment.End)).Intersect(Reached))
+		{
+			OutGraph.Edges.Add(Segment);
+		}
+	}
+	SortByBound(OutGraph.Edges, Center, HalfDiagonal);
+
+	// The center needn't be a bent point of Whole's box, so its nearest in Whole may be farther than its true nearest.
+	// That only widens the radius, which keeps every site a bent point of this box can be nearest to.
+	const FGraphCells::FSite* const Nearest = FindNearestSite(Whole, Center);
+	if (!Nearest)
+	{
+		return;
+	}
+	const double HallRadius = FVector::Dist(Nearest->Point, Center) + 2.0 * HalfDiagonal;
+	for (const FGraphCells::FSite& Site : Whole.Sites)
+	{
+		if (FVector::Dist(Site.Point, Center) <= HallRadius)
+		{
+			FGraphCells::FSite& Added = OutGraph.Sites.Add_GetRef(Site);
+			Added.FirstFace = OutGraph.Faces.Num();
+			OutGraph.Faces.Append(Whole.Faces.GetData() + Site.FirstFace, Site.FaceCount);
+		}
+	}
+}
+
+void FRafTerrainCaves::SortByBound(TArray<FGraphCells::FSegment>& Edges, const FVector& Center, double HalfDiagonal)
+{
+	using namespace RafTerrainCavesPrivate;
+
+	// a bent point lies within HalfDiagonal of the center, so it's no nearer a segment than the center is, less that
+	for (FGraphCells::FSegment& Segment : Edges)
+	{
+		const double FromCenter = FVector::Dist(FMath::ClosestPointOnSegment(Center, Segment.Start, Segment.End), Center);
+		Segment.Bound = FMath::Max(FromCenter - HalfDiagonal - SegmentBoundSlack, 0.0);
+	}
+	Edges.Sort([](const FGraphCells::FSegment& A, const FGraphCells::FSegment& B) { return A.Bound < B.Bound; });
+}
+
+const FRafTerrainCaves::FGraphCells::FSite* FRafTerrainCaves::FindNearestSite(const FGraphCells& Graph, const FVector& Point)
+{
+	const FGraphCells::FSite* Nearest = nullptr;
+	double NearestSquared = 0.0;
+	for (const FGraphCells::FSite& Site : Graph.Sites)
+	{
+		const double Squared = FVector::DistSquared(Site.Point, Point);
+		if (!Nearest || Squared < NearestSquared || (Squared == NearestSquared && FRafVoronoiCell::IsIdLess(Site.Cell, Nearest->Cell)))
+		{
+			Nearest = &Site;
+			NearestSquared = Squared;
+		}
+	}
+	return Nearest;
 }
 
 void FRafTerrainCaves::ReportRefusedGather(const FString& Reason, const FVector& Min, const FVector& Max) const
@@ -434,7 +292,7 @@ void FRafTerrainCaves::ReportRefusedGather(const FString& Reason, const FVector&
 	}
 }
 
-double FRafTerrainCaves::GetGraphDistance(const FVector& Position, double GroundHeight, const FGraphCells& Graph, ERafCaveTerm* OutTerm) const
+double FRafTerrainCaves::GetDistance(const FVector& Position, double GroundHeight, const FGraphCells& Graph, ERafCaveTerm* OutTerm) const
 {
 	if (OutTerm)
 	{
@@ -453,11 +311,16 @@ double FRafTerrainCaves::GetGraphDistance(const FVector& Position, double Ground
 	}
 	const FVector Bent = GetBentPosition(Position);
 
-	// the nearest edge as a capsule, measured as far as it counts, relative to the bent point for precision
-	const double EdgeReach = GetGraphEdgeReach();
+	// The nearest edge as a capsule, measured as far as it counts, relative to the bent point for precision. The edges
+	// come nearest bound first, so once a bound is past the nearest found, no edge left can be nearer.
+	const double EdgeReach = GetEdgeReach();
 	double EdgeSquared = EdgeReach * EdgeReach;
 	for (const FGraphCells::FSegment& Segment : Graph.Edges)
 	{
+		if (Segment.Bound * Segment.Bound >= EdgeSquared)
+		{
+			break;
+		}
 		const FVector Start = Segment.Start - Bent;
 		const FVector Along = Segment.End - Segment.Start;
 		const double LengthSquared = Along.SizeSquared();
@@ -467,20 +330,10 @@ double FRafTerrainCaves::GetGraphDistance(const FVector& Position, double Ground
 	const double EdgeDistance = FMath::Sqrt(EdgeSquared);
 
 	// the nearest site, the lowest ID winning a tie as the cells do
-	const FGraphCells::FSite* Nearest = nullptr;
-	double NearestSquared = 0.0;
-	for (const FGraphCells::FSite& Site : Graph.Sites)
-	{
-		const double Squared = FVector::DistSquared(Site.Point, Bent);
-		if (!Nearest || Squared < NearestSquared || (Squared == NearestSquared && FRafVoronoiCell::IsIdLess(Site.Cell, Nearest->Cell)))
-		{
-			Nearest = &Site;
-			NearestSquared = Squared;
-		}
-	}
+	const FGraphCells::FSite* const Nearest = FindNearestSite(Graph, Bent);
 
-	// Its faces with cells of the other kind, as GetDistance measures them, but with its true neighbours: negative
-	// inside a hollow cell, positive in a solid one, and Far or -Far when it has no neighbour of the other kind
+	// Its faces with cells of the other kind, the planes halfway to its true face neighbours: negative inside a hollow
+	// cell, positive in a solid one, and Far or -Far when it has no neighbour of the other kind
 	double HollowDistance = FarFromCaves;
 	if (Nearest)
 	{

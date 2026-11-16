@@ -1,5 +1,6 @@
 #include "RafCaveGraph.h"
 #include "RafCaveCells.h"
+#include "RafTerrainNoise.h"
 #include "RafVoronoiCell.h"
 #include "Misc/Crc.h"
 
@@ -42,6 +43,17 @@ namespace RafCaveGraphPrivate
 		return true;
 	}
 
+	/** Returns a hash of an edge's three sites, in the order every cell that has the edge gives them: owner, then by ID */
+	uint64 HashEdge(uint64 Seed, const FInt64Vector (&Sites)[3])
+	{
+		uint64 Hash = Seed;
+		for (const FInt64Vector& Site : Sites)
+		{
+			Hash = RafTerrainNoise::Mix(Hash ^ RafTerrainNoise::HashPoint(Seed, Site.X, Site.Y, Site.Z));
+		}
+		return Hash;
+	}
+
 	/** Folds a vector into Hash, component by component */
 	uint32 FoldVector(const FVector& Value, uint32 Hash)
 	{
@@ -57,8 +69,10 @@ namespace RafCaveGraphPrivate
 	}
 }
 
-FRafCaveGraph::FRafCaveGraph(const FRafCaveCells& InCells)
+FRafCaveGraph::FRafCaveGraph(const FRafCaveCells& InCells, double InEraseChance, uint64 InEraseSeed)
 	: Cells(InCells)
+	, EraseChance(InEraseChance)
+	, EraseSeed(InEraseSeed)
 	, Nodes(MaxBytes)
 {
 }
@@ -165,6 +179,9 @@ TSharedRef<const FRafCaveGraph::FNode> FRafCaveGraph::BuildNode(const FInt64Vect
 		}
 		if (bKeep && JunctionCount + CutCount == 2)
 		{
+			// Erase edges: decided from the edge's sites alone, so the one owner decides as any cell would. ToUnit stays
+			// below 1, so a chance of 1 erases every edge.
+			Edge.bErased = EraseChance > 0.0 && RafTerrainNoise::ToUnit(HashEdge(EraseSeed, Edge.Sites)) < EraseChance;
 			Node->Edges.Add(Edge);
 		}
 		Start = End;
@@ -193,7 +210,7 @@ uint32 FRafCaveGraph::HashNode(const FNode& Node)
 			Hash = FoldVector(Edge.Ends[End], Hash);
 			Hash = FoldId(Edge.EndSites[End], Hash);
 		}
-		const uint8 Tags[2] = { Edge.CutEnds, Edge.HollowCount };
+		const uint8 Tags[3] = { Edge.CutEnds, Edge.HollowCount, static_cast<uint8>(Edge.bErased ? 1 : 0) };
 		Hash = FCrc::MemCrc32(Tags, sizeof(Tags), Hash);
 	}
 	return Hash;
@@ -209,7 +226,7 @@ bool FRafCaveGraph::IsSame(const FNode& A, const FNode& B)
 	{
 		const FEdge& First = A.Edges[Index];
 		const FEdge& Second = B.Edges[Index];
-		if (First.CutEnds != Second.CutEnds || First.HollowCount != Second.HollowCount)
+		if (First.CutEnds != Second.CutEnds || First.HollowCount != Second.HollowCount || First.bErased != Second.bErased)
 		{
 			return false;
 		}
@@ -250,6 +267,7 @@ FString FRafCaveGraph::GetDetails() const
 	int32 NodeCount = 0;
 	int64 Counts[4] = { 0, 0, 0, 0 };
 	int64 CutCount = 0;
+	int64 ErasedCount = 0;
 	double Length = 0.0;
 	for (const TPair<FInt64Vector, TSharedRef<const FNode>>& Pair : Kept)
 	{
@@ -262,6 +280,7 @@ FString FRafCaveGraph::GetDetails() const
 		{
 			++Counts[FMath::Min<int32>(Edge.HollowCount, 3)];
 			CutCount += Edge.CutEnds != 0 ? 1 : 0;
+			ErasedCount += Edge.bErased ? 1 : 0;
 			Length += FVector::Dist(Edge.Ends[0], Edge.Ends[1]);
 		}
 	}
@@ -270,6 +289,6 @@ FString FRafCaveGraph::GetDetails() const
 	{
 		return FString();
 	}
-	return FString::Printf(TEXT("The %d kept nodes with a site own %lld edges, %.1f each, %.0f m long on average: %lld through rock, %lld along hall walls and %lld inside halls; %lld are cut at Max Reach."),
-		NodeCount, EdgeCount, static_cast<double>(EdgeCount) / NodeCount, EdgeCount > 0 ? Length / EdgeCount / 100.0 : 0.0, Counts[0], Counts[1] + Counts[2], Counts[3], CutCount);
+	return FString::Printf(TEXT("The %d kept nodes with a site own %lld edges, %.1f each, %.0f m long on average: %lld through rock, %lld along hall walls and %lld inside halls; %lld are erased and %lld cut at Max Reach."),
+		NodeCount, EdgeCount, static_cast<double>(EdgeCount) / NodeCount, EdgeCount > 0 ? Length / EdgeCount / 100.0 : 0.0, Counts[0], Counts[1] + Counts[2], Counts[3], ErasedCount, CutCount);
 }

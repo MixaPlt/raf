@@ -3,7 +3,6 @@
 #include "RafWorldDebug.h"
 #include "RafBiomeField.h"
 #include "RafBiomeLibrary.h"
-#include "RafCaveCells.h"
 #include "RafCaveGraph.h"
 #include "RafCaveSites.h"
 #include "RafTerrainChunks.h"
@@ -13,7 +12,6 @@
 #include "RafVoronoiCell.h"
 #include "RafWorldGenerator.h"
 #include "Raf.h"
-#include "Algo/Sort.h"
 #include "Async/ParallelFor.h"
 #include "Components/DynamicMeshComponent.h"
 #include "DrawDebugHelpers.h"
@@ -46,7 +44,7 @@ namespace RafWorldDebug
 	TAutoConsoleVariable<int32> CVarDebugCaveGraph(
 		TEXT("raf.World.DebugCaveGraph"),
 		0,
-		TEXT("Draws the exact cave graph within 600 m of the local player's view, through the rock. 1: where the caves look it up, before noise bends it into the tunnels. 2: bent back into the world, along the tunnels. Edges are orange through rock, yellow along hall walls, cyan inside halls and red where cut at Max Reach; junctions are magenta, and sites white, blue when hollow and grey when they gave way. The graph goes on above the ground, where it carves nothing. Found again each time the view moves 40 m."));
+		TEXT("Draws the exact cave graph within 600 m of the local player's view, through the rock. 1: where the caves look it up, before noise bends it into the tunnels. 2: bent back into the world, along the tunnels. Edges are orange through rock, yellow along hall walls, cyan inside halls, red where cut at Max Reach and dark grey where erased (Cave Edge Erase Chance), which carve nothing; junctions are magenta, and sites white, blue when hollow and grey when they gave way. The graph goes on above the ground, where it carves nothing. Found again each time the view moves 40 m."));
 
 	/** How far from the local player's view raf.World.DebugCaves draws the caves */
 	constexpr double CaveDebugRadius = 15000.0;
@@ -187,8 +185,29 @@ void FRafWorldDebugViews::DrawCaves(const ARafWorldGenerator& Generator)
 		const double Radius = RafWorldDebug::CaveDebugRadius;
 		const int32 Reach = FMath::CeilToInt32(Radius / Step);
 		const FVector Center = FVector(FMath::FloorToDouble(ViewLocation.X / Step), FMath::FloorToDouble(ViewLocation.Y / Step), FMath::FloorToDouble(ViewLocation.Z / Step)) * Step;
-		FRafTerrainField::FCaveCells Cells;
-		Field->GatherCaveCells(Center - FVector(Reach * Step), Center + FVector(Reach * Step), Cells);
+
+		// The cave graph is gathered once for the whole view, and each block of points takes its share, so a lookup weighs
+		// only the edges near its block, as chunk builds do
+		FRafTerrainField::FCaveGraphCells Graph;
+		Field->GatherCaveGraph(Center - FVector(Reach * Step), Center + FVector(Reach * Step), Graph);
+		constexpr int32 Block = 8;
+		const int32 Blocks = FMath::DivideAndRoundUp(2 * Reach + 1, Block);
+		TArray<FRafTerrainField::FCaveGraphCells> BlockGraphs;
+		BlockGraphs.SetNum(Blocks * Blocks * Blocks);
+		TBitArray<> KnownBlocks(false, BlockGraphs.Num());
+		const auto GetGraph = [&](int32 OffsetX, int32 OffsetY, int32 OffsetZ) -> const FRafTerrainField::FCaveGraphCells&
+		{
+			const FIntVector Index((OffsetX + Reach) / Block, (OffsetY + Reach) / Block, (OffsetZ + Reach) / Block);
+			const int32 BlockIndex = Index.X + Blocks * (Index.Y + Blocks * Index.Z);
+			if (!KnownBlocks[BlockIndex])
+			{
+				const FVector First = Center + FVector(Index.X * Block - Reach, Index.Y * Block - Reach, Index.Z * Block - Reach) * Step;
+				const FVector Last = Center + FVector(FMath::Min(Index.X * Block + Block - 1, 2 * Reach) - Reach, FMath::Min(Index.Y * Block + Block - 1, 2 * Reach) - Reach, FMath::Min(Index.Z * Block + Block - 1, 2 * Reach) - Reach) * Step;
+				Field->FilterCaveGraph(Graph, First, Last, BlockGraphs[BlockIndex]);
+				KnownBlocks[BlockIndex] = true;
+			}
+			return BlockGraphs[BlockIndex];
+		};
 		for (int32 OffsetY = -Reach; OffsetY <= Reach; ++OffsetY)
 		{
 			for (int32 OffsetX = -Reach; OffsetX <= Reach; ++OffsetX)
@@ -208,7 +227,7 @@ void FRafWorldDebugViews::DrawCaves(const ARafWorldGenerator& Generator)
 					}
 
 					// only the points within a step of the walls, so a hollow cell shows its outline instead of filling the view
-					const double Distance = Field->GetCaveDistance(Point, Ground, &Cells);
+					const double Distance = Field->GetCaveDistance(Point, Ground, GetGraph(OffsetX, OffsetY, OffsetZ));
 					if (Distance < 0.0 && Distance > -Step)
 					{
 						CavePoints.Add(Point);
@@ -300,7 +319,7 @@ void FRafWorldDebugViews::DrawCaveGraph(const ARafWorldGenerator& Generator, int
 					continue;
 				}
 				++GraphEdgeCount;
-				const FColor EdgeColor = Edge.CutEnds != 0 ? FColor::Red : (Edge.HollowCount == 0 ? FColor::Orange : (Edge.HollowCount == 3 ? FColor::Cyan : FColor::Yellow));
+				const FColor EdgeColor = Edge.bErased ? FColor(70, 70, 70) : Edge.CutEnds != 0 ? FColor::Red : (Edge.HollowCount == 0 ? FColor::Orange : (Edge.HollowCount == 3 ? FColor::Cyan : FColor::Yellow));
 				const int32 Pieces = bUnbend ? FMath::Max(1, FMath::CeilToInt32(FVector::Dist(Edge.Ends[0], Edge.Ends[1]) / GraphDebugPiece)) : 1;
 				FVector Previous = Place(Edge.Ends[0]);
 				for (int32 Piece = 1; Piece <= Pieces; ++Piece)
@@ -893,421 +912,6 @@ namespace RafWorldDebug
 		TEXT("raf.World.HashArea [Radius [X Y [Z]]] [seed=<Seed>] [chunk=<cm>]: builds every near and far terrain chunk within Radius cm (default 20000) of a point (default: your pawn, or your view without one; without Z, the ground at X Y) from scratch and logs one hash of all their meshes (positions and triangles), one of their shading (normals and UV0) and one of their paint, with build times. With chunk=, near chunks are that wide instead of the generator's Chunk Size, as in a level that sets it so. Every chunk's hashes go to a file under Saved/WorldHashes. The game waits while it builds. Equal hashes before and after a code change mean the change left the terrain's shape, shading and paint as they were; equal hashes on two machines given the same position mean they build the same terrain."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&HashArea));
 
-	/** Half the side of the cube raf.World.CompareCaves samples when none is given */
-	constexpr double DefaultCompareRadius = 15000.0;
-
-	/** Spacing of raf.World.CompareCaves's samples when none is given */
-	constexpr double DefaultCompareStep = 400.0;
-
-	/** Smallest spacing raf.World.CompareCaves takes */
-	constexpr double MinCompareStep = 10.0;
-
-	/** Most samples raf.World.CompareCaves takes, so a mistyped size doesn't freeze the game for minutes */
-	constexpr int64 MaxCompareSamples = 8000000;
-
-	/** Most samples along each side of the blocks raf.World.CompareCaves gathers the caves for, each block on a worker thread */
-	constexpr int32 CompareBlock = 8;
-
-	/**
-	 *  Widest a block reaches, in cm, so the caves it gathers stay about a chunk's worth however far apart the samples
-	 *  are: with a larger step, blocks hold fewer samples
-	 */
-	constexpr double CompareBlockReach = 3200.0;
-
-	/** Most blocks raf.World.CompareCaves gathers the caves for, each gather reading a few dozen cave cells */
-	constexpr int64 MaxCompareBlocks = 200000;
-
-	/** Where raf.World.CompareCaves's bins of distance to the wall begin, in cm; the last ends at FRafTerrainCaves::GraphTunnelCap */
-	constexpr double CompareBinStarts[] = { 0.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0 };
-	constexpr int32 CompareBinCount = UE_ARRAY_COUNT(CompareBinStarts);
-
-	/** What raf.World.CompareCaves counts, for one block and then for all */
-	struct FCompareTally
-	{
-		/** Samples where the caves can be, below where they begin */
-		int64 Samples = 0;
-
-		/** Samples inside the caves by the five nearest sites (old), by the exact graph (new), and by both */
-		int64 OldCave = 0;
-		int64 NewCave = 0;
-		int64 BothCave = 0;
-
-		/** Samples one of the two found no caves at although the other did, left out of everything else */
-		int64 OneFar = 0;
-
-		/** Blocks, and their samples, the exact graph couldn't be gathered for, left out of everything else */
-		int64 UngatheredBlocks = 0;
-		int64 UngatheredSamples = 0;
-
-		/** By the new distance's part, tunnels then halls: samples either puts inside the caves, and those the two disagree on */
-		int64 EitherCave[2] = { 0, 0 };
-		int64 Disagree[2] = { 0, 0 };
-
-		/** By part and by bin of the new distance to the wall: |old - new| in meters, and the samples the two disagree on */
-		TArray<float> Differences[2][CompareBinCount];
-		int64 BinDisagree[2][CompareBinCount] = {};
-
-		/**
-		 *  Seconds each took on its worker thread: gathering a block's cells (old) or graph (new), each with the layers it
-		 *  reads already built, and evaluating its samples. FirstGatherSeconds is the new way's first gather, which builds
-		 *  the cave cells and graph it needs, or waits for the threads building them.
-		 */
-		double OldGatherSeconds = 0.0;
-		double OldEvaluateSeconds = 0.0;
-		double FirstGatherSeconds = 0.0;
-		double NewGatherSeconds = 0.0;
-		double NewEvaluateSeconds = 0.0;
-	};
-
-	/** Returns a sentence per bin of Tally for part Term, whose differences must be sorted */
-	FString DescribeCompareBins(const FCompareTally& Tally, int32 Term)
-	{
-		FString Text;
-		for (int32 Bin = 0; Bin < CompareBinCount; ++Bin)
-		{
-			const double Low = CompareBinStarts[Bin] / 100.0;
-			const double High = (Bin + 1 < CompareBinCount ? CompareBinStarts[Bin + 1] : FRafTerrainCaves::GraphTunnelCap) / 100.0;
-			const TArray<float>& Differences = Tally.Differences[Term][Bin];
-			const int32 Count = Differences.Num();
-			if (Count == 0)
-			{
-				Text += FString::Printf(TEXT(" %g-%g m: none."), Low, High);
-				continue;
-			}
-			const auto Share = [&Differences, Count](double Fraction) { return Differences[FMath::Clamp(static_cast<int32>(Fraction * Count), 0, Count - 1)]; };
-			Text += FString::Printf(TEXT(" %g-%g m: %d samples, |old - new| median %.2f m, 90%% %.2f m, 99%% %.2f m, at most %.2f m, cave or rock differs on %.1f%%."),
-				Low, High, Count, Share(0.5), Share(0.9), Share(0.99), Differences.Last(), 100.0 * Tally.BinDisagree[Term][Bin] / Count);
-		}
-		return Text;
-	}
-
-	/**
-	 *  Samples the caves on a grid in a cube around a point two ways, with the distance the terrain uses (from the five
-	 *  sites nearest each point) and with the exact cave graph's, and logs how much they differ: where each finds caves,
-	 *  where they disagree, and how far apart their distances are by how near the wall the exact one says a point is,
-	 *  for tunnels and halls apart. It's the measurement the user decides phase 4's terrain change on. It works on a
-	 *  terrain field of its own, like raf.World.HashArea, and then checks every piece that field's layers kept.
-	 */
-	void CompareCaves(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
-	{
-		const auto Refuse = [World, &Ar](const FString& Reason)
-		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.CompareCaves: %s"), MachineTag(World), *Reason);
-		};
-
-		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
-		if (!Generator)
-		{
-			Refuse(TEXT("this world has no world generator."));
-			return;
-		}
-
-		int32 Seed = 0;
-		double Step = DefaultCompareStep;
-		TArray<double> Numbers;
-		for (const FString& Arg : Args)
-		{
-			if (Arg.StartsWith(TEXT("seed="), ESearchCase::IgnoreCase))
-			{
-				const FString Value = Arg.Mid(5);
-				const int64 Parsed = IsWholeNumber(Value) ? FCString::Atoi64(*Value) : 0;
-				if (Parsed == 0 || Parsed < MIN_int32 || Parsed > MAX_int32)
-				{
-					Refuse(FString::Printf(TEXT("didn't understand the seed '%s'. Give a whole number other than 0."), *Value));
-					return;
-				}
-				Seed = static_cast<int32>(Parsed);
-			}
-			else if (Arg.StartsWith(TEXT("step="), ESearchCase::IgnoreCase))
-			{
-				const FString Value = Arg.Mid(5);
-				Step = IsNumber(Value) ? FCString::Atod(*Value) : 0.0;
-				if (!FMath::IsFinite(Step) || Step < MinCompareStep || Step > MaxHashAreaNumber)
-				{
-					Refuse(FString::Printf(TEXT("didn't understand the step '%s'. Give a spacing in cm of at least %.0f."), *Value, MinCompareStep));
-					return;
-				}
-			}
-			else if (IsNumber(Arg) && Numbers.Num() < 4)
-			{
-				const double Number = FCString::Atod(*Arg);
-				if (!FMath::IsFinite(Number) || FMath::Abs(Number) > MaxHashAreaNumber)
-				{
-					Refuse(FString::Printf(TEXT("%s is too big. Keep the size and the position within %.0f cm."), *Arg, MaxHashAreaNumber));
-					return;
-				}
-				Numbers.Add(Number);
-			}
-			else
-			{
-				Refuse(FString::Printf(TEXT("didn't understand '%s'. Use raf.World.CompareCaves [Radius [X Y [Z]]] [seed=<Seed>] [step=<cm>]"), *Arg));
-				return;
-			}
-		}
-		if (Seed == 0)
-		{
-			Seed = Generator->GetSeed();
-			if (Seed == 0)
-			{
-				Refuse(TEXT("the world has no seed yet, so give one: seed=<Seed>"));
-				return;
-			}
-		}
-		const double Radius = Numbers.IsEmpty() ? DefaultCompareRadius : Numbers[0];
-		if (Radius < 0.0)
-		{
-			Refuse(TEXT("the size can't be negative."));
-			return;
-		}
-		if (Numbers.Num() == 2)
-		{
-			Refuse(TEXT("give both X and Y, or neither."));
-			return;
-		}
-
-		// a field of its own, as raf.World.HashArea builds on, so its layers start empty and share nothing with streaming
-		const FRafTerrainGrid Grid = Generator->GetGrid().ChunkSize > 0 ? Generator->GetGrid() : FRafTerrainGrid(Generator->ChunkSize, Generator->CellSize, Generator->bFlatShading);
-		const FRafWorldRecipe Recipe(Seed, Generator->Terrain, Grid);
-		const TSharedRef<const FRafTerrainField> Field = MakeShared<const FRafTerrainField>(Recipe);
-		const FRafTerrainSettings& Settings = Field->GetSettings();
-		if (!Settings.bCaves)
-		{
-			Refuse(TEXT("the generator's terrain has Caves off."));
-			return;
-		}
-
-		FVector Center;
-		if (Numbers.Num() >= 3)
-		{
-			Center.X = Numbers[1];
-			Center.Y = Numbers[2];
-			// without a height, the cube's top where the caves begin under X Y
-			const double CavesTop = Field->GetGroundHeight(Center.X, Center.Y) - (static_cast<double>(Settings.CaveMinDepth) - Settings.CaveEndLength);
-			Center.Z = Numbers.Num() >= 4 ? Numbers[3] : CavesTop - Radius;
-		}
-		else
-		{
-			const APlayerController* const PlayerController = GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
-			const APawn* const Pawn = PlayerController ? PlayerController->GetPawn() : nullptr;
-			if (Pawn)
-			{
-				Center = Pawn->GetActorLocation();
-			}
-			else if (PlayerController)
-			{
-				FRotator ViewRotation;
-				PlayerController->GetPlayerViewPoint(Center, ViewRotation);
-			}
-			else
-			{
-				Refuse(TEXT("no local player, so give a position: raf.World.CompareCaves <Radius> <X> <Y> [<Z>]"));
-				return;
-			}
-		}
-
-		// a side of more than MaxCompareSamples' cube root fails either way, and checking it first keeps the cube from overflowing
-		// a side of more than MaxCompareSamples' cube root fails either way, and checking it first keeps the cube from overflowing
-		const int64 PerSide = FMath::FloorToInt64(2.0 * Radius / Step) + 1;
-		if (PerSide > 1000000 || PerSide * PerSide * PerSide > MaxCompareSamples)
-		{
-			Refuse(FString::Printf(TEXT("a %.0f m cube every %g m takes more than the %lld samples it takes at once. Give a smaller size or a larger step."), 2.0 * Radius / 100.0, Step / 100.0, MaxCompareSamples));
-			return;
-		}
-		const int32 Side = static_cast<int32>(PerSide);
-		const int32 BlockSide = FMath::Clamp(FMath::FloorToInt32(CompareBlockReach / Step) + 1, 1, CompareBlock);
-		const int32 Blocks = FMath::DivideAndRoundUp(Side, BlockSide);
-		if (static_cast<int64>(Blocks) * Blocks * Blocks > MaxCompareBlocks)
-		{
-			Refuse(FString::Printf(TEXT("samples %g m apart in a %.0f m cube take more than the %lld blocks it gathers the caves for at once. Give a smaller size or a smaller step."), Step / 100.0, 2.0 * Radius / 100.0, MaxCompareBlocks));
-			return;
-		}
-		const FVector Origin = Center - FVector(Radius);
-
-		TArray<FCompareTally> Tallies;
-		Tallies.SetNum(Blocks * Blocks * Blocks);
-		const double StartTime = FPlatformTime::Seconds();
-		ParallelFor(Tallies.Num(), [&Tallies, &Field, Blocks, BlockSide, Side, Step, &Origin](int32 BlockIndex)
-		{
-			FCompareTally& Tally = Tallies[BlockIndex];
-			const FIntVector First(BlockIndex % Blocks * BlockSide, BlockIndex / Blocks % Blocks * BlockSide, BlockIndex / (Blocks * Blocks) * BlockSide);
-			const FIntVector Count(FMath::Min(BlockSide, Side - First.X), FMath::Min(BlockSide, Side - First.Y), FMath::Min(BlockSide, Side - First.Z));
-			const auto GetPoint = [&Origin, &First, Step](int32 X, int32 Y, int32 Z) { return Origin + Step * FVector(First.X + X, First.Y + Y, First.Z + Z); };
-			const FVector Min = GetPoint(0, 0, 0);
-			const FVector Max = GetPoint(Count.X - 1, Count.Y - 1, Count.Z - 1);
-
-			TArray<double> Grounds;
-			Grounds.SetNum(Count.X * Count.Y);
-			for (int32 Y = 0; Y < Count.Y; ++Y)
-			{
-				for (int32 X = 0; X < Count.X; ++X)
-				{
-					const FVector Column = GetPoint(X, Y, 0);
-					Grounds[X + Count.X * Y] = Field->GetGroundHeight(Column.X, Column.Y);
-				}
-			}
-
-			// Each way's gathering and evaluating timed apart. Each way gathers twice: the first time builds the cave
-			// sites, cells and graph the block needs, or waits for the threads building them, and the second is what a
-			// block costs with them built, as it would in play.
-			const int32 SampleCount = Count.X * Count.Y * Count.Z;
-			TArray<double> Old;
-			TArray<double> New;
-			TArray<ERafCaveTerm> Terms;
-			Old.SetNum(SampleCount);
-			New.SetNum(SampleCount);
-			Terms.SetNum(SampleCount);
-			FRafTerrainField::FCaveCells Cells;
-			Field->GatherCaveCells(Min, Max, Cells);
-			double Time = FPlatformTime::Seconds();
-			Field->GatherCaveCells(Min, Max, Cells);
-			Tally.OldGatherSeconds = FPlatformTime::Seconds() - Time;
-			Time = FPlatformTime::Seconds();
-			for (int32 Index = 0; Index < SampleCount; ++Index)
-			{
-				const int32 X = Index % Count.X;
-				const int32 Y = Index / Count.X % Count.Y;
-				Old[Index] = Field->GetCaveDistance(GetPoint(X, Y, Index / (Count.X * Count.Y)), Grounds[X + Count.X * Y], &Cells);
-			}
-			Tally.OldEvaluateSeconds = FPlatformTime::Seconds() - Time;
-			FRafTerrainField::FCaveGraphCells Graph;
-			Time = FPlatformTime::Seconds();
-			Field->GatherCaveGraph(Min, Max, Graph);
-			Tally.FirstGatherSeconds = FPlatformTime::Seconds() - Time;
-			Time = FPlatformTime::Seconds();
-			Field->GatherCaveGraph(Min, Max, Graph);
-			Tally.NewGatherSeconds = FPlatformTime::Seconds() - Time;
-			if (!Graph.bGathered)
-			{
-				// left out of every figure, times included
-				Tally = FCompareTally();
-				Tally.UngatheredBlocks = 1;
-				Tally.UngatheredSamples = SampleCount;
-				return;
-			}
-			Time = FPlatformTime::Seconds();
-			for (int32 Index = 0; Index < SampleCount; ++Index)
-			{
-				const int32 X = Index % Count.X;
-				const int32 Y = Index / Count.X % Count.Y;
-				New[Index] = Field->GetGraphCaveDistance(GetPoint(X, Y, Index / (Count.X * Count.Y)), Grounds[X + Count.X * Y], Graph, &Terms[Index]);
-			}
-			Tally.NewEvaluateSeconds = FPlatformTime::Seconds() - Time;
-
-			for (int32 Index = 0; Index < SampleCount; ++Index)
-			{
-				constexpr double Far = FRafTerrainField::FarFromCaves;
-				if (Old[Index] >= Far || New[Index] >= Far)
-				{
-					Tally.OneFar += (Old[Index] >= Far) != (New[Index] >= Far) ? 1 : 0;
-					continue;
-				}
-				++Tally.Samples;
-				const bool bOldCave = Old[Index] < 0.0;
-				const bool bNewCave = New[Index] < 0.0;
-				Tally.OldCave += bOldCave ? 1 : 0;
-				Tally.NewCave += bNewCave ? 1 : 0;
-				Tally.BothCave += bOldCave && bNewCave ? 1 : 0;
-				const int32 Term = Terms[Index] == ERafCaveTerm::Hall ? 1 : 0;
-				Tally.EitherCave[Term] += bOldCave || bNewCave ? 1 : 0;
-				Tally.Disagree[Term] += bOldCave != bNewCave ? 1 : 0;
-
-				const double Wall = FMath::Abs(New[Index]);
-				if (Wall < FRafTerrainCaves::GraphTunnelCap)
-				{
-					int32 Bin = CompareBinCount - 1;
-					while (Bin > 0 && Wall < CompareBinStarts[Bin])
-					{
-						--Bin;
-					}
-					Tally.Differences[Term][Bin].Add(static_cast<float>(FMath::Abs(Old[Index] - New[Index]) / 100.0));
-					Tally.BinDisagree[Term][Bin] += bOldCave != bNewCave ? 1 : 0;
-				}
-			}
-		}, EParallelForFlags::Unbalanced);
-		const double WallSeconds = FPlatformTime::Seconds() - StartTime;
-
-		// added up in block order, so every run reads the same
-		FCompareTally Total;
-		for (FCompareTally& Tally : Tallies)
-		{
-			Total.Samples += Tally.Samples;
-			Total.OldCave += Tally.OldCave;
-			Total.NewCave += Tally.NewCave;
-			Total.BothCave += Tally.BothCave;
-			Total.OneFar += Tally.OneFar;
-			Total.UngatheredBlocks += Tally.UngatheredBlocks;
-			Total.UngatheredSamples += Tally.UngatheredSamples;
-			Total.OldGatherSeconds += Tally.OldGatherSeconds;
-			Total.OldEvaluateSeconds += Tally.OldEvaluateSeconds;
-			Total.FirstGatherSeconds += Tally.FirstGatherSeconds;
-			Total.NewGatherSeconds += Tally.NewGatherSeconds;
-			Total.NewEvaluateSeconds += Tally.NewEvaluateSeconds;
-			for (int32 Term = 0; Term < 2; ++Term)
-			{
-				Total.EitherCave[Term] += Tally.EitherCave[Term];
-				Total.Disagree[Term] += Tally.Disagree[Term];
-				for (int32 Bin = 0; Bin < CompareBinCount; ++Bin)
-				{
-					Total.Differences[Term][Bin].Append(MoveTemp(Tally.Differences[Term][Bin]));
-					Total.BinDisagree[Term][Bin] += Tally.BinDisagree[Term][Bin];
-				}
-			}
-		}
-		for (int32 Term = 0; Term < 2; ++Term)
-		{
-			for (int32 Bin = 0; Bin < CompareBinCount; ++Bin)
-			{
-				Algo::Sort(Total.Differences[Term][Bin]);
-			}
-		}
-
-		bool bLayersMatch = true;
-		FString LayerText = VerifyLayers(*Field, bLayersMatch);
-		for (const IRafWorldLayer* const Layer : Field->GetLayers())
-		{
-			const FString Details = Layer->GetDetails();
-			if (!Details.IsEmpty())
-			{
-				LayerText += FString::Printf(TEXT(" %s: %s"), Layer->GetName(), *Details);
-			}
-		}
-
-		const int64 SampleTotal = PerSide * PerSide * PerSide;
-		const int64 BlockTotal = static_cast<int64>(Blocks) * Blocks * Blocks;
-		const int64 Evaluated = SampleTotal - Total.UngatheredSamples;
-		const int64 Either = Total.EitherCave[0] + Total.EitherCave[1];
-		const int64 Disagree = Total.Disagree[0] + Total.Disagree[1];
-		const auto Percent = [](int64 Part, int64 Whole) { return Whole > 0 ? 100.0 * Part / Whole : 0.0; };
-		const auto Micros = [](double Seconds, int64 Count) { return Count > 0 ? Seconds * 1.0e6 / Count : 0.0; };
-		const int64 GatheredBlocks = BlockTotal - Total.UngatheredBlocks;
-		const FString OneFar = Total.OneFar > 0 ? FString::Printf(TEXT(" At %lld samples one of them found no caves where the other did; they're left out."), Total.OneFar) : FString();
-		const FString Ungathered = Total.UngatheredBlocks > 0
-			? FString::Printf(TEXT(" The exact graph couldn't be gathered for %lld of the %lld blocks (see the warning above), so their %lld samples are left out."), Total.UngatheredBlocks, BlockTotal, Total.UngatheredSamples)
-			: FString();
-
-		// the layers the first gathers built, each timed without the earlier layers it read, so they add up
-		const FRafLayerStats CellStats = Field->GetCaves().GetCells().GetStats();
-		const FRafLayerStats GraphStats = Field->GetCaves().GetGraph().GetStats();
-		const FString Timing = FString::Printf(TEXT("Took %.1f s. On worker threads, evaluating a sample took the old %.2f us and the new %.2f us, and gathering a block of up to %d samples took the old %.2f us and the new %.2f us with the layers it reads built. Building those the first time took %.1f ms for %lld cells and %.1f ms for %lld graph nodes, and %lld reads waited %.1f ms in all for another thread's build of them (%.1f ms of first gathers in all)."),
-			WallSeconds, Micros(Total.OldEvaluateSeconds, Evaluated), Micros(Total.NewEvaluateSeconds, Evaluated), BlockSide * BlockSide * BlockSide,
-			Micros(Total.OldGatherSeconds, GatheredBlocks), Micros(Total.NewGatherSeconds, GatheredBlocks), CellStats.BuildSeconds * 1000.0, CellStats.BuildCount,
-			GraphStats.BuildSeconds * 1000.0, GraphStats.BuildCount, CellStats.WaitCount + GraphStats.WaitCount, (CellStats.WaitSeconds + GraphStats.WaitSeconds) * 1000.0,
-			Total.FirstGatherSeconds * 1000.0);
-		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bLayersMatch && Total.UngatheredBlocks == 0 ? ELogVerbosity::Log : ELogVerbosity::Warning,
-			TEXT("%s raf.World.CompareCaves: seed %d, a %.0f m cube around X %.0f Y %.0f Z %.0f every %g m: %lld samples where the caves can be, of %lld. Inside the caves: %.2f%% by the five nearest sites (old), %.2f%% by the exact graph (new), %.2f%% by both. They disagree on %.2f%% of the samples either puts inside the caves: %.2f%% where tunnels decide (of %lld) and %.2f%% where halls do (of %lld).%s%s %s Terrain recipe %08X. Layers:%s"),
-			MachineTag(World), Seed, 2.0 * Radius / 100.0, Center.X, Center.Y, Center.Z, Step / 100.0, Total.Samples, SampleTotal,
-			Percent(Total.OldCave, Total.Samples), Percent(Total.NewCave, Total.Samples), Percent(Total.BothCave, Total.Samples),
-			Percent(Disagree, Either), Percent(Total.Disagree[0], Total.EitherCave[0]), Total.EitherCave[0], Percent(Total.Disagree[1], Total.EitherCave[1]), Total.EitherCave[1],
-			*OneFar, *Ungathered, *Timing, Recipe.GetHash(), *LayerText);
-		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.CompareCaves: where tunnels decide, by the new distance to the wall:%s"), MachineTag(World), *DescribeCompareBins(Total, 0));
-		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.CompareCaves: where halls decide, by the new distance to the wall:%s"), MachineTag(World), *DescribeCompareBins(Total, 1));
-	}
-
-	FAutoConsoleCommandWithWorldArgsAndOutputDevice CompareCavesCommand(
-		TEXT("raf.World.CompareCaves"),
-		TEXT("raf.World.CompareCaves [Radius [X Y [Z]]] [seed=<Seed>] [step=<cm>]: samples the caves every step cm (default 400) in a cube reaching Radius cm (default 15000) from a point (default: your pawn, or your view without one; without Z, the cube's top where the caves begin under X Y), with the distance the terrain uses, from the five sites nearest each point, and with the exact cave graph's. Logs where each finds caves, the share of samples they disagree on, and how far apart their distances are by how near the wall the exact one puts a sample, for tunnels and halls apart, then checks the pieces its layers kept as raf.World.Verify does. The game waits while it samples."),
-		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&CompareCaves));
-
 	/** One layout of sites raf.World.TestCaveCells checks the cell clipper on */
 	struct FClipperCase
 	{
@@ -1404,6 +1008,79 @@ namespace RafWorldDebug
 			}
 		}
 		return true;
+	}
+
+	/**
+	 *  Checks, on the world generator's settings and the baselines' seed, that a point's cave distance comes out the same
+	 *  to the bit whichever box its cave graph was gathered for: the point's own, its block's share of a bigger gather
+	 *  (as chunk builds take theirs), and the bigger gather itself. Logs a line and returns whether every point matched.
+	 */
+	bool TestCaveGathers(UWorld* World, FOutputDevice& Ar)
+	{
+		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
+		if (!Generator)
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: gathers: skipped, since this world has no world generator."), MachineTag(World));
+			return true;
+		}
+		const FRafTerrainGrid Grid = Generator->GetGrid().ChunkSize > 0 ? Generator->GetGrid() : FRafTerrainGrid(Generator->ChunkSize, Generator->CellSize, Generator->bFlatShading);
+		constexpr int32 TestSeed = 526522012;
+		const FRafWorldRecipe Recipe(TestSeed, Generator->Terrain, Grid);
+		const TSharedRef<const FRafTerrainField> Field = MakeShared<const FRafTerrainField>(Recipe);
+		if (!Field->GetSettings().bCaves)
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: gathers: skipped, since the generator's terrain has Caves off."), MachineTag(World));
+			return true;
+		}
+
+		// three of the baselines' places, through tunnels and halls; each bigger gather is a 256 m box around one, and
+		// each block 16 m wide, as a chunk's cave grid blocks are on its 2 m grid
+		const FVector Places[] = { FVector(0.0, 0.0, -13500.0), FVector(-237000.0, -411000.0, -60000.0), FVector(523000.0, 187000.0, -13160.0) };
+		constexpr double Half = 12800.0;
+		constexpr double BlockSize = 1600.0;
+		constexpr int32 PointsPerPlace = 400;
+		int32 Checked = 0;
+		int32 InCaves = 0;
+		int32 Mismatched = 0;
+		double Largest = 0.0;
+		for (const FVector& Place : Places)
+		{
+			FRafTerrainField::FCaveGraphCells Whole;
+			Field->GatherCaveGraph(Place - FVector(Half), Place + FVector(Half), Whole);
+			for (int32 Index = 0; Index < PointsPerPlace; ++Index)
+			{
+				// spread at random, a block away from the bigger box's faces so every block lies inside it
+				const uint64 Hash = RafTerrainNoise::HashPoint(0x6A7E5ull, Index, static_cast<int64>(Place.X), static_cast<int64>(Place.Y));
+				const auto Unit = [Hash](int32 Shift) { return static_cast<double>((Hash >> Shift) & 0x1FFFFF) / 2097152.0; };
+				const FVector Point = Place + FVector(2.0 * Unit(0) - 1.0, 2.0 * Unit(21) - 1.0, 2.0 * Unit(42) - 1.0) * (Half - BlockSize);
+				const FVector BlockMin(FMath::FloorToDouble(Point.X / BlockSize) * BlockSize, FMath::FloorToDouble(Point.Y / BlockSize) * BlockSize, FMath::FloorToDouble(Point.Z / BlockSize) * BlockSize);
+
+				FRafTerrainField::FCaveGraphCells Own;
+				FRafTerrainField::FCaveGraphCells Filtered;
+				Field->GatherCaveGraph(Point, Point, Own);
+				Field->FilterCaveGraph(Whole, BlockMin, BlockMin + FVector(BlockSize), Filtered);
+				const double Ground = Field->GetGroundHeight(Point.X, Point.Y);
+				ERafCaveTerm OwnTerm = ERafCaveTerm::None;
+				ERafCaveTerm FilteredTerm = ERafCaveTerm::None;
+				ERafCaveTerm WholeTerm = ERafCaveTerm::None;
+				const double OwnDistance = Field->GetCaveDistance(Point, Ground, Own, &OwnTerm);
+				const double FilteredDistance = Field->GetCaveDistance(Point, Ground, Filtered, &FilteredTerm);
+				const double WholeDistance = Field->GetCaveDistance(Point, Ground, Whole, &WholeTerm);
+				++Checked;
+				InCaves += OwnDistance < 0.0 ? 1 : 0;
+				if (OwnDistance != FilteredDistance || OwnDistance != WholeDistance || OwnTerm != FilteredTerm || OwnTerm != WholeTerm)
+				{
+					++Mismatched;
+					Largest = FMath::Max(Largest, FMath::Max(FMath::Abs(OwnDistance - FilteredDistance), FMath::Abs(OwnDistance - WholeDistance)));
+				}
+			}
+		}
+
+		const bool bPassed = Mismatched == 0;
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning,
+			TEXT("%s raf.World.TestCaveCells: gathers: %s. %d points around %d places, %d of them in the caves, each looked up through its own gather, its 16 m block's share of a 256 m gather, and the 256 m gather itself: %d came out differently, by up to %.4f m."),
+			MachineTag(World), bPassed ? TEXT("passed") : TEXT("FAILED"), Checked, static_cast<int32>(UE_ARRAY_COUNT(Places)), InCaves, Mismatched, Largest / 100.0);
+		return bPassed;
 	}
 
 	/**
@@ -1582,13 +1259,14 @@ namespace RafWorldDebug
 				TEXT("%s raf.World.TestCaveCells: %s: %s. %d cells of %d sites, %d exact ties broken by ID. Cells that came out differently in another order: %d; still open: %d; not closed: %d; with the wrong volume: %d; with a site inside a vertex's sphere: %d; with a clipper error (a flat or inside-out vertex, or a site that cut every vertex) in any order: %d. Of the %d times a vertex is shared between them, %d disagree."),
 				MachineTag(World), Case.Name, bPassed ? TEXT("passed") : TEXT("FAILED"), Cells.Num(), Sites.Num(), TieCount, OrderCount, OpenCount, EulerCount, VolumeCount, SphereCount, ErrorCount, SharedCount, DisagreeCount);
 		}
+		bAllPassed = TestCaveGathers(World, Ar) && bAllPassed;
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bAllPassed ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.TestCaveCells: %s"), MachineTag(World),
 			bAllPassed ? TEXT("every case passed.") : TEXT("a case FAILED; see above."));
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice TestCaveCellsCommand(
 		TEXT("raf.World.TestCaveCells"),
-		TEXT("raf.World.TestCaveCells: checks the exact cell clipper the cave cells come from on lattices where every vertex is a tie, on coarse jitter where ties come by chance, and on jittered sites like the caves': that each cell comes out the same in three insertion orders, is closed, has no site inside a vertex's sphere and the right volume where that's known, and that cells sharing a vertex agree on it to the bit. Logs one line per case."),
+		TEXT("raf.World.TestCaveCells: checks the exact cell clipper the cave cells come from on lattices where every vertex is a tie, on coarse jitter where ties come by chance, and on jittered sites like the caves': that each cell comes out the same in three insertion orders, is closed, has no site inside a vertex's sphere and the right volume where that's known, and that cells sharing a vertex agree on it to the bit. Then, on the world generator's settings, that a point's cave distance comes out the same to the bit whichever box its cave graph was gathered or filtered for. Logs one line per case."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&TestCaveCells));
 
 	/** Logs what each layer of this machine's terrain has built and kept */

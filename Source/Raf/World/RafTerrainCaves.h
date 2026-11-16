@@ -10,7 +10,7 @@
 /** Which part of the caves a cave distance came from */
 enum class ERafCaveTerm : uint8
 {
-	/** No caves there: outside the band they lie in, or no cave close enough to count */
+	/** No caves there: outside the band they lie in, with caves off, or where the graph wasn't gathered */
 	None,
 	/** A tunnel along an edge */
 	Tunnel,
@@ -26,14 +26,13 @@ enum class ERafCaveTerm : uint8
  *  roughens the walls with sharp ridges, and the caves reach from just below the ground down without end.
  *
  *  The cell points come from the cave sites layer (FRafCaveSites), which this holds, with the layers built from them:
- *  the sites' exact cells (FRafCaveCells) and the graph of their edges (FRafCaveGraph). The terrain still uses
- *  GetDistance, which finds each edge from the five sites nearest a point. GetGraphDistance measures the same caves
- *  from the exact graph instead, for raf.World.CompareCaves to measure the two against each other (phase 3 of the World
- *  README's plan); the terrain moves to it only once the user accepts the change.
+ *  the sites' exact cells (FRafCaveCells) and the graph of their edges (FRafCaveGraph), which the distance is measured
+ *  from. A box of lookups gathers what it can need from the graph once (GatherGraph), and a smaller box inside it takes
+ *  its share of that without the layers' caches (FilterGraph).
  *
  *  FRafTerrainField holds one of these and carves it out of the ground. Like the field, it's safe to use from any
- *  thread, and every value depends only on the settings, the seed and the position asked about; the layers only
- *  remember what they have worked out.
+ *  thread, and every value depends only on the settings, the seed and the position asked about, whichever box it was
+ *  gathered for; the layers only remember what they have worked out.
  */
 class FRafTerrainCaves
 {
@@ -42,24 +41,9 @@ public:
 	/** Cave distance where there are no caves */
 	static constexpr double FarFromCaves = 1.0e6;
 
-	/** The points of a box of Voronoi cells, found once so that the many cave lookups of a chunk can share them */
-	struct FCells
-	{
-		/** One cell: its point, unless the point gave way to a neighbour's (see Cave Min Point Spacing), and whether it's hollow */
-		using FCell = FRafCaveSites::FSite;
-
-		int64 FirstX = 0;
-		int64 FirstY = 0;
-		int64 FirstZ = 0;
-		int32 CountX = 0;
-		int32 CountY = 0;
-		int32 CountZ = 0;
-		TArray<FCell> Cells;
-	};
-
 	/**
 	 *  The edges near a box and the hollow cells' faces, from the exact cave graph, found once so that the many lookups
-	 *  of GetGraphDistance in the box can share them
+	 *  of GetDistance in the box can share them
 	 */
 	struct FGraphCells
 	{
@@ -68,6 +52,9 @@ public:
 		{
 			FVector Start = FVector::ZeroVector;
 			FVector End = FVector::ZeroVector;
+
+			/** A little less than the least distance from any bent point of the box to the segment, so a lookup can stop at the first segment too far to matter */
+			double Bound = 0.0;
 		};
 
 		/** A site that can be the nearest to a bent point in the box, and where its faces with cells of the other kind (hollow or solid) begin in Faces */
@@ -80,7 +67,7 @@ public:
 			int32 FaceCount = 0;
 		};
 
-		/** The edges that can come within the reach that counts of a bent point in the box */
+		/** The edges, not erased, that can come within the reach that counts of a bent point in the box, nearest bound first */
 		TArray<FSegment> Edges;
 
 		/** The sites that can be nearest to a bent point in the box */
@@ -88,6 +75,10 @@ public:
 
 		/** The points of the sites' face neighbours of the other kind, each face being the plane halfway to one */
 		TArray<FVector> Faces;
+
+		/** The box they were gathered for */
+		FVector Min = FVector::ZeroVector;
+		FVector Max = FVector::ZeroVector;
 
 		/** Whether they were gathered; false where there are no caves */
 		bool bGathered = false;
@@ -100,39 +91,38 @@ public:
 	static constexpr double NoiseBound = 1.04;
 
 	/**
-	 *  How far beyond the walls GetGraphDistance measures tunnels: past this the tunnel distance it gives depends on
-	 *  the position alone, not on which edges are near, so the same point gives the same value in every box
+	 *  How far beyond the walls GetDistance measures tunnels: past this the tunnel distance depends on the position
+	 *  alone, not on which edges are near, so the same point gives the same value in every box
 	 */
-	static constexpr double GraphTunnelCap = 6400.0;
+	static constexpr double TunnelCap = 6400.0;
 
 	/** Sets up the caves of InSettings, already corrected by the recipe, from BaseSeed, which the field derives from the world seed */
 	FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed);
 
-	/** Finds the cells that GetDistance can look at for any position from Min to Max, to pass to it */
-	void GatherCells(const FVector& Min, const FVector& Max, FCells& OutCells) const;
-
 	/**
-	 *  Returns how far Position is from the nearest cave wall: negative inside a tunnel or a hollow cell, positive in
-	 *  rock, and FarFromCaves where there are no caves. GroundHeight must be the ground's height at Position's X and Y.
-	 *  Exact but slow, so chunks sample it on a grid (see FRafTerrainField::CaveGridStep). Cells, from GatherCells for a
-	 *  box around Position, saves finding the cell points again; the result is the same with or without it.
-	 */
-	double GetDistance(const FVector& Position, double GroundHeight, const FCells* Cells = nullptr, ERafCaveTerm* OutTerm = nullptr) const;
-
-	/**
-	 *  Finds the edges and hollow cells' faces that GetGraphDistance can look at for any position from Min to Max, to
-	 *  pass to it. A box so big that the search would read more than FRafCaveSites::MaxRangeCells lattice cells is left
+	 *  Finds the edges and hollow cells' faces that GetDistance can look at for any position from Min to Max, to pass to
+	 *  it. A box so big that the search would read more than FRafCaveSites::MaxRangeCells lattice cells is left
 	 *  ungathered (bGathered false, logged once), and lookups in it find no caves.
 	 */
 	void GatherGraph(const FVector& Min, const FVector& Max, FGraphCells& OutGraph) const;
 
 	/**
-	 *  Returns what GetDistance does, but measured from the exact cave graph: the distance to the nearest edge (as a
-	 *  capsule, up to GraphTunnelCap beyond the walls), and the hollow cell's faces from the nearest site's true face
-	 *  neighbours, with the same band, width, ridges, roof and mouths. Graph must come from GatherGraph for a box that
-	 *  holds Position. OutTerm, when given, says which part of the caves the distance came from.
+	 *  Sets OutGraph to the part of Whole, from GatherGraph, that lookups from Min to Max can need, without reading the
+	 *  layers. Lookups through it give the same values to the bit as through Whole. The box must lie inside Whole's; one
+	 *  that doesn't is gathered on its own instead.
 	 */
-	double GetGraphDistance(const FVector& Position, double GroundHeight, const FGraphCells& Graph, ERafCaveTerm* OutTerm = nullptr) const;
+	void FilterGraph(const FGraphCells& Whole, const FVector& Min, const FVector& Max, FGraphCells& OutGraph) const;
+
+	/**
+	 *  Returns how far Position is from the nearest cave wall: negative inside a tunnel or a hollow cell, positive in
+	 *  rock, and FarFromCaves outside the band the caves lie in, with caves off, or when Graph wasn't gathered.
+	 *  GroundHeight must be the ground's height at Position's X and Y, and Graph must come from GatherGraph or
+	 *  FilterGraph for a box that holds Position. It measures to the nearest edge as a capsule, up to TunnelCap beyond
+	 *  the walls, and to the nearest site's faces with its true face neighbours of the other kind, with the band,
+	 *  width, ridges, roof and mouths on top. Chunks sample it on a grid (see FRafTerrainField::CaveGridStep). OutTerm,
+	 *  when given, says which part of the caves the distance came from.
+	 */
+	double GetDistance(const FVector& Position, double GroundHeight, const FGraphCells& Graph, ERafCaveTerm* OutTerm = nullptr) const;
 
 	/** Returns where Position's caves are looked up: Position bent by the meander noise */
 	FVector GetBentPosition(const FVector& Position) const;
@@ -140,8 +130,8 @@ public:
 	/** Returns how far GetBentPosition can move a point along each axis, at most */
 	FVector GetBendBound() const;
 
-	/** Returns how far from an edge GetGraphDistance looks for it: GraphTunnelCap plus the widest a tunnel's walls reach */
-	double GetGraphEdgeReach() const;
+	/** Returns how far from an edge GetDistance looks for it: TunnelCap plus the widest a tunnel's walls reach */
+	double GetEdgeReach() const;
 
 	/** Returns the cave sites layer the cell points come from */
 	const FRafCaveSites& GetSites() const { return Sites; }
@@ -154,21 +144,28 @@ public:
 
 private:
 
-	/**
-	 *  Sets OutPoint to the point of cell CellX, CellY, CellZ and bOutHollow to whether the cell is hollow, from Cells when
-	 *  they hold it, and returns whether the cell has a point
-	 */
-	bool GetCellPoint(int64 CellX, int64 CellY, int64 CellZ, const FCells* Cells, FVector& OutPoint, bool& bOutHollow) const;
-
 	/** Returns how far the tunnels have narrowed where they near Cave Min Depth, from 1 to 0, at Depth below the ground */
 	double GetBand(double Depth) const;
 
 	/**
-	 *  Returns the cave distance from the distance to the nearest edge and to the nearest face between a hollow cell and
-	 *  a solid one, at Position, its bent point Bent, Depth below the ground and Band: the tunnels' width and ridges,
-	 *  the halls' roof, and the mouths between them. Sets OutTerm, when given, to which part it came from.
+	 *  Returns the cave distance from the distance to the nearest edge, which GetDistance caps at GetEdgeReach, and to
+	 *  the nearest face between a hollow cell and a solid one, FarFromCaves or -FarFromCaves where there's none, at
+	 *  Position, its bent point Bent, Depth below the ground and Band: the tunnels' width and ridges, the halls' roof,
+	 *  and the mouths between them. Sets OutTerm, when given, to which part it came from.
 	 */
 	double Compose(const FVector& Position, const FVector& Bent, double Depth, double Band, double EdgeDistance, double HollowDistance, ERafCaveTerm* OutTerm) const;
+
+	/**
+	 *  Sets each of Edges' bounds from the bent box around Center that reaches HalfDiagonal from it, and sorts them by
+	 *  bound, nearest first. Only the order changes which edges a lookup weighs, never the distance it finds.
+	 */
+	static void SortByBound(TArray<FGraphCells::FSegment>& Edges, const FVector& Center, double HalfDiagonal);
+
+	/**
+	 *  Returns Graph's site nearest Point, the lowest ID winning a tie, or null when it has none. Graph holds the
+	 *  nearest site of every bent point of its box, so for such a point this is the nearest of all.
+	 */
+	static const FGraphCells::FSite* FindNearestSite(const FGraphCells& Graph, const FVector& Point);
 
 	/** Logs, the first time only, that GatherGraph left the box from Min to Max ungathered, and why */
 	void ReportRefusedGather(const FString& Reason, const FVector& Min, const FVector& Max) const;
@@ -190,9 +187,7 @@ private:
 	uint64 CaveWidthSeed = 0;
 	uint64 CaveRidgeSeed = 0;
 
-	/** Layers of cells searched above and below a point's own for its nearest cell points */
-	int32 CaveVerticalReach = 1;
-
-	/** Whether GatherGraph has logged a box it left ungathered, which it does once */
+	/** Whether GatherGraph has logged a box it left ungathered, and FilterGraph a box outside its whole, which each do once */
 	mutable std::atomic<bool> bReportedRefusedGather{ false };
+	mutable std::atomic<bool> bReportedOutsideFilter{ false };
 };

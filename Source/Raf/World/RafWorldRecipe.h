@@ -22,9 +22,10 @@ public:
 
 	/**
 	 *  Goes up whenever a code change gives other terrain for the same settings and seed, so the recipes from before and
-	 *  after differ. 1: the terrain of 2026-11-14.
+	 *  after differ. 1: the terrain of 2026-11-14. 2: caves measured from the exact cave graph, with edge erasing
+	 *  (2026-11-16).
 	 */
-	static constexpr int32 GeneratorVersion = 1;
+	static constexpr int32 GeneratorVersion = 2;
 
 	/** An empty recipe, before the seed is known */
 	FRafWorldRecipe() = default;

@@ -11,11 +11,14 @@ class FRafCaveCells;
  *  sites it's the lowest of (FRafVoronoiCell::IsIdLess), so every edge has exactly one owner. Its stages, in order:
  *  - Edges reads the site's cell (FRafCaveCells) and gives each owned edge its three sites and its two ends: the
  *    junctions where a fourth cell meets it, each named by that fourth site.
+ *  - Erase edges marks an edge erased with the chance Cave Edge Erase Chance, from a hash of its three sites, so every
+ *    machine erases the same ones. An erased edge stays in the node, marked, so debug views still see it; the caves
+ *    carve none.
  *  - Tags marks how many of the edge's three cells are hollow: none for a tunnel through rock, one or two for an edge
  *    along a hall's walls, three for one inside a hall.
  *  An end past Max Reach (see FRafCaveCells) is cut there, and an edge whose both ends are is left out, which the
- *  lattice's sites never call for. Later phases add stages that read neighbouring cells: erasing edges and tapering
- *  dead ends.
+ *  lattice's sites never call for. A later stage may taper the dead ends erasing leaves; for now a tunnel ends there
+ *  in a rounded cap.
  *
  *  The edges lie in the space the caves are looked up in, which noise bends (see FRafTerrainCaves): the tunnel along
  *  an edge lies up to Cave Meander of a cell away from it. FRafTerrainCaves holds one, after the cells. Safe to use
@@ -45,6 +48,9 @@ public:
 
 		/** How many of the three sites are hollow (Tags) */
 		uint8 HollowCount = 0;
+
+		/** Whether Erase edges erased it: it stays here, marked, and carves nothing */
+		bool bErased = false;
 	};
 
 	/** One site's node */
@@ -72,8 +78,11 @@ public:
 		int64 GetAllocatedBytes() const { return sizeof(FNode) + Edges.GetAllocatedSize(); }
 	};
 
-	/** Sets up the graph of the cells InCells gives, which must outlive it */
-	explicit FRafCaveGraph(const FRafCaveCells& InCells);
+	/**
+	 *  Sets up the graph of the cells InCells gives, which must outlive it, erasing edges with the chance InEraseChance
+	 *  (Cave Edge Erase Chance, corrected by the recipe) from InEraseSeed, which the caves derive from the world seed
+	 */
+	FRafCaveGraph(const FRafCaveCells& InCells, double InEraseChance, uint64 InEraseSeed);
 
 	/** Returns the node of the site in lattice cell Site, building it first if no thread has */
 	TSharedRef<const FNode> GetNode(const FInt64Vector& Site) const;
@@ -98,6 +107,10 @@ private:
 
 	/** The cells the edges come from */
 	const FRafCaveCells& Cells;
+
+	/** Chance that Erase edges erases an edge, and the seed of its hashes */
+	double EraseChance = 0.0;
+	uint64 EraseSeed = 0;
 
 	/** The nodes built so far */
 	TRafLayerCache<FInt64Vector, FNode> Nodes;

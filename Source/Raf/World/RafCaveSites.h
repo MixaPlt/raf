@@ -22,7 +22,10 @@ class FRafCaveSites final : public IRafWorldLayer
 {
 public:
 
-	/** How far a cell's point may sit from the cell's center, as a share of the cell. Below 1, so the 3×3 search around a point still finds its nearest points. */
+	/**
+	 *  How far a cell's point may sit from the cell's center, as a share of the cell. Below 1, so a cell's point stays
+	 *  inside its own cell, which GetCellRange, Spacing's search of the 26 neighbours and the cave cells' Max Reach rely on.
+	 */
 	static constexpr double CellJitter = 0.9;
 
 	/** Cells along each side of a tile */
