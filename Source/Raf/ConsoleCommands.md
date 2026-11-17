@@ -8,7 +8,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 - **Variables** (`raf.<System>.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugMegastructures`, `raf.Biomes.View` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
 - **Each PIE window's console acts for that window's player** and that window's world. So a command that reads "this machine" shows what that window's machine has, and one that says "host only" must run in the listen server's window.
 - **Drive every window from one console** with `raf.Debug.ExecOn <PIE instance> <command>`: instance 0 is the listen server's window, 1 the first client's, and so on.
-- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures` and `GoToMegastructure`, `raf.Biomes.Rebuild`, `raf.Save.Info`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
+- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures`, `GoToMegastructure` and `TestMegastructureState`, `raf.Biomes.Rebuild`, `raf.Save.Info`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
 
 ## Quick reference
 
@@ -51,6 +51,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.World.Verify` | Command | Any | Builds every piece the terrain's layers keep again and checks it matches. |
 | `raf.World.Megastructures [Radius]` | Command | Any | Logs the rooms the megastructure plan puts near the local player. |
 | `raf.World.GoToMegastructure [player index]` | Command | Host | Moves a player into the nearest planned room, spawning it first. |
+| `raf.World.TestMegastructureState` | Command | Host | Checks that a megastructure's state comes back the way the world generator saves it. |
 
 ## General
 
@@ -316,6 +317,14 @@ Host only. Moves the player at that index in join order (0, the default, is the 
 ```
 raf.Debug.ExecOn 0 raf.World.GoToMegastructure
 raf.Debug.ExecOn 0 raf.World.GoToMegastructure 1
+```
+
+### `raf.World.TestMegastructureState`
+
+Host only, in a game that has begun play, such as PIE. Checks that a megastructure's state comes back the way the world generator saves it (see the World README's Megastructures): spawns two of Megastructure Class far above the seafloor, attaches one to the other and gives that one a Raf Save of its own, as a container would have, turns every toggle in both on, writes their state as the generator does, puts it through a SaveGame archive, checks that the world save leaves the attached one to the outer once that is registered as saved by another, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again and that its load hook moved what it's attached to (the greybox room's door). Its line lists the objects saved by key, such as `DoorToggle` and `Root.DoorToggle` for the attached room's. It removes the rooms after. They're outside the megastructure plan, so the generator neither saves nor counts them.
+
+```
+raf.Debug.ExecOn 0 raf.World.TestMegastructureState
 ```
 
 ## Engine commands used in testing

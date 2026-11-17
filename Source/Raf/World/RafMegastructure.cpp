@@ -1,8 +1,8 @@
 #include "RafMegastructure.h"
 #include "Raf.h"
-#include "RafSaveable.h"
+#include "RafSaveComponent.h"
+#include "RafSaveSubsystem.h"
 #include "RafWorldGenerator.h"
-#include "RafWorldSaveGame.h"
 #include "Components/SceneComponent.h"
 #include "Net/UnrealNetwork.h"
 
@@ -29,72 +29,35 @@ void ARafMegastructure::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME_CONDITION(ARafMegastructure, Region, COND_InitialOnly);
 }
 
-void ARafMegastructure::WriteState(FRafMegastructureState& OutState) const
+void ARafMegastructure::WriteState(FRafMegastructureState& OutState)
 {
 	OutState.Region = Region;
-	OutState.Parts.Reset();
-	TInlineComponentArray<UActorComponent*> Components(this);
-	for (const UActorComponent* Component : Components)
-	{
-		if (Component && URafWorldSaveGame::HasSaveGameFields(Component->GetClass()))
-		{
-			FRafMegastructurePartState& Part = OutState.Parts.AddDefaulted_GetRef();
-			Part.Component = Component->GetName();
-			URafWorldSaveGame::WriteFields(*Component, Part.Fields);
-		}
-	}
-
-	// by name, so the same state always comes out the same, whatever order the components were made in
-	OutState.Parts.Sort([](const FRafMegastructurePartState& A, const FRafMegastructurePartState& B) { return A.Component < B.Component; });
+	URafSaveSubsystem::WriteActorState(*this, OutState.Fields, OutState.Objects);
 }
 
-bool ARafMegastructure::ReadState(const FRafMegastructureState& State)
+void ARafMegastructure::ReadState(const FRafMegastructureState& State)
 {
-	bool bReadAll = true;
-	TInlineComponentArray<UActorComponent*> Components(this);
-	TArray<UActorComponent*> Restored;
-	for (const FRafMegastructurePartState& Part : State.Parts)
-	{
-		UActorComponent* const* Found = Components.FindByPredicate([&Part](const UActorComponent* Component) { return Component && Component->GetName() == Part.Component; });
-		if (!Found)
-		{
-			UE_LOG(LogRaf, Warning, TEXT("%s has no component %s, so its saved state was dropped."), *GetName(), *Part.Component);
-			bReadAll = false;
-			continue;
-		}
-		if (URafWorldSaveGame::ReadFields(**Found, Part.Fields))
-		{
-			Restored.Add(*Found);
-		}
-		else
-		{
-			UE_LOG(LogRaf, Warning, TEXT("%s couldn't read the saved state of its component %s."), *GetName(), *Part.Component);
-			bReadAll = false;
-		}
-	}
-
-	// the load hooks, the actor first, as the world save runs them
-	if (GetClass()->ImplementsInterface(URafSaveable::StaticClass()))
-	{
-		IRafSaveable::Execute_OnRafLoaded(this);
-	}
-	for (UActorComponent* const Component : Restored)
-	{
-		if (Component->GetClass()->ImplementsInterface(URafSaveable::StaticClass()))
-		{
-			IRafSaveable::Execute_OnRafLoaded(Component);
-		}
-	}
-	return bReadAll;
+	URafSaveSubsystem::ReadActorState(*this, State.Fields, State.Objects);
 }
 
 void ARafMegastructure::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!HasAuthority())
+	if (!HasAuthority() || !bPlanned)
 	{
 		return;
+	}
+
+	// The generator saves it and everything attached to it, containers with a Raf Save of their own included, so the
+	// world save keeps no record of them. One on the megastructure itself would bring back a second one each load.
+	if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this))
+	{
+		SaveSubsystem->RegisterSavedByOther(*this);
+	}
+	if (FindComponentByClass<URafSaveComponent>())
+	{
+		UE_LOG(LogRaf, Warning, TEXT("%s has a Raf Save, but the world generator saves megastructures by region, so the world save leaves it out. Remove it."), *GetName());
 	}
 
 	// rock inside the structure shows when it doesn't fit its pocket, so say so
@@ -121,13 +84,23 @@ void ARafMegastructure::BeginPlay()
 	}
 }
 
+void ARafMegastructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (URafSaveSubsystem* const SaveSubsystem = (HasAuthority() && bPlanned) ? URafSaveSubsystem::Get(this) : nullptr)
+	{
+		SaveSubsystem->UnregisterSavedByOther(*this);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
 void ARafMegastructure::NotifyStateChanged()
 {
 	if (!HasAuthority())
 	{
 		return;
 	}
-	if (ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(GetWorld()))
+	if (ARafWorldGenerator* const Generator = bPlanned ? ARafWorldGenerator::Find(GetWorld()) : nullptr)
 	{
 		Generator->StoreMegastructureState(*this);
 	}

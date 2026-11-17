@@ -59,7 +59,11 @@ struct FRafSaveId
 	friend uint32 GetTypeHash(const FRafSaveId& Id) { return HashCombine(GetTypeHash(Id.PlacedName), GetTypeHash(Id.SpawnedId)); }
 };
 
-/** The SaveGame fields of one object within a saved actor: a component, or an actor attached to it */
+/**
+ *  The SaveGame fields of one object within a saved actor: a component, or an actor attached to it. Its members are
+ *  SaveGame too, so these can also sit inside another object's SaveGame fields, as the world generator keeps its
+ *  megastructures' state; the save file itself writes every field either way.
+ */
 USTRUCT()
 struct FRafSavedObject
 {
@@ -70,11 +74,11 @@ struct FRafSavedObject
 	 *  after the component it's attached to, and its components get that as a prefix, like part IDs: LeftEngine for a
 	 *  thruster attachment, LeftEngine.Thruster for its part.
 	 */
-	UPROPERTY()
+	UPROPERTY(SaveGame)
 	FString Key;
 
 	/** The object's SaveGame fields, written by URafWorldSaveGame::WriteFields */
-	UPROPERTY()
+	UPROPERTY(SaveGame)
 	TArray<uint8> Data;
 };
 

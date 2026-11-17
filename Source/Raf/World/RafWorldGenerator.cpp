@@ -4,6 +4,7 @@
 #include "RafGreyboxRoom.h"
 #include "RafSaveComponent.h"
 #include "RafSaveSubsystem.h"
+#include "RafWorldSaveGame.h"
 #include "Raf.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
@@ -46,7 +47,7 @@ ARafWorldGenerator::ARafWorldGenerator()
 	Root->SetMobility(EComponentMobility::Static);
 	RootComponent = Root;
 
-	// what players change in megastructures is saved with the world; the generator itself never moves
+	// the megastructures' states are saved with the world; the generator itself never moves
 	Save = CreateDefaultSubobject<URafSaveComponent>(TEXT("Save"));
 	Save->bSaveTransform = false;
 	MegastructureClass = ARafGreyboxRoom::StaticClass();
@@ -102,6 +103,12 @@ void ARafWorldGenerator::BeginPlay()
 		Seed = ChooseSeed(SeedSource);
 		UE_LOG(LogRaf, Log, TEXT("%s: world seed %d (%s)."), *GetName(), Seed, *SeedSource);
 		ForceNetUpdate();
+
+		// the megastructures' states are brought up to date right before every save
+		if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this))
+		{
+			GatheringWorldHandle = SaveSubsystem->OnGatheringWorld.AddUObject(this, &ARafWorldGenerator::RefreshMegastructureStates);
+		}
 	}
 
 	// on a client this waits for the seed, unless it arrived before play started
@@ -110,6 +117,11 @@ void ARafWorldGenerator::BeginPlay()
 
 void ARafWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (URafSaveSubsystem* const SaveSubsystem = GatheringWorldHandle.IsValid() ? URafSaveSubsystem::Get(this) : nullptr)
+	{
+		SaveSubsystem->OnGatheringWorld.Remove(GatheringWorldHandle);
+	}
+	GatheringWorldHandle.Reset();
 	Chunks.Clear();
 	Megastructures.Reset();
 	Field.Reset();
@@ -342,26 +354,46 @@ ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector&
 		return nullptr;
 	}
 	Spawned->SetRegion(Region);
+
+	// A copy of its saved state, taken before it begins play, so nothing it stores while it does can overwrite it. Its own
+	// fields go in now, as the world save does for actors it spawns, so its construction and BeginPlay see them.
+	const FRafMegastructureState* const Found = MegastructureStates.FindByPredicate([&Region](const FRafMegastructureState& Saved) { return Saved.Region == Region; });
+	const bool bHadState = Found != nullptr;
+	const FRafMegastructureState Saved = bHadState ? *Found : FRafMegastructureState();
+	if (bHadState)
+	{
+		URafWorldSaveGame::ReadFields(*Spawned, Saved.Fields);
+	}
 	Spawned->FinishSpawning(Transform);
+	if (!IsValid(Spawned))
+	{
+		UE_LOG(LogRaf, Warning, TEXT("%s %s: %s for megastructure region (%d, %d, %d) was destroyed while it began play."), RafWorld::MachineTag(GetWorld()), *GetName(), *GetNameSafe(MegastructureClass), Region.X, Region.Y, Region.Z);
+		return nullptr;
+	}
 	Megastructures.Add(Region, Spawned);
 
-	// What players changed goes in once it has begun play, as the world save restores actors: BeginPlay sets the
-	// defaults and Blueprint components exist, then the saved fields replace them. It's still this frame, so the state
-	// replicates with the spawn.
-	const FRafMegastructureState* const State = MegastructureStates.FindByPredicate([&Region](const FRafMegastructureState& Saved) { return Saved.Region == Region; });
-	if (State)
+	// The rest of its state goes in once it has begun play, as the world save restores actors: BeginPlay sets the
+	// defaults and Blueprint components and attached actors exist, then the saved fields replace them. It's still this
+	// frame, so the state replicates with the spawn.
+	if (bHadState)
 	{
-		Spawned->ReadState(*State);
+		Spawned->ReadState(Saved);
+	}
+
+	// every megastructure spawned is kept, so a loaded world brings it back, with what it holds
+	if (IsValid(Spawned))
+	{
+		StoreMegastructureState(*Spawned);
 	}
 
 	const FVector Floor = Plan->Room.GetFloor();
 	UE_LOG(LogRaf, Log, TEXT("%s %s: spawned %s for megastructure region (%d, %d, %d) at (%.0f, %.0f, %.0f), %.0f m under the ground%s."),
 		RafWorld::MachineTag(GetWorld()), *GetName(), *Spawned->GetName(), Region.X, Region.Y, Region.Z, Floor.X, Floor.Y, Floor.Z,
-		(Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0, State ? TEXT(", with what players changed in it") : TEXT(""));
-	return Spawned;
+		(Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0, bHadState ? TEXT(", with its saved state") : TEXT(""));
+	return IsValid(Spawned) ? Spawned : nullptr;
 }
 
-void ARafWorldGenerator::StoreMegastructureState(const ARafMegastructure& Megastructure)
+void ARafWorldGenerator::StoreMegastructureState(ARafMegastructure& Megastructure)
 {
 	if (!HasAuthority())
 	{
@@ -374,6 +406,63 @@ void ARafWorldGenerator::StoreMegastructureState(const ARafMegastructure& Megast
 		State = &MegastructureStates.AddDefaulted_GetRef();
 	}
 	Megastructure.WriteState(*State);
+}
+
+void ARafWorldGenerator::RefreshMegastructureStates()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	for (const TPair<FIntVector, TWeakObjectPtr<ARafMegastructure>>& Pair : Megastructures)
+	{
+		ARafMegastructure* const Megastructure = Pair.Value.Get();
+		if (IsValid(Megastructure) && !Megastructure->IsActorBeingDestroyed())
+		{
+			StoreMegastructureState(*Megastructure);
+		}
+	}
+}
+
+void ARafWorldGenerator::OnRafLoaded_Implementation()
+{
+	// The world save restored the states of every megastructure the world had spawned; bring them all back now, during
+	// the load, so what players left inside them has a floor before it's restored. Only the first generator spawns them.
+	if (!HasAuthority() || !Field.IsValid() || Find(GetWorld()) != this)
+	{
+		return;
+	}
+	TArray<FIntVector> Regions;
+	for (const FRafMegastructureState& State : MegastructureStates)
+	{
+		Regions.Add(State.Region);
+	}
+
+	int32 BroughtBack = 0;
+	TArray<FString> Missing;
+	for (const FIntVector& Region : Regions)
+	{
+		if (GetOrSpawnMegastructure(Region))
+		{
+			++BroughtBack;
+		}
+		else
+		{
+			Missing.Add(FString::Printf(TEXT("(%d, %d, %d)"), Region.X, Region.Y, Region.Z));
+		}
+	}
+	if (Regions.Num() > 0)
+	{
+		UE_LOG(LogRaf, Log, TEXT("%s %s: brought back %d of the %d megastructures this world had spawned."), RafWorld::MachineTag(GetWorld()), *GetName(), BroughtBack, Regions.Num());
+	}
+	if (Missing.Num() > 0)
+	{
+		// kept, not dropped, so the state comes back once the room can be spawned again
+		UE_LOG(LogRaf, Warning, TEXT("%s %s: couldn't bring back the megastructures in region %s, so their saved state waits: %s"),
+			RafWorld::MachineTag(GetWorld()), *GetName(), *FString::Join(Missing, TEXT(", ")),
+			!MegastructureClass ? TEXT("the generator has no Megastructure Class.")
+				: TEXT("the megastructure plan has no room there any more, after a change to the terrain settings or the code, or spawning failed (see above)."));
+	}
 }
 
 void ARafWorldGenerator::ReportFirstArea()

@@ -5,8 +5,12 @@
 #include "RafBiomeLibrary.h"
 #include "RafCaveGraph.h"
 #include "RafCaveSites.h"
+#include "RafGreyboxRoom.h"
 #include "RafMegastructure.h"
 #include "RafPlayerController.h"
+#include "RafSaveComponent.h"
+#include "RafSaveSubsystem.h"
+#include "RafToggleInteractableComponent.h"
 #include "RafTerrainChunks.h"
 #include "RafTerrainField.h"
 #include "RafTerrainMesher.h"
@@ -35,6 +39,9 @@
 #include "Misc/FileHelper.h"
 #include "Misc/OutputDevice.h"
 #include "Misc/Paths.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 
 namespace RafWorldDebug
 {
@@ -1702,6 +1709,166 @@ namespace RafWorldDebug
 		TEXT("raf.World.GoToMegastructure"),
 		TEXT("raf.World.GoToMegastructure [player index]: host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. Rooms are sealed in rock for now, so this or raf.Debug.Noclip is how players reach them. Refuses a player in noclip."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&GoToMegastructure));
+
+	/** Spawns a megastructure of Class for raf.World.TestMegastructureState, outside the plan, at Location */
+	ARafMegastructure* SpawnTestMegastructure(UWorld& World, UClass* Class, const FVector& Location)
+	{
+		FActorSpawnParameters Parameters;
+		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		return World.SpawnActor<ARafMegastructure>(Class, Location, FRotator::ZeroRotator, Parameters);
+	}
+
+	/**
+	 *  Checks that a megastructure's state comes back the way the world generator saves it: two megastructures of
+	 *  Megastructure Class, one attached to the other, with every toggle in both turned on, written out
+	 *  (ARafMegastructure::WriteState), destroyed, spawned again, attached again and read back (ReadState). Every toggle
+	 *  must come back on, with its load hook run, which moves the greybox room's door. The attached one has a Raf Save of
+	 *  its own, as a container would, so the state must take it in, and the save must leave it to the outer one once that
+	 *  is registered as saved by another. The state goes through a SaveGame archive in between, as the world save writes
+	 *  it. Needs a game that has begun play.
+	 */
+	void TestMegastructureState(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		const auto Report = [World, &Ar](bool bPassed, const FString& Text)
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.TestMegastructureState: %s"), MachineTag(World), *Text);
+		};
+		if (!World || World->GetNetMode() == NM_Client)
+		{
+			Report(false, TEXT("it spawns megastructures, which only the server does, so it only runs on the host. Use it in the host's window, or with raf.Debug.ExecOn 0."));
+			return;
+		}
+		if (!World->IsGameWorld() || !World->HasBegunPlay())
+		{
+			Report(false, TEXT("it needs a game that has begun play, since load hooks run only there. Run it in PIE, with raf.Debug.ExecOn 0."));
+			return;
+		}
+		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
+		UClass* const Class = (Generator && Generator->MegastructureClass) ? Generator->MegastructureClass.Get() : ARafGreyboxRoom::StaticClass();
+
+		// far above the seafloor, where nothing else is; outside the plan, so they report nothing to the generator
+		const FVector Place(0.0, 0.0, 5000000.0);
+		// the inner one also saves on its own, as a container with an inventory would, so the outer's state must take it in
+		const auto SpawnPair = [World, Class, &Place](ARafMegastructure*& OutOuter, ARafMegastructure*& OutInner)
+		{
+			OutOuter = SpawnTestMegastructure(*World, Class, Place);
+			OutInner = SpawnTestMegastructure(*World, Class, Place + FVector(0.0, 0.0, 2000.0));
+			if (OutOuter && OutInner)
+			{
+				OutInner->AttachToActor(OutOuter, FAttachmentTransformRules::KeepWorldTransform);
+				if (!OutInner->FindComponentByClass<URafSaveComponent>())
+				{
+					NewObject<URafSaveComponent>(OutInner, TEXT("Save"))->RegisterComponent();
+				}
+			}
+		};
+		const auto GetToggles = [](ARafMegastructure* Outer, ARafMegastructure* Inner)
+		{
+			TArray<URafToggleInteractableComponent*> Toggles;
+			for (ARafMegastructure* const Megastructure : { Outer, Inner })
+			{
+				TInlineComponentArray<URafToggleInteractableComponent*> Found(Megastructure);
+				Toggles.Append(Found);
+			}
+			return Toggles;
+		};
+		const auto DestroyPair = [](ARafMegastructure* Outer, ARafMegastructure* Inner)
+		{
+			for (ARafMegastructure* const Megastructure : { Inner, Outer })
+			{
+				if (IsValid(Megastructure))
+				{
+					Megastructure->Destroy();
+				}
+			}
+		};
+
+		ARafMegastructure* Outer = nullptr;
+		ARafMegastructure* Inner = nullptr;
+		SpawnPair(Outer, Inner);
+		const TArray<URafToggleInteractableComponent*> Before = (Outer && Inner) ? GetToggles(Outer, Inner) : TArray<URafToggleInteractableComponent*>();
+		if (Before.IsEmpty())
+		{
+			DestroyPair(Outer, Inner);
+			Report(true, FString::Printf(TEXT("skipped, since %s couldn't be spawned or has no toggle to test with."), *GetNameSafe(Class)));
+			return;
+		}
+
+		// turn every toggle on, and remember where what each one is attached to (the greybox room's door) went
+		TArray<FVector> OnPlaces;
+		for (URafToggleInteractableComponent* const Toggle : Before)
+		{
+			Toggle->SetIsOn(true);
+			OnPlaces.Add(Toggle->GetAttachParent() ? Toggle->GetAttachParent()->GetRelativeLocation() : FVector::ZeroVector);
+		}
+		FRafMegastructureState Written;
+		Outer->WriteState(Written);
+
+		// registered as saved by another, as a planned megastructure is, the outer one takes the inner one's record away
+		bool bLeftToOuter = false;
+		if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(World))
+		{
+			SaveSubsystem->RegisterSavedByOther(*Outer);
+			bLeftToOuter = SaveSubsystem->IsSavedByOther(*Inner);
+			SaveSubsystem->UnregisterSavedByOther(*Outer);
+			bLeftToOuter = bLeftToOuter && !SaveSubsystem->IsSavedByOther(*Inner);
+		}
+		DestroyPair(Outer, Inner);
+
+		// through a SaveGame archive, as the world save writes the generator's fields, so a member missing its SaveGame
+		// flag comes back empty here as it would from a file
+		TArray<uint8> Bytes;
+		{
+			FMemoryWriter Writer(Bytes, true);
+			FObjectAndNameAsStringProxyArchive Archive(Writer, false);
+			Archive.ArIsSaveGame = true;
+			Archive.ArNoDelta = true;
+			FRafMegastructureState::StaticStruct()->SerializeItem(Archive, &Written, nullptr);
+		}
+		FRafMegastructureState State;
+		{
+			FMemoryReader Reader(Bytes, true);
+			FObjectAndNameAsStringProxyArchive Archive(Reader, true);
+			Archive.ArIsSaveGame = true;
+			Archive.ArNoDelta = true;
+			FRafMegastructureState::StaticStruct()->SerializeItem(Archive, &State, nullptr);
+		}
+		TArray<FString> Keys;
+		for (const FRafSavedObject& Object : State.Objects)
+		{
+			Keys.Add(Object.Key);
+		}
+
+		// fresh ones start with every toggle as the class sets it; the state must turn them on and run their hooks
+		SpawnPair(Outer, Inner);
+		const TArray<URafToggleInteractableComponent*> After = (Outer && Inner) ? GetToggles(Outer, Inner) : TArray<URafToggleInteractableComponent*>();
+		if (After.Num() != Before.Num())
+		{
+			DestroyPair(Outer, Inner);
+			Report(false, FString::Printf(TEXT("FAILED: the second pair of %s has %d toggles, the first had %d."), *GetNameSafe(Class), After.Num(), Before.Num()));
+			return;
+		}
+		Outer->ReadState(State);
+		int32 NotOn = 0;
+		int32 NotMoved = 0;
+		for (int32 Index = 0; Index < After.Num(); ++Index)
+		{
+			NotOn += After[Index]->IsOn() ? 0 : 1;
+			const FVector Place2 = After[Index]->GetAttachParent() ? After[Index]->GetAttachParent()->GetRelativeLocation() : FVector::ZeroVector;
+			NotMoved += Place2.Equals(OnPlaces[Index], 0.01) ? 0 : 1;
+		}
+		DestroyPair(Outer, Inner);
+
+		const bool bPassed = NotOn == 0 && NotMoved == 0 && bLeftToOuter && State.Objects.Num() == Written.Objects.Num() && State.Objects.Num() > 0;
+		Report(bPassed, FString::Printf(TEXT("%s. Two %s, one attached to the other with a Raf Save of its own, saved %d objects (%s) and %d bytes of their own fields, %d bytes through a SaveGame archive, and %d objects came back from it; after spawning them again and reading that back, %d of %d toggles weren't on and %d of what they're attached to weren't where turning them on puts it. The save %s the attached one to the outer once that was registered as saved by another."),
+			bPassed ? TEXT("passed") : TEXT("FAILED"), *GetNameSafe(Class), Written.Objects.Num(), *FString::Join(Keys, TEXT(", ")), Written.Fields.Num(), Bytes.Num(), State.Objects.Num(), NotOn, After.Num(), NotMoved,
+			bLeftToOuter ? TEXT("left") : TEXT("did NOT leave")));
+	}
+
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice TestMegastructureStateCommand(
+		TEXT("raf.World.TestMegastructureState"),
+		TEXT("raf.World.TestMegastructureState: host only. Checks that a megastructure's state comes back the way the world generator saves it: spawns two of Megastructure Class far above the seafloor, attaches one to the other, turns every toggle in both on, writes their state, puts it through a SaveGame archive as the world save does, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again and its load hook moved what it's attached to (the greybox room's door). Then removes them. Needs a game that has begun play, such as PIE. They're outside the megastructure plan, so the generator neither saves nor counts them."),
+		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&TestMegastructureState));
 }
 
 #endif // !UE_BUILD_SHIPPING

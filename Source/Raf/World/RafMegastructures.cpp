@@ -274,7 +274,7 @@ bool FRafMegastructures::PlaceRoom(const FIntVector& Key, FRoom& OutRoom) const
 	}
 
 	// The turn is the region's, so every cell it tries gets the same pocket. Quarter turns keep the pocket aligned with
-	// the world's axes, so its distance needs no sine or cosine and comes out the same on every platform.
+	// the world's axes, so its distance needs no sine or cosine; it's as deterministic as the rest of the terrain.
 	const int32 QuarterTurns = static_cast<int32>(HashPoint(TurnSeed, Key.X, Key.Y, Key.Z) >> 62);
 	const FVector HalfSize = (QuarterTurns & 1) ? FVector(PocketHalfSize.Y, PocketHalfSize.X, PocketHalfSize.Z) : PocketHalfSize;
 	const FInt64Vector First(static_cast<int64>(Key.X) * RegionCells.X, static_cast<int64>(Key.Y) * RegionCells.Y, static_cast<int64>(Key.Z) * RegionCells.Z);

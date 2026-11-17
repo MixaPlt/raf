@@ -8,6 +8,7 @@
 #include "RafTerrainStreaming.h"
 #include "RafTerrainSurfaces.h"
 #include "RafMegastructure.h"
+#include "RafSaveable.h"
 #include "RafWorldDebug.h"
 #include "RafWorldRecipe.h"
 #include "RafWorldGenerator.generated.h"
@@ -36,11 +37,12 @@ class URafSaveComponent;
  *  - FRafTerrainSurfaces compiles the Biome Library and gives the terrain material the surface table. See
  *    Source/Raf/Biomes/README.md.
  *  - On the server, it spawns the megastructures that the field's megastructure plan puts near players
- *    (ARafMegastructure), and keeps what players change in them for the world save, through its Raf Save.
+ *    (ARafMegastructure), and keeps their state for the world save, through its Raf Save. A loaded world gets back
+ *    every megastructure it had spawned (OnRafLoaded).
  *  - FRafWorldDebugViews draws the world's debug views (raf.World.Debug and the others in RafWorldDebug).
  */
 UCLASS(Abstract)
-class ARafWorldGenerator : public AActor
+class ARafWorldGenerator : public AActor, public IRafSaveable
 {
 	GENERATED_BODY()
 
@@ -48,7 +50,7 @@ class ARafWorldGenerator : public AActor
 	UPROPERTY(VisibleAnywhere, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<USceneComponent> Root;
 
-	/** Saves what players changed in the megastructures with the world, on the server; not the transform, which never changes */
+	/** Saves every megastructure the generator spawned, with its state, with the world, on the server; not the transform, which never changes */
 	UPROPERTY(VisibleAnywhere, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafSaveComponent> Save;
 
@@ -146,7 +148,7 @@ public:
 	/**
 	 *  What the server spawns where the megastructure plan puts a room (Megastructures in the terrain settings). Its
 	 *  origin stands on the middle of its pocket's floor, and it must fit inside Megastructure Pocket Size, or rock
-	 *  shows inside it. Saved worlds get the class set here, since only what players changed in a room is saved.
+	 *  shows inside it. Saved worlds get the class set here, since a room's state is saved, not the room itself.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Megastructures")
 	TSubclassOf<ARafMegastructure> MegastructureClass;
@@ -193,8 +195,15 @@ public:
 	 */
 	ARafMegastructure* GetOrSpawnMegastructure(const FIntVector& Region);
 
-	/** On the server, keeps the saved state of Megastructure's components under its region, for the world save */
-	void StoreMegastructureState(const ARafMegastructure& Megastructure);
+	/**
+	 *  On the server, keeps Megastructure's state under its region for the world save: its SaveGame fields and those of
+	 *  its components and attached actors. Every megastructure the generator spawns is kept this way, so a loaded world
+	 *  brings them all back.
+	 */
+	void StoreMegastructureState(ARafMegastructure& Megastructure);
+
+	/** After the world save restored the megastructures' states: spawns every megastructure the world had spawned, with its state */
+	virtual void OnRafLoaded_Implementation() override;
 
 	/** Adds finished chunks, works out which chunks are needed, and starts building them */
 	virtual void Tick(float DeltaSeconds) override;
@@ -242,6 +251,9 @@ private:
 	/** On the server, spawns the planned megastructures within Megastructure Spawn Radius of the sources */
 	void UpdateMegastructures();
 
+	/** On the server, right before the world save gathers its records: brings every spawned megastructure's kept state up to date */
+	void RefreshMegastructureStates();
+
 	/** Logs, once per seed, when the terrain around the players is first ready */
 	void ReportFirstArea();
 
@@ -285,10 +297,16 @@ private:
 	/** Whether this generator has logged that Megastructure Spawn Radius takes in too many regions, which it does once */
 	bool bReportedRefusedRooms = false;
 
+	/** Its binding to URafSaveSubsystem::OnGatheringWorld, on the server */
+	FDelegateHandle GatheringWorldHandle;
+
 	/** The megastructures this server spawned, by region; they stay for the rest of play */
 	TMap<FIntVector, TWeakObjectPtr<ARafMegastructure>> Megastructures;
 
-	/** What players changed in megastructures, by region, which the world save keeps through Save */
+	/**
+	 *  The state of every megastructure the world has spawned, by region, which the world save keeps through Save. Kept
+	 *  when one spawns, whenever it reports a change, and brought up to date right before every save.
+	 */
 	UPROPERTY(SaveGame)
 	TArray<FRafMegastructureState> MegastructureStates;
 };
