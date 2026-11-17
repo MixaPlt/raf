@@ -1,6 +1,8 @@
 #include "RafWorldGenerator.h"
 #include "RafBiomeLibrary.h"
 #include "RafBiomeSubsystem.h"
+#include "RafGreyboxRoom.h"
+#include "RafSaveComponent.h"
 #include "RafSaveSubsystem.h"
 #include "Raf.h"
 #include "Components/SceneComponent.h"
@@ -43,6 +45,11 @@ ARafWorldGenerator::ARafWorldGenerator()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Root->SetMobility(EComponentMobility::Static);
 	RootComponent = Root;
+
+	// what players change in megastructures is saved with the world; the generator itself never moves
+	Save = CreateDefaultSubobject<URafSaveComponent>(TEXT("Save"));
+	Save->bSaveTransform = false;
+	MegastructureClass = ARafGreyboxRoom::StaticClass();
 }
 
 void ARafWorldGenerator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -104,6 +111,7 @@ void ARafWorldGenerator::BeginPlay()
 void ARafWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Chunks.Clear();
+	Megastructures.Reset();
 	Field.Reset();
 	Recipe = FRafWorldRecipe();
 	Surfaces.Reset();
@@ -167,6 +175,7 @@ void ARafWorldGenerator::StartGenerating()
 	{
 		UE_LOG(LogRaf, Warning, TEXT("%s: the world seed changed from %d to %d during play, so the terrain is rebuilt."), *GetName(), Field->GetSeed(), Seed);
 		Chunks.Clear();
+		Megastructures.Reset();
 	}
 	else if (!HasAuthority())
 	{
@@ -253,6 +262,7 @@ void ARafWorldGenerator::Tick(float DeltaSeconds)
 		{
 			StreamingCountdown = StreamingInterval;
 			UpdateStreaming();
+			UpdateMegastructures();
 		}
 
 		Chunks.LaunchBuilds(Context, MaxBuildingChunks);
@@ -270,6 +280,100 @@ void ARafWorldGenerator::UpdateStreaming()
 	FRafTerrainWants Wants;
 	RafTerrainStreaming::FindWanted(Grid, Radii, Sources, [this](const FIntVector& Block) { return Chunks.IsBlockNear(Block); }, Wants);
 	Chunks.Apply(Wants, Radii.UsesFarChunks());
+}
+
+void ARafWorldGenerator::UpdateMegastructures()
+{
+	// Only the server spawns them, and only the first generator, so there's one registry. The world save restores what
+	// players changed in them before the first tick, but check anyway.
+	if (!HasAuthority() || !Field.IsValid() || !MegastructureClass || Find(GetWorld()) != this)
+	{
+		return;
+	}
+	const URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this);
+	const FRafMegastructures& Plan = Field->GetCaves().GetMegastructures();
+	if ((SaveSubsystem && SaveSubsystem->IsWaitingToApply()) || !Plan.IsEnabled())
+	{
+		return;
+	}
+
+	TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+	for (const FRafTerrainSource& Source : Sources)
+	{
+		if (!Plan.GetRoomsNear(Source.Location, MegastructureSpawnRadius, Near))
+		{
+			if (!bReportedRefusedRooms)
+			{
+				bReportedRefusedRooms = true;
+				const FIntVector& Cells = Plan.GetRegionCells();
+				UE_LOG(LogRaf, Warning, TEXT("%s %s: Megastructure Spawn Radius (%.0f m) takes in more than %lld megastructure regions of %d x %d x %d cave cells, so no room spawns. Make it smaller, or Megastructure Spacing bigger. This isn't reported again."),
+					RafWorld::MachineTag(GetWorld()), *GetName(), MegastructureSpawnRadius / 100.0, FRafMegastructures::MaxRegionsAtOnce, Cells.X, Cells.Y, Cells.Z);
+			}
+			continue;
+		}
+		for (const TSharedRef<const FRafMegastructures::FRegion>& Region : Near)
+		{
+			GetOrSpawnMegastructure(Region->Key);
+		}
+	}
+}
+
+ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector& Region)
+{
+	if (const TWeakObjectPtr<ARafMegastructure>* const Found = Megastructures.Find(Region); Found && Found->IsValid())
+	{
+		return Found->Get();
+	}
+	if (!HasAuthority() || !Field.IsValid() || !MegastructureClass)
+	{
+		return nullptr;
+	}
+	const TSharedRef<const FRafMegastructures::FRegion> Plan = Field->GetCaves().GetMegastructures().GetRegion(Region);
+	if (!Plan->HasRoom())
+	{
+		return nullptr;
+	}
+
+	const FTransform Transform = Plan->Room.GetTransform();
+	ARafMegastructure* const Spawned = GetWorld()->SpawnActorDeferred<ARafMegastructure>(MegastructureClass, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Spawned)
+	{
+		UE_LOG(LogRaf, Warning, TEXT("%s %s: couldn't spawn %s for megastructure region (%d, %d, %d)."), RafWorld::MachineTag(GetWorld()), *GetName(), *GetNameSafe(MegastructureClass), Region.X, Region.Y, Region.Z);
+		return nullptr;
+	}
+	Spawned->SetRegion(Region);
+	Spawned->FinishSpawning(Transform);
+	Megastructures.Add(Region, Spawned);
+
+	// What players changed goes in once it has begun play, as the world save restores actors: BeginPlay sets the
+	// defaults and Blueprint components exist, then the saved fields replace them. It's still this frame, so the state
+	// replicates with the spawn.
+	const FRafMegastructureState* const State = MegastructureStates.FindByPredicate([&Region](const FRafMegastructureState& Saved) { return Saved.Region == Region; });
+	if (State)
+	{
+		Spawned->ReadState(*State);
+	}
+
+	const FVector Floor = Plan->Room.GetFloor();
+	UE_LOG(LogRaf, Log, TEXT("%s %s: spawned %s for megastructure region (%d, %d, %d) at (%.0f, %.0f, %.0f), %.0f m under the ground%s."),
+		RafWorld::MachineTag(GetWorld()), *GetName(), *Spawned->GetName(), Region.X, Region.Y, Region.Z, Floor.X, Floor.Y, Floor.Z,
+		(Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0, State ? TEXT(", with what players changed in it") : TEXT(""));
+	return Spawned;
+}
+
+void ARafWorldGenerator::StoreMegastructureState(const ARafMegastructure& Megastructure)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	const FIntVector& Region = Megastructure.GetRegion();
+	FRafMegastructureState* State = MegastructureStates.FindByPredicate([&Region](const FRafMegastructureState& Saved) { return Saved.Region == Region; });
+	if (!State)
+	{
+		State = &MegastructureStates.AddDefaulted_GetRef();
+	}
+	Megastructure.WriteState(*State);
 }
 
 void ARafWorldGenerator::ReportFirstArea()

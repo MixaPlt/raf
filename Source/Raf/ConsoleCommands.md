@@ -5,10 +5,10 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 ## Using them
 
 - **Open the console** with the backtick key (`` ` ``) in a PIE window or a development build. Shipping builds have no console, and the commands and the Inventory and Save variables are compiled out of them.
-- **Variables** (`raf.<System>.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.Biomes.View` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
+- **Variables** (`raf.<System>.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugMegastructures`, `raf.Biomes.View` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
 - **Each PIE window's console acts for that window's player** and that window's world. So a command that reads "this machine" shows what that window's machine has, and one that says "host only" must run in the listen server's window.
 - **Drive every window from one console** with `raf.Debug.ExecOn <PIE instance> <command>`: instance 0 is the listen server's window, 1 the first client's, and so on.
-- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers` and `Verify`, `raf.Biomes.Rebuild`, `raf.Save.Info`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
+- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures` and `GoToMegastructure`, `raf.Biomes.Rebuild`, `raf.Save.Info`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
 
 ## Quick reference
 
@@ -42,12 +42,15 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.World.Debug` | Variable | Any | Draws this machine's terrain chunks. |
 | `raf.World.DebugCaves` | Variable | Any | Draws points just inside the cave walls around the local player. |
 | `raf.World.DebugCaveGraph` | Variable | Any | Draws the exact cave graph around the local player, where the caves look it up (1) or bent back into the world (2). |
+| `raf.World.DebugMegastructures` | Variable | Any | Draws the pockets the megastructure plan carves for rooms around the local player. |
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
 | `raf.World.ChunkHash [X Y [Z]]` | Command | Any | Builds a chunk and logs its mesh, shading and paint hashes. |
 | `raf.World.HashArea [Radius [X Y [Z]]] [seed=<Seed>] [chunk=<cm>]` | Command | Any | Builds every chunk around a point and logs mesh, shading and paint hashes of them all, with build times. |
-| `raf.World.TestCaveCells` | Command | Any | Checks the exact Voronoi cell clipper the cave cells come from, and that the caves' gathers agree. |
+| `raf.World.TestCaveCells` | Command | Any | Checks the exact Voronoi cell clipper the cave cells come from, that the caves' gathers agree, and a megastructure's pocket. |
 | `raf.World.Layers` | Command | Any | Logs what each layer of the terrain has built and kept. |
 | `raf.World.Verify` | Command | Any | Builds every piece the terrain's layers keep again and checks it matches. |
+| `raf.World.Megastructures [Radius]` | Command | Any | Logs the rooms the megastructure plan puts near the local player. |
+| `raf.World.GoToMegastructure [player index]` | Command | Host | Moves a player into the nearest planned room, spawning it first. |
 
 ## General
 
@@ -244,6 +247,10 @@ Draws orange points on a 6 m grid within 150 m of this window's view, in every d
 
 Draws the exact cave graph (the cave graph layer, see the World README's Layers) within 600 m of this window's view, through the rock. Edges are orange through rock, yellow along hall walls, cyan inside halls, red where cut at Max Reach and dark grey where erased (Cave Edge Erase Chance), which carve nothing; junctions are magenta, and sites white, blue when hollow and grey when they gave way to a neighbour. With `1` it draws the graph where the caves look it up, before the noise bends it into the tunnels, so it lies up to Cave Meander of a cell (about 90 m with `BP_WorldGenerator`) off the tunnels. With `2` it bends each edge back into the world in pieces of up to 20 m, so the edges run along the middle of the tunnels `raf.World.DebugCaves` outlines; the bend back takes a few rounds of search, so it's close rather than exact. The graph goes on above the ground, where it carves nothing. Building cells is slow the first time, so the graph is found again only when the view has moved 40 m, and turning it on deep underground can hitch for a moment. Both machines draw the same graph, since it comes from the seed.
 
+### `raf.World.DebugMegastructures` (0/1)
+
+Draws the pockets the megastructure plan carves for rooms (see the World README's Megastructures) within 4 km of this window's view, through the rock: green where this machine has the room, magenta where it doesn't yet, and grey where a room gave way to a closer neighbour's and carves nothing. A line on screen gives how many rooms there are, how many this machine has, and how far away the nearest is, in which region. The rooms are found again each time the view moves 100 m. Both machines draw the same boxes, since the plan comes from the seed; the server spawns rooms within Megastructure Spawn Radius of players, and clients get them through replication.
+
 ### `raf.World.Seed <seed>`
 
 The seed the server uses for the next new world, instead of the world generator's Fixed Seed or a random one. 0 (the default) means no override. A saved world keeps its own seed, and PIE continues the map's saved world by default, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_<map>`. Set it before starting PIE.
@@ -278,11 +285,11 @@ raf.Debug.ExecOn 1 raf.World.HashArea 30000 0 0
 
 ### `raf.World.TestCaveCells`
 
-Checks the exact Voronoi cell clipper the cave cells come from (`FRafVoronoiCell`) on four layouts of sites: a cubic lattice and a flat one, where every vertex is a tie between eight sites, coarse jitter, where ties come by chance, and jittered sites like the caves'. For the 27 middle sites of each it checks that each cell comes out the same, to the bit, whether its sites come nearest first, farthest first or by ID; that it's closed; that no site lies inside a vertex's sphere; that the lattices' cells have their exact volume; and that cells sharing a vertex agree on it. It logs a line per layout, with how many exact ties the IDs broke and how many cells failed each check. Then, on the world generator's settings and seed 526522012, it looks up the cave distance at 1,200 points around three of the hash baselines' places, each through the point's own gather of the cave graph, its 16 m block's share of a 256 m gather (as chunk builds take theirs) and the 256 m gather itself, and logs how many came out differently: any that do mean a gather or its filter misses an edge or a site. A last line says whether every case passed.
+Checks the exact Voronoi cell clipper the cave cells come from (`FRafVoronoiCell`) on four layouts of sites: a cubic lattice and a flat one, where every vertex is a tie between eight sites, coarse jitter, where ties come by chance, and jittered sites like the caves'. For the 27 middle sites of each it checks that each cell comes out the same, to the bit, whether its sites come nearest first, farthest first or by ID; that it's closed; that no site lies inside a vertex's sphere; that the lattices' cells have their exact volume; and that cells sharing a vertex agree on it. It logs a line per layout, with how many exact ties the IDs broke and how many cells failed each check. Then, on the world generator's settings and seed 526522012, it looks up the cave distance at 1,200 points around three of the hash baselines' places, each through the point's own gather of the cave graph, its 16 m block's share of a 256 m gather (as chunk builds take theirs) and the 256 m gather itself, and logs how many came out differently: any that do mean a gather or its filter misses an edge or a site. Then, around the planned room nearest a point a kilometre under (0, 0), it checks 600 points in and around the room's pocket: that those inside are carved, that those up to 4 m outside are rock, and that each comes out the same through the three gathers. Its line gives the room's region and floor; the World README's fifth hash baseline is centered on that room's pocket, 4.5 m above the floor. A last line says whether every case passed.
 
 ### `raf.World.Layers`
 
-Logs each layer of this machine's terrain (see the World README's Layers): how many pieces it keeps and the memory they take, how many it has built and how long those builds took in all, on whichever threads built them, less the time they spent building or waiting for earlier layers' pieces (which those layers count, so the times add up), how many reads its cache served without a build, how many waited for another thread that was building the same piece and for how long, how often the cache was emptied for growing past its limit, and what's particular to its pieces: for the cave cells, their faces, vertices, sites read, farthest vertex and truncated cells, and for the cave graph, its edges by kind. A piece being built is built once, so a layer has built more pieces than it keeps only when its cache has been emptied (`raf.World.Verify`'s fresh builds don't count). The line starts with the seed and the terrain recipe's hash, which leaves out the seed and must be the same on every machine; each machine also logs it, as `terrain recipe <hash>`, when it starts generating.
+Logs each layer of this machine's terrain (see the World README's Layers): how many pieces it keeps and the memory they take, how many it has built and how long those builds took in all, on whichever threads built them, less the time they spent building or waiting for earlier layers' pieces (which those layers count, so the times add up), how many reads its cache served without a build, how many waited for another thread that was building the same piece and for how long, how often the cache was emptied for growing past its limit, and what's particular to its pieces: for the megastructure plan, the regions' size, how many hold a room or placed one that gave way, and the rock a cell needs for a room; for the cave cells, their faces, vertices, sites read, farthest vertex and truncated cells; and for the cave graph, its edges by kind. A piece being built is built once, so a layer has built more pieces than it keeps only when its cache has been emptied (`raf.World.Verify`'s fresh builds don't count). The line starts with the seed and the terrain recipe's hash, which leaves out the seed and must be the same on every machine; each machine also logs it, as `terrain recipe <hash>`, when it starts generating.
 
 ```
 raf.Debug.ExecOn 0 raf.World.Layers
@@ -291,7 +298,25 @@ raf.Debug.ExecOn 1 raf.World.Layers
 
 ### `raf.World.Verify`
 
-Builds every piece the layers of this machine's terrain keep again from scratch, without touching their caches, and compares each with the kept one. All matching means the pieces depend only on their inputs; a mismatch logs a warning naming the pieces, and means a piece depends on more, such as the thread or the order it was built in. Layers are checked earliest first, since a layer reads the ones before it. Then it checks what kept pieces must agree on among themselves: that the kept cave cells agree on every vertex they share (the same four sites, at the same position to the bit, each pair of cells that doesn't named once) and that none had a clipper error (a flat or inside-out vertex made while clipping, or a site that cut every vertex). A problem there logs a warning too, and means a bug in how the pieces are built, such as in the cell clipper or its search, not that they depend on the thread or the order. Pieces dropped when a cache was emptied can't be checked, and the line says when that happened. Run it after playing a while, when the caches are full: chunk builds fill the cave sites, cells and graph, and `raf.World.HashArea` checks its own.
+Builds every piece the layers of this machine's terrain keep again from scratch, without touching their caches, and compares each with the kept one. All matching means the pieces depend only on their inputs; a mismatch logs a warning naming the pieces, and means a piece depends on more, such as the thread or the order it was built in. Layers are checked earliest first, since a layer reads the ones before it. Then it checks what kept pieces must agree on among themselves: that the kept cave cells agree on every vertex they share (the same four sites, at the same position to the bit, each pair of cells that doesn't named once) and that none had a clipper error (a flat or inside-out vertex made while clipping, or a site that cut every vertex). A problem there logs a warning too, and means a bug in how the pieces are built, such as in the cell clipper or its search, not that they depend on the thread or the order. Pieces dropped when a cache was emptied can't be checked, and the line says when that happened. Run it after playing a while, when the caches are full: chunk builds fill the megastructure plan and the cave sites, cells and graph, and `raf.World.HashArea` checks its own.
+
+### `raf.World.Megastructures [Radius]`
+
+Logs the rooms the megastructure plan puts within Radius cm (500000, 5 km, by default) of the local player's pawn, or its view without one, nearest first, at most 20: each room's region, where its floor is, how far under the ground and how far away, and whether this machine has the room. Both machines list the same rooms, since the plan comes from the seed. Refuses a radius that takes in more than 4,096 regions.
+
+```
+raf.Debug.ExecOn 0 raf.World.Megastructures
+raf.Debug.ExecOn 1 raf.World.Megastructures 1000000
+```
+
+### `raf.World.GoToMegastructure [player index]`
+
+Host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. It searches up to 12 km away; farther would read too many regions. Rooms are sealed in rock for now, so this or `raf.Debug.Noclip` is how players reach them. It refuses a player in noclip, who has no character on the server: run `raf.Debug.Noclip` with their index first. It moves the server's copy of the character, and a client's follows through movement correction.
+
+```
+raf.Debug.ExecOn 0 raf.World.GoToMegastructure
+raf.Debug.ExecOn 0 raf.World.GoToMegastructure 1
+```
 
 ## Engine commands used in testing
 

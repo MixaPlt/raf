@@ -155,6 +155,11 @@ bool FRafCaveSites::FindNearest(const FVector& Point, double MaxDistance, FCellS
 
 FRafCaveSites::FSite FRafCaveSites::BuildSite(const FInt64Vector& Cell) const
 {
+	return BuildRawSite(Cell);
+}
+
+FRafCaveSites::FSite FRafCaveSites::BuildRawSite(const FInt64Vector& Cell) const
+{
 	FSite Site;
 
 	// Lattice

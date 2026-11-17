@@ -4,7 +4,8 @@
 #include "RafTerrainSettings.generated.h"
 
 /**
- *  Tunables for the generated terrain: hills and mountains for the ground, and the caves carved through it.
+ *  Tunables for the generated terrain: hills and mountains for the ground, the caves carved through it, and the
+ *  megastructures in the caves.
  *  ARafWorldGenerator holds one. Every machine builds the terrain from these settings and the replicated seed,
  *  so they must be the same on every machine: set them in the generator's Blueprint or in the level, never
  *  per machine or during play.
@@ -137,4 +138,33 @@ struct FRafTerrainSettings
 	/** Rounds the edges where tunnels open onto the ground */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="0"))
 	float CaveEdgeRounding = 200.0f;
+
+	/**
+	 *  Whether the caves hold megastructures. For now there is one kind: a small room with a sliding door, standing at the
+	 *  point of a solid cave cell in a pocket of rock carved to fit it, sealed until tunnels lead to rooms. Needs Caves.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures")
+	bool bMegastructures = true;
+
+	/**
+	 *  Size of the regions the caves are divided into for megastructures, each holding at most one, so roughly how far
+	 *  apart they are. A region is a whole number of cave cells, the nearest to this along each axis, so each cell
+	 *  belongs to one region. A room closer than half a region to a neighbouring region's room gives way when that
+	 *  room ranks higher.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(Units="cm", ClampMin="10000", ClampMax="10000000"))
+	float MegastructureSpacing = 200000.0f;
+
+	/** Share of the regions that try to hold a megastructure. A region also goes without one when no cell it tries has room for it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(ClampMin="0", ClampMax="1"))
+	float MegastructureChance = 1.0f;
+
+	/**
+	 *  Size of the pocket of rock carved around a room, along the room's length (X), width (Y) and height: a box with
+	 *  flat walls, centered on its cave cell's point, with the room standing on its floor. Keep it at least one Cell
+	 *  Size bigger than the room on every side and above it, or rock shows inside the room. A cell takes a room only
+	 *  where this pocket, the widest tunnels and the bend still leave rock between them.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(Units="cm", ClampMin="100"))
+	FVector MegastructurePocketSize = FVector(2100.0, 1500.0, 900.0);
 };

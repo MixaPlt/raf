@@ -7,12 +7,14 @@
 #include "RafTerrainGrid.h"
 #include "RafTerrainStreaming.h"
 #include "RafTerrainSurfaces.h"
+#include "RafMegastructure.h"
 #include "RafWorldDebug.h"
 #include "RafWorldRecipe.h"
 #include "RafWorldGenerator.generated.h"
 
 class UMaterialInterface;
 class URafBiomeLibrary;
+class URafSaveComponent;
 
 /**
  *  Generates the endless, static terrain at runtime from a seed. Place one in a level, as the Blueprint
@@ -33,7 +35,9 @@ class URafBiomeLibrary;
  *  - RafTerrainChunkComponent turns finished chunks into Static components with names every machine agrees on.
  *  - FRafTerrainSurfaces compiles the Biome Library and gives the terrain material the surface table. See
  *    Source/Raf/Biomes/README.md.
- *  - FRafWorldDebugViews draws raf.World.Debug and raf.World.DebugCaves.
+ *  - On the server, it spawns the megastructures that the field's megastructure plan puts near players
+ *    (ARafMegastructure), and keeps what players change in them for the world save, through its Raf Save.
+ *  - FRafWorldDebugViews draws the world's debug views (raf.World.Debug and the others in RafWorldDebug).
  */
 UCLASS(Abstract)
 class ARafWorldGenerator : public AActor
@@ -43,6 +47,10 @@ class ARafWorldGenerator : public AActor
 	/** Static root that the static terrain chunks attach to. The generator itself never moves. */
 	UPROPERTY(VisibleAnywhere, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<USceneComponent> Root;
+
+	/** Saves what players changed in the megastructures with the world, on the server; not the transform, which never changes */
+	UPROPERTY(VisibleAnywhere, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafSaveComponent> Save;
 
 public:
 
@@ -135,6 +143,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Generation", meta=(Units="s", ClampMin="0.02"))
 	float StreamingInterval = 0.2f;
 
+	/**
+	 *  What the server spawns where the megastructure plan puts a room (Megastructures in the terrain settings). Its
+	 *  origin stands on the middle of its pocket's floor, and it must fit inside Megastructure Pocket Size, or rock
+	 *  shows inside it. Saved worlds get the class set here, since only what players changed in a room is saved.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Megastructures")
+	TSubclassOf<ARafMegastructure> MegastructureClass;
+
+	/**
+	 *  Distance from a player or vehicle within which the server spawns the planned rooms, which stay once spawned. Keep
+	 *  it at least the clients' Generation Radius plus Unload Margin, so no player sees an empty pocket.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Megastructures", meta=(Units="cm", ClampMin="0"))
+	float MegastructureSpawnRadius = 60000.0f;
+
 	/** Returns the seed the terrain is built from, or 0 until the server's seed has arrived */
 	UFUNCTION(BlueprintPure, Category="World")
 	int32 GetSeed() const { return Seed; }
@@ -162,6 +185,16 @@ public:
 
 	/** Returns the first world generator in World, or null */
 	static ARafWorldGenerator* Find(const UWorld* World);
+
+	/**
+	 *  On the server, returns the megastructure standing in the megastructure plan's region Region, spawning it first,
+	 *  with what players changed in it, when the plan has a room there. Null on clients, before the seed, and where
+	 *  the plan has no room.
+	 */
+	ARafMegastructure* GetOrSpawnMegastructure(const FIntVector& Region);
+
+	/** On the server, keeps the saved state of Megastructure's components under its region, for the world save */
+	void StoreMegastructureState(const ARafMegastructure& Megastructure);
 
 	/** Adds finished chunks, works out which chunks are needed, and starts building them */
 	virtual void Tick(float DeltaSeconds) override;
@@ -206,6 +239,9 @@ private:
 	/** Lists this machine's sources, works out what they want, and brings the chunks in line */
 	void UpdateStreaming();
 
+	/** On the server, spawns the planned megastructures within Megastructure Spawn Radius of the sources */
+	void UpdateMegastructures();
+
 	/** Logs, once per seed, when the terrain around the players is first ready */
 	void ReportFirstArea();
 
@@ -245,4 +281,14 @@ private:
 
 	/** Whether the log has said that the terrain around the players is ready */
 	bool bReportedFirstArea = false;
+
+	/** Whether this generator has logged that Megastructure Spawn Radius takes in too many regions, which it does once */
+	bool bReportedRefusedRooms = false;
+
+	/** The megastructures this server spawned, by region; they stay for the rest of play */
+	TMap<FIntVector, TWeakObjectPtr<ARafMegastructure>> Megastructures;
+
+	/** What players changed in megastructures, by region, which the world save keeps through Save */
+	UPROPERTY(SaveGame)
+	TArray<FRafMegastructureState> MegastructureStates;
 };

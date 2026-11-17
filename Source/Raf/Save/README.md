@@ -7,7 +7,7 @@ The world save: the host's world keeps its state between sessions. Vehicles stay
 | File | What it is |
 |---|---|
 | `RafSaveSubsystem` | `URafSaveSubsystem`, a game instance subsystem: opens a world, restores it, keeps player records, gathers the world and writes the file. `ARafGameMode` drives it. |
-| `RafSaveComponent` | `URafSaveComponent` ("Raf Save"): put it on an actor to save that actor with the world. `ARafVehicle` and `ARafItemDrop` have one as `Save`. |
+| `RafSaveComponent` | `URafSaveComponent` ("Raf Save"): put it on an actor to save that actor with the world. `ARafVehicle` and `ARafItemDrop` have one as `Save`, and so does `ARafWorldGenerator`, without its transform, for the megastructures' state. |
 | `RafSaveable` | `IRafSaveable`, with `OnRafLoaded`: the hook objects use to react after the save restored their fields. |
 | `RafWorldSaveGame` | `URafWorldSaveGame`, the save object (a `USaveGame`), and the functions that write and read an object's SaveGame fields. |
 | `RafSaveTypes` | The records in it: `FRafSaveId`, `FRafSavedActor`, `FRafSavedObject`, `FRafSavedPlayer`, `FRafWorldInfo` (what the main menu shows about a world), and `ERafSaveVersion`. |
@@ -51,6 +51,7 @@ Nothing new replicates.
 | Placed actors with a Raf Save that were destroyed (picked-up drops) | their names | destroyed again on load |
 | Players | position, view direction, the pawn's SaveGame fields (Inventory and Hotbar) | player key, see "Players" |
 | The world generator's terrain | its seed: the terrain is built from the seed alone | `ARafWorldGenerator::ChooseSeed` takes the saved seed before any other |
+| Megastructures (`Source/Raf/World`) | not the rooms themselves, which the generator spawns where the plan puts them: what players changed in each, the SaveGame fields of its components, kept by the generator in its own SaveGame field | the room's region in the megastructure plan, then each component by name |
 
 The SaveGame fields so far:
 
@@ -62,7 +63,8 @@ The SaveGame fields so far:
 | `ThrustFraction` | `URafThrusterComponent` |
 | `Links` | `URafVehiclePartsComponent` (with `FRafVehicleLink`'s fields) |
 | `bInteractionEnabled` | `URafInteractableComponent` |
-| `bIsOn` | `URafToggleInteractableComponent` (the greybox door) |
+| `bIsOn` | `URafToggleInteractableComponent` (the greybox doors) |
+| `MegastructureStates` | `ARafWorldGenerator` (with `FRafMegastructureState`'s `Region` and `Parts`, and `FRafMegastructurePartState`'s `Component` and `Fields`) |
 
 Not saved: settings (saved per PC already, see `Source/Raf/Settings`), UI state, the open container, sessions, and the test motion component's drift.
 
@@ -85,6 +87,7 @@ The engine spawns the host's pawn before `BeginPlay`, so the order is:
    - restores the placed actors' records
    - spawns the spawned actors again: deferred, with the actor's own fields set before it finishes spawning, as Expose on Spawn values are
    - restores transforms (a teleport), velocities and fields, then calls `IRafSaveable::OnRafLoaded` on what it restored, and broadcasts the Raf Save's `OnLoaded`
+   - restores the world generator's record with the rest of the placed actors, megastructures' state included. The generator spawns megastructures later, on its ticks; each gets its region's state right after it begins play, in the frame it's spawned, then `OnRafLoaded` on what was restored, the same order as here.
 4. The waiting players start: `RestartPlayer` spawns a returning player at their saved place, or relative to their vehicle's current transform when they were aboard, and `ApplyPlayer` restores their inventories and view. The boarding volume boards them as usual. A player with no record starts at a Player Start with starting items, as before.
 
 **Waiting for ground.** In a level with a world generator, the terrain is built after play starts, and its collision cooks a little later still. So restored characters, and physics bodies with gravity such as drops, are held still until there's ground under them:
@@ -128,10 +131,11 @@ The server holds a client's character, and the client's own movement follows thr
   - the item assets in inventories and drops, by path
   - the classes of spawned actors, by path
   - SaveGame field names
-  - component names and mounts
+  - component names and mounts, megastructures' components included
   - placed actors' names in the level
 
   Renaming or moving any of them drops that state from existing saves, unless a `[CoreRedirects]` entry covers it (assets, classes, fields). Component and actor names have no redirects.
+- **Megastructures' state follows their region.** A change to the megastructure plan, such as another Megastructure Spacing or cave cell size, gives regions other rooms, and a saved state then goes to whatever room its region holds, or to none.
 
 ## Making content
 
@@ -186,7 +190,7 @@ The user chose the designs below on 2026-11-08.
   - **A generator version** that warns when code has changed the terrain's shape. `FRafWorldRecipe` (`Source/Raf/World`) now holds what a world's terrain is generated from, `GeneratorVersion` included, so saving it would cover both this and the settings above. Chunk builds still take their layout from the generator's grid, so a loaded recipe would have to set the grid too.
   - **Holding new players** until the ground exists, not only restored ones (the World README's "Holding players until the ground exists").
   - **Drops nobody is near** are stored with their chunk when it unloads, and come back when it loads.
-  - **Chunk patches** cover generated objects only, since the terrain stays static: what players took or changed, under IDs the generator hands out per chunk.
+  - **Chunk patches** cover generated objects only, since the terrain stays static: what players took or changed, under IDs the generator hands out per chunk. Megastructures are the first: the generator keeps their state under their region (see What's saved).
 - **Seamless travel** keeps no records yet (`InitSeamlessTravelPlayer`).
 - **Steam Cloud** (Steamworks Auto-Cloud on the `Worlds` folder), save thumbnails, compression, and region files for big worlds.
 - **Attachments mounted during play** need their class and mount in the record.

@@ -22,9 +22,10 @@ namespace RafTerrainCavesPrivate
 	}
 }
 
-FRafTerrainCaves::FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed)
+FRafTerrainCaves::FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed, TFunction<double(double, double)> GroundHeight)
 	: Settings(InSettings)
 	, Sites(InSettings, BaseSeed)
+	, Megastructures(InSettings, Sites, *this, MoveTemp(GroundHeight), RafTerrainNoise::Mix(BaseSeed + 11))
 	, CaveCells(Sites)
 	, CaveGraph(CaveCells, InSettings.CaveEdgeEraseChance, RafTerrainNoise::Mix(BaseSeed + 10))
 {
@@ -188,6 +189,19 @@ void FRafTerrainCaves::GatherGraph(const FVector& Min, const FVector& Max, FGrap
 			Added.FaceCount = OutGraph.Faces.Num() - Added.FirstFace;
 		}
 	}
+
+	// A pocket farther than EdgeReach from every point of the box is farther than the caves ever measure there, so it
+	// can't come nearest. Pockets are measured in the world, so the box isn't bent.
+	const double PocketReach = EdgeReach + RafTerrainCavesPrivate::SegmentBoundSlack;
+	if (!Megastructures.GatherPockets(FBox(Min - FVector(PocketReach), Max + FVector(PocketReach)), OutGraph.Pockets))
+	{
+		ReportRefusedGather(FString::Printf(TEXT("would read more than %lld megastructure regions"), FRafMegastructures::MaxRegionsAtOnce), Min, Max);
+		OutGraph = FGraphCells();
+		OutGraph.Min = Min;
+		OutGraph.Max = Max;
+		return;
+	}
+
 	SortByBound(OutGraph.Edges, Center, HalfDiagonal);
 	OutGraph.bGathered = true;
 }
@@ -209,6 +223,7 @@ void FRafTerrainCaves::FilterGraph(const FGraphCells& Whole, const FVector& Min,
 	OutGraph.Edges.Reset();
 	OutGraph.Sites.Reset();
 	OutGraph.Faces.Reset();
+	OutGraph.Pockets.Reset();
 	OutGraph.Min = Min;
 	OutGraph.Max = Max;
 	OutGraph.bGathered = Whole.bGathered;
@@ -234,6 +249,17 @@ void FRafTerrainCaves::FilterGraph(const FGraphCells& Whole, const FVector& Min,
 		}
 	}
 	SortByBound(OutGraph.Edges, Center, HalfDiagonal);
+
+	// GatherGraph's pockets for the smaller box, which Whole holds since the box lies inside Whole's
+	const double PocketReach = EdgeReach + RafTerrainCavesPrivate::SegmentBoundSlack;
+	const FBox PocketBox(Min - FVector(PocketReach), Max + FVector(PocketReach));
+	for (const FRafMegastructures::FPocket& Pocket : Whole.Pockets)
+	{
+		if (FBox(Pocket.Center - Pocket.HalfSize, Pocket.Center + Pocket.HalfSize).Intersect(PocketBox))
+		{
+			OutGraph.Pockets.Add(Pocket);
+		}
+	}
 
 	// The center needn't be a bent point of Whole's box, so its nearest in Whole may be farther than its true nearest.
 	// That only widens the radius, which keeps every site a bent point of this box can be nearest to.
@@ -352,5 +378,21 @@ double FRafTerrainCaves::GetDistance(const FVector& Position, double GroundHeigh
 		HollowDistance = Nearest->bHollow ? -NearestFace : NearestFace;
 	}
 
-	return Compose(Position, Bent, Depth, Band, EdgeDistance, HollowDistance, OutTerm);
+	double Distance = Compose(Position, Bent, Depth, Band, EdgeDistance, HollowDistance, OutTerm);
+
+	// The megastructures' pockets, measured in the world, so their walls stay flat and their floors level. Compose never
+	// gives more than EdgeReach, and Graph holds every pocket within that of its box, so the box makes no difference.
+	for (const FRafMegastructures::FPocket& Pocket : Graph.Pockets)
+	{
+		const double PocketDistance = FRafMegastructures::GetPocketDistance(Position, Pocket);
+		if (PocketDistance < Distance)
+		{
+			Distance = PocketDistance;
+			if (OutTerm)
+			{
+				*OutTerm = ERafCaveTerm::Megastructure;
+			}
+		}
+	}
+	return Distance;
 }

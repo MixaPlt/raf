@@ -116,6 +116,14 @@ public:
 	 */
 	FSite BuildSite(const FInt64Vector& Cell) const;
 
+	/**
+	 *  Works the site of the lattice cell at Cell out through the stages that come before any that reads another layer:
+	 *  Lattice, Spacing and Hollow, which are pure functions of the cell, the settings and the seed. The megastructure
+	 *  plan reads these, so a later stage of this layer that clears points around megastructures can read the plan.
+	 *  The same as BuildSite while this layer has no such stage.
+	 */
+	FSite BuildRawSite(const FInt64Vector& Cell) const;
+
 	//~ Begin IRafWorldLayer
 	virtual const TCHAR* GetName() const override { return TEXT("Cave sites"); }
 	virtual FRafLayerStats GetStats() const override;
