@@ -47,7 +47,7 @@ Nothing new replicates.
 | Thing | Saved | Found again by |
 |---|---|---|
 | Actors with a Raf Save | transform, and the root's velocities when it simulates physics; the SaveGame fields of the actor and its components | placed in the level: name. Spawned during play: an ID, and the actor is spawned again from its class |
-| Actors attached to those, without a Raf Save of their own (vehicle attachments) | SaveGame fields of the actor and its components | `<mount>` and `<mount>.<component>`, like part IDs: `LeftEngine.Thruster` |
+| Actors attached to those, without a Raf Save of their own (vehicle attachments), pawns too, unless a player controls them at the time | SaveGame fields of the actor and its components | `<mount>` and `<mount>.<component>`, like part IDs: `LeftEngine.Thruster` |
 | Placed actors with a Raf Save that were destroyed (picked-up drops) | their names | destroyed again on load |
 | Players | position, view direction, the pawn's SaveGame fields (Inventory and Hotbar) | player key, see "Players" |
 | The world generator's terrain | its seed: the terrain is built from the seed alone | `ARafWorldGenerator::ChooseSeed` takes the saved seed before any other |
@@ -87,7 +87,7 @@ The engine spawns the host's pawn before `BeginPlay`, so the order is:
    - restores the placed actors' records
    - spawns the spawned actors again: deferred, with the actor's own fields set before it finishes spawning, as Expose on Spawn values are
    - restores transforms (a teleport), velocities and fields, then calls `IRafSaveable::OnRafLoaded` on what it restored, and broadcasts the Raf Save's `OnLoaded`. Each saved object goes to the first object with its key, as only the first was saved, and a saved key that finds nothing is logged and dropped at the next save.
-   - restores the world generator's record with the rest of the placed actors, megastructures' states included, and the generator's `OnRafLoaded` spawns every megastructure the world had spawned, so they stand before the spawned actors players left in them are restored. Each gets its state right after it begins play, then `OnRafLoaded` on what was restored, the same order as here (`ReadActorState`).
+   - restores the world generator's record with the rest of the placed actors, megastructures' states included, and the generator's `OnRafLoaded` spawns every megastructure the world had spawned, so they stand before the spawned actors players left in them are restored. Each gets its state right after it begins play, then `OnRafLoaded` on what was restored, the same order as here (`ReadActorState`). Last, the Raf Save of each attached actor restored broadcasts `OnLoaded`: those have no records, so this is their restore.
 4. The waiting players start: `RestartPlayer` spawns a returning player at their saved place, or relative to their vehicle's current transform when they were aboard, and `ApplyPlayer` restores their inventories and view. The boarding volume boards them as usual. A player with no record starts at a Player Start with starting items, as before.
 
 **Waiting for ground.** In a level with a world generator, the terrain is built after play starts, and its collision cooks a little later still. So restored characters, and physics bodies with gravity such as drops, are held still until there's ground under them:
@@ -142,8 +142,9 @@ The server holds a client's character, and the client's own movement follows thr
 
 - **Save an actor:** add a **Raf Save** component (Components panel, or `CreateDefaultSubobject` in C++). Its transform is saved unless **Save Transform** is off, and so are the SaveGame fields of the actor, its components and its attachments.
 - **Save a field:** tick SaveGame in a Blueprint variable's advanced details, or add `SaveGame` to a C++ `UPROPERTY`. Mark replicated state, not derived or cosmetic state.
-- **React to a load:** bind the Raf Save's **On Loaded** in the actor's graph, or implement `IRafSaveable` (`OnRafLoaded`) on the actor or component. Do there what the RepNotify does on clients.
-- **Don't put a Raf Save on a player's pawn:** pawns are saved with their players, and a Raf Save on a player-controlled pawn is ignored.
+- **React to a load:** bind the Raf Save's **On Loaded** in the actor's graph, or implement `IRafSaveable` (`OnRafLoaded`) on the actor or component. Do there what the RepNotify does on clients. Both also run for an actor attached to a megastructure, when the megastructure's state comes back.
+- **Don't put a Raf Save on a player's pawn:** a player's pawn is saved with its player, and a Raf Save on a player-controlled pawn is ignored.
+- **Attaching a character,** as a seat or helm might: the save leaves out pawns only while a player controls them. A player's character that nobody possesses at a save would then be saved with what it's attached to, as well as with its player: one left behind in `raf.Debug.Noclip`, or the host's at the closing save. Nothing attaches characters yet. The first thing that does should widen `IsPlayerPawn` in `RafSaveSubsystem.cpp` to cover them.
 - **Spawned actors** are saved when they have a Raf Save and are spawned on the server. Give each attachment its own mount, since two attachments on one component share a key and only the first is kept.
 
 ## Testing

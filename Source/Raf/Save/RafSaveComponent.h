@@ -29,7 +29,11 @@ class URafSaveComponent : public UActorComponent
 
 public:
 
-	/** Called on the server after the world save restored the actor, once its SaveGame fields are back */
+	/**
+	 *  Called on the server after the world save restored the actor, once its SaveGame fields are back and its load
+	 *  hooks (IRafSaveable) have run. An actor attached to a megastructure, such as a container in a room, is restored
+	 *  with the megastructure instead, and this is called then (URafSaveSubsystem::ReadActorState).
+	 */
 	UPROPERTY(BlueprintAssignable, Category="Save")
 	FRafSaveLoadedSignature OnLoaded;
 

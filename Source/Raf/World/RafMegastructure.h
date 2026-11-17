@@ -23,10 +23,10 @@ struct FRafMegastructureState
 	TArray<uint8> Fields;
 
 	/**
-	 *  The SaveGame fields of its components and of the actors attached to it, such as containers or switches, those
-	 *  with a Raf Save of their own included, by key: a component's name, an attached actor's mount, and that actor's
-	 *  components after it (Mount.Component). Only actors the megastructure's class makes again, each on a mount of its
-	 *  own, get theirs back.
+	 *  The SaveGame fields of its components and of the actors attached to it, such as containers, switches or
+	 *  creatures, those with a Raf Save of their own included, but not pawns that players control, by key: a
+	 *  component's name, an attached actor's mount, and that actor's components after it (Mount.Component). Only actors
+	 *  the megastructure's class makes again, each on a mount of its own, get theirs back.
 	 */
 	UPROPERTY(SaveGame)
 	TArray<FRafSavedObject> Objects;
@@ -74,9 +74,10 @@ public:
 
 	/**
 	 *  Restores State's fields into it, its components and the actors attached to it, then runs IRafSaveable's
-	 *  OnRafLoaded on it and on each restored object, as the world save does for the actors it restores
-	 *  (URafSaveSubsystem::ReadActorState). The world generator calls it on the server right after FinishSpawning, once
-	 *  BeginPlay has set the defaults and attached actors exist, in the same frame, so the state replicates with the spawn.
+	 *  OnRafLoaded on it and on each restored object, and broadcasts OnLoaded on the Raf Saves of the restored attached
+	 *  actors that have one, as the world save does for the actors it restores (URafSaveSubsystem::ReadActorState). The
+	 *  world generator calls it on the server right after FinishSpawning, once BeginPlay has set the defaults and
+	 *  attached actors exist, in the same frame, so the state replicates with the spawn.
 	 */
 	void ReadState(const FRafMegastructureState& State);
 

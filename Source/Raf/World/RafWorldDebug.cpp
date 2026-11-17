@@ -1720,12 +1720,14 @@ namespace RafWorldDebug
 
 	/**
 	 *  Checks that a megastructure's state comes back the way the world generator saves it: two megastructures of
-	 *  Megastructure Class, one attached to the other, with every toggle in both turned on, written out
+	 *  Megastructure Class, one attached to the other, and a pawn attached to the outer one on a mount of its own, with
+	 *  every toggle in both megastructures turned on and the pawn's Can Be Damaged turned off, written out
 	 *  (ARafMegastructure::WriteState), destroyed, spawned again, attached again and read back (ReadState). Every toggle
-	 *  must come back on, with its load hook run, which moves the greybox room's door. The attached one has a Raf Save of
-	 *  its own, as a container would, so the state must take it in, and the save must leave it to the outer one once that
-	 *  is registered as saved by another. The state goes through a SaveGame archive in between, as the world save writes
-	 *  it. Needs a game that has begun play.
+	 *  must come back on, with its load hook run, which moves the greybox room's door, and the pawn's field must come
+	 *  back. The attached megastructure and the pawn have a Raf Save of their own, as a container and a creature would,
+	 *  so the state must take them in, the save must leave them to the outer one once that is registered as saved by
+	 *  another, and each Raf Save's OnLoaded must be broadcast once. The state goes through a SaveGame archive in
+	 *  between, as the world save writes it. Needs a game that has begun play.
 	 */
 	void TestMegastructureState(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
@@ -1748,49 +1750,94 @@ namespace RafWorldDebug
 
 		// far above the seafloor, where nothing else is; outside the plan, so they report nothing to the generator
 		const FVector Place(0.0, 0.0, 5000000.0);
-		// the inner one also saves on its own, as a container with an inventory would, so the outer's state must take it in
-		const auto SpawnPair = [World, Class, &Place](ARafMegastructure*& OutOuter, ARafMegastructure*& OutInner)
+
+		// What a megastructure's state covers: the megastructure, one attached to it that also saves on its own, as a
+		// container with an inventory would, and a pawn no player controls, with a Raf Save of its own, as a creature might
+		struct FTestSet
 		{
-			OutOuter = SpawnTestMegastructure(*World, Class, Place);
-			OutInner = SpawnTestMegastructure(*World, Class, Place + FVector(0.0, 0.0, 2000.0));
-			if (OutOuter && OutInner)
-			{
-				OutInner->AttachToActor(OutOuter, FAttachmentTransformRules::KeepWorldTransform);
-				if (!OutInner->FindComponentByClass<URafSaveComponent>())
-				{
-					NewObject<URafSaveComponent>(OutInner, TEXT("Save"))->RegisterComponent();
-				}
-			}
+			ARafMegastructure* Outer = nullptr;
+			ARafMegastructure* Inner = nullptr;
+			APawn* Pawn = nullptr;
 		};
-		const auto GetToggles = [](ARafMegastructure* Outer, ARafMegastructure* Inner)
+		const auto SpawnSet = [World, Class, &Place]()
+		{
+			FTestSet Set;
+			Set.Outer = SpawnTestMegastructure(*World, Class, Place);
+			Set.Inner = SpawnTestMegastructure(*World, Class, Place + FVector(0.0, 0.0, 2000.0));
+			if (!Set.Outer || !Set.Inner)
+			{
+				return Set;
+			}
+			Set.Inner->AttachToActor(Set.Outer, FAttachmentTransformRules::KeepWorldTransform);
+			if (!Set.Inner->FindComponentByClass<URafSaveComponent>())
+			{
+				NewObject<URafSaveComponent>(Set.Inner, TEXT("Save"))->RegisterComponent();
+			}
+
+			// on a mount of the outer one's own, as a megastructure's class would make it, so the pawn has a key of its own
+			USceneComponent* const Mount = NewObject<USceneComponent>(Set.Outer, TEXT("TestPawnMount"));
+			Mount->RegisterComponent();
+			Mount->AttachToComponent(Set.Outer->GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+			FActorSpawnParameters Parameters;
+			Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Set.Pawn = World->SpawnActor<APawn>(APawn::StaticClass(), Place, FRotator::ZeroRotator, Parameters);
+			if (Set.Pawn)
+			{
+				// a plain pawn has no root, which attaching needs
+				USceneComponent* const PawnRoot = NewObject<USceneComponent>(Set.Pawn, TEXT("Root"));
+				Set.Pawn->SetRootComponent(PawnRoot);
+				PawnRoot->RegisterComponent();
+				Set.Pawn->AttachToComponent(Mount, FAttachmentTransformRules::KeepRelativeTransform);
+				NewObject<URafSaveComponent>(Set.Pawn, TEXT("Save"))->RegisterComponent();
+			}
+			return Set;
+		};
+		const auto GetToggles = [](const FTestSet& Set)
 		{
 			TArray<URafToggleInteractableComponent*> Toggles;
-			for (ARafMegastructure* const Megastructure : { Outer, Inner })
+			for (ARafMegastructure* const Megastructure : { Set.Outer, Set.Inner })
 			{
 				TInlineComponentArray<URafToggleInteractableComponent*> Found(Megastructure);
 				Toggles.Append(Found);
 			}
 			return Toggles;
 		};
-		const auto DestroyPair = [](ARafMegastructure* Outer, ARafMegastructure* Inner)
+		const auto DestroySet = [](const FTestSet& Set)
 		{
-			for (ARafMegastructure* const Megastructure : { Inner, Outer })
+			for (AActor* const Actor : TArray<AActor*, TInlineAllocator<3>>{ Set.Pawn, Set.Inner, Set.Outer })
 			{
-				if (IsValid(Megastructure))
+				if (IsValid(Actor))
 				{
-					Megastructure->Destroy();
+					Actor->Destroy();
 				}
 			}
 		};
+		// a Raf Save's OnLoaded toggles a probe, so a broadcast shows; a second one would toggle it back, and show as none
+		const auto AddLoadedProbe = [](AActor& Actor) -> USceneComponent*
+		{
+			URafSaveComponent* const Save = Actor.FindComponentByClass<URafSaveComponent>();
+			if (!Save)
+			{
+				return nullptr;
+			}
+			USceneComponent* const Probe = NewObject<USceneComponent>(&Actor, TEXT("LoadedProbe"));
+			Probe->RegisterComponent();
+			Save->OnLoaded.AddDynamic(Probe, &UActorComponent::ToggleActive);
+			return Probe;
+		};
 
-		ARafMegastructure* Outer = nullptr;
-		ARafMegastructure* Inner = nullptr;
-		SpawnPair(Outer, Inner);
-		const TArray<URafToggleInteractableComponent*> Before = (Outer && Inner) ? GetToggles(Outer, Inner) : TArray<URafToggleInteractableComponent*>();
+		const FTestSet First = SpawnSet();
+		const TArray<URafToggleInteractableComponent*> Before = (First.Outer && First.Inner) ? GetToggles(First) : TArray<URafToggleInteractableComponent*>();
 		if (Before.IsEmpty())
 		{
-			DestroyPair(Outer, Inner);
+			DestroySet(First);
 			Report(true, FString::Printf(TEXT("skipped, since %s couldn't be spawned or has no toggle to test with."), *GetNameSafe(Class)));
+			return;
+		}
+		if (!First.Pawn)
+		{
+			DestroySet(First);
+			Report(false, TEXT("FAILED: the test pawn couldn't be spawned."));
 			return;
 		}
 
@@ -1801,19 +1848,21 @@ namespace RafWorldDebug
 			Toggle->SetIsOn(true);
 			OnPlaces.Add(Toggle->GetAttachParent() ? Toggle->GetAttachParent()->GetRelativeLocation() : FVector::ZeroVector);
 		}
+		// one of the pawn's own SaveGame fields, which starts on
+		First.Pawn->SetCanBeDamaged(false);
 		FRafMegastructureState Written;
-		Outer->WriteState(Written);
+		First.Outer->WriteState(Written);
 
-		// registered as saved by another, as a planned megastructure is, the outer one takes the inner one's record away
+		// registered as saved by another, as a planned megastructure is, the outer one takes the others' records away
 		bool bLeftToOuter = false;
 		if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(World))
 		{
-			SaveSubsystem->RegisterSavedByOther(*Outer);
-			bLeftToOuter = SaveSubsystem->IsSavedByOther(*Inner);
-			SaveSubsystem->UnregisterSavedByOther(*Outer);
-			bLeftToOuter = bLeftToOuter && !SaveSubsystem->IsSavedByOther(*Inner);
+			SaveSubsystem->RegisterSavedByOther(*First.Outer);
+			bLeftToOuter = SaveSubsystem->IsSavedByOther(*First.Inner) && SaveSubsystem->IsSavedByOther(*First.Pawn);
+			SaveSubsystem->UnregisterSavedByOther(*First.Outer);
+			bLeftToOuter = bLeftToOuter && !SaveSubsystem->IsSavedByOther(*First.Inner) && !SaveSubsystem->IsSavedByOther(*First.Pawn);
 		}
-		DestroyPair(Outer, Inner);
+		DestroySet(First);
 
 		// through a SaveGame archive, as the world save writes the generator's fields, so a member missing its SaveGame
 		// flag comes back empty here as it would from a file
@@ -1839,16 +1888,22 @@ namespace RafWorldDebug
 			Keys.Add(Object.Key);
 		}
 
-		// fresh ones start with every toggle as the class sets it; the state must turn them on and run their hooks
-		SpawnPair(Outer, Inner);
-		const TArray<URafToggleInteractableComponent*> After = (Outer && Inner) ? GetToggles(Outer, Inner) : TArray<URafToggleInteractableComponent*>();
-		if (After.Num() != Before.Num())
+		// fresh ones start as their classes set them; the state must turn the toggles on and run their hooks, give the pawn
+		// its field back, and have the Raf Saves of the two attached actors broadcast OnLoaded
+		const FTestSet Second = SpawnSet();
+		const TArray<URafToggleInteractableComponent*> After = (Second.Outer && Second.Inner) ? GetToggles(Second) : TArray<URafToggleInteractableComponent*>();
+		if (After.Num() != Before.Num() || !Second.Pawn)
 		{
-			DestroyPair(Outer, Inner);
-			Report(false, FString::Printf(TEXT("FAILED: the second pair of %s has %d toggles, the first had %d."), *GetNameSafe(Class), After.Num(), Before.Num()));
+			DestroySet(Second);
+			Report(false, FString::Printf(TEXT("FAILED: the second set has %d toggles in %s, the first had %d%s."), After.Num(), *GetNameSafe(Class), Before.Num(),
+				Second.Pawn ? TEXT("") : TEXT(", and its pawn couldn't be spawned")));
 			return;
 		}
-		Outer->ReadState(State);
+		USceneComponent* const InnerProbe = AddLoadedProbe(*Second.Inner);
+		USceneComponent* const PawnProbe = AddLoadedProbe(*Second.Pawn);
+		const bool bInnerProbeWasActive = InnerProbe && InnerProbe->IsActive();
+		const bool bPawnProbeWasActive = PawnProbe && PawnProbe->IsActive();
+		Second.Outer->ReadState(State);
 		int32 NotOn = 0;
 		int32 NotMoved = 0;
 		for (int32 Index = 0; Index < After.Num(); ++Index)
@@ -1857,17 +1912,24 @@ namespace RafWorldDebug
 			const FVector Place2 = After[Index]->GetAttachParent() ? After[Index]->GetAttachParent()->GetRelativeLocation() : FVector::ZeroVector;
 			NotMoved += Place2.Equals(OnPlaces[Index], 0.01) ? 0 : 1;
 		}
-		DestroyPair(Outer, Inner);
+		const bool bPawnRestored = !Second.Pawn->CanBeDamaged();
+		const bool bInnerLoaded = InnerProbe && InnerProbe->IsActive() != bInnerProbeWasActive;
+		const bool bPawnLoaded = PawnProbe && PawnProbe->IsActive() != bPawnProbeWasActive;
+		DestroySet(Second);
 
-		const bool bPassed = NotOn == 0 && NotMoved == 0 && bLeftToOuter && State.Objects.Num() == Written.Objects.Num() && State.Objects.Num() > 0;
-		Report(bPassed, FString::Printf(TEXT("%s. Two %s, one attached to the other with a Raf Save of its own, saved %d objects (%s) and %d bytes of their own fields, %d bytes through a SaveGame archive, and %d objects came back from it; after spawning them again and reading that back, %d of %d toggles weren't on and %d of what they're attached to weren't where turning them on puts it. The save %s the attached one to the outer once that was registered as saved by another."),
+		const bool bPassed = NotOn == 0 && NotMoved == 0 && bLeftToOuter && bPawnRestored && bInnerLoaded && bPawnLoaded
+			&& State.Objects.Num() == Written.Objects.Num() && State.Objects.Num() > 0;
+		Report(bPassed, FString::Printf(TEXT("%s. Two %s, one attached to the other, and a pawn attached on a mount of its own, those two with a Raf Save of their own, saved %d objects (%s) and %d bytes of the outer one's own fields, %d bytes through a SaveGame archive, and %d objects came back from it. After spawning them again and reading that back, %d of %d toggles weren't on, %d of what they're attached to weren't where turning them on puts it, the pawn's Can Be Damaged %s, and On Loaded %s for the attached one's Raf Save and %s for the pawn's. The save %s the attached ones to the outer once that was registered as saved by another."),
 			bPassed ? TEXT("passed") : TEXT("FAILED"), *GetNameSafe(Class), Written.Objects.Num(), *FString::Join(Keys, TEXT(", ")), Written.Fields.Num(), Bytes.Num(), State.Objects.Num(), NotOn, After.Num(), NotMoved,
+			bPawnRestored ? TEXT("came back off") : TEXT("did NOT come back off"),
+			bInnerLoaded ? TEXT("was broadcast once") : TEXT("was NOT broadcast once"),
+			bPawnLoaded ? TEXT("once") : TEXT("NOT once"),
 			bLeftToOuter ? TEXT("left") : TEXT("did NOT leave")));
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice TestMegastructureStateCommand(
 		TEXT("raf.World.TestMegastructureState"),
-		TEXT("raf.World.TestMegastructureState: host only. Checks that a megastructure's state comes back the way the world generator saves it: spawns two of Megastructure Class far above the seafloor, attaches one to the other, turns every toggle in both on, writes their state, puts it through a SaveGame archive as the world save does, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again and its load hook moved what it's attached to (the greybox room's door). Then removes them. Needs a game that has begun play, such as PIE. They're outside the megastructure plan, so the generator neither saves nor counts them."),
+		TEXT("raf.World.TestMegastructureState: host only. Checks that a megastructure's state comes back the way the world generator saves it: spawns two of Megastructure Class far above the seafloor, attaches one to the other and a plain pawn to the outer one, gives those two a Raf Save of their own, turns every toggle in both megastructures on and the pawn's Can Be Damaged off, writes their state, puts it through a SaveGame archive as the world save does, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again, its load hook moved what it's attached to (the greybox room's door), the pawn's field came back, and both Raf Saves broadcast On Loaded once. Then removes them. Needs a game that has begun play, such as PIE. They're outside the megastructure plan, so the generator neither saves nor counts them."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&TestMegastructureState));
 }
 

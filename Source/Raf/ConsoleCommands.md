@@ -321,7 +321,12 @@ raf.Debug.ExecOn 0 raf.World.GoToMegastructure 1
 
 ### `raf.World.TestMegastructureState`
 
-Host only, in a game that has begun play, such as PIE. Checks that a megastructure's state comes back the way the world generator saves it (see the World README's Megastructures): spawns two of Megastructure Class far above the seafloor, attaches one to the other and gives that one a Raf Save of its own, as a container would have, turns every toggle in both on, writes their state as the generator does, puts it through a SaveGame archive, checks that the world save leaves the attached one to the outer once that is registered as saved by another, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again and that its load hook moved what it's attached to (the greybox room's door). Its line lists the objects saved by key, such as `DoorToggle` and `Root.DoorToggle` for the attached room's. It removes the rooms after. They're outside the megastructure plan, so the generator neither saves nor counts them.
+Host only, in a game that has begun play, such as PIE. Checks that a megastructure's state comes back the way the world generator saves it (see the World README's Megastructures):
+- It spawns two of Megastructure Class far above the seafloor and attaches one to the other, as a container would be. It also attaches a plain pawn to the outer one on a mount of its own, as a creature might be, and gives the attached room and the pawn a Raf Save of their own.
+- It turns every toggle in both rooms on and the pawn's Can Be Damaged off, writes their state as the generator does, and puts it through a SaveGame archive. It checks that the world save leaves the attached ones to the outer one once that is registered as saved by another.
+- It destroys them, spawns and attaches them again, and reads the state back. Every toggle must be on again, with its load hook having moved what it's attached to (the greybox room's door). The pawn's field must be back, and both Raf Saves must have broadcast On Loaded once.
+
+Its line lists the objects saved by key, such as `DoorToggle`, `Root.DoorToggle` for the attached room's, and `TestPawnMount` for the pawn. It removes them after. They're outside the megastructure plan, so the generator neither saves nor counts them.
 
 ```
 raf.Debug.ExecOn 0 raf.World.TestMegastructureState

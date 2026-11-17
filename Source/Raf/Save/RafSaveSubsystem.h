@@ -133,16 +133,19 @@ public:
 	 *  saves by region: Actor's own SaveGame fields into OutFields, and the SaveGame fields of its components and of the
 	 *  actors attached to it into OutObjects, by key, as a record does (see FRafSavedObject), apart from its transform.
 	 *  Unlike a record, it takes in attached actors that have a Raf Save of their own, such as a container: register
-	 *  Actor with RegisterSavedByOther, so the save keeps no record of those. Pawns stay out. Each attached actor needs
-	 *  a mount component of its own, and Actor's class must make them again, so ReadActorState finds them.
+	 *  Actor with RegisterSavedByOther, so the save keeps no record of those. Pawns a player controls at the time stay
+	 *  out, since they're saved with their players; other pawns, such as a creature, go in like any attached actor.
+	 *  Each attached actor needs a mount component of its own, and Actor's class must make them again, so
+	 *  ReadActorState finds them.
 	 */
 	static void WriteActorState(AActor& Actor, TArray<uint8>& OutFields, TArray<FRafSavedObject>& OutObjects);
 
 	/**
 	 *  Restores what WriteActorState wrote into Actor, then runs IRafSaveable's OnRafLoaded on the actor and on each
-	 *  object restored, in that order, as the world save does for the actors it restores. Call it on the server once
-	 *  the actor has begun play, so BeginPlay's defaults are there to be replaced and attached actors exist. Objects
-	 *  with no saved state keep theirs.
+	 *  object restored, in that order, as the world save does for the actors it restores. Last, it broadcasts OnLoaded
+	 *  on the Raf Save of each attached actor restored that has one, which has no record of its own to be restored from,
+	 *  but not on one of Actor's own, which the save leaves out. Call it on the server once the actor has begun play, so
+	 *  BeginPlay's defaults are there to be replaced and attached actors exist. Objects with no saved state keep theirs.
 	 */
 	static void ReadActorState(AActor& Actor, const TArray<uint8>& Fields, const TArray<FRafSavedObject>& Objects);
 

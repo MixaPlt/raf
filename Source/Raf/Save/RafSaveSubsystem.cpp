@@ -143,11 +143,25 @@ namespace RafSaveSubsystemPrivate
 	}
 
 	/**
+	 *  Returns true for a pawn that a player controls now: those are saved with their player instead. A player's
+	 *  character that nobody possesses at the moment, such as one left behind in raf.Debug.Noclip or the host's at the
+	 *  closing save, isn't one. Nothing attaches characters yet; whatever first does, such as a seat, should be covered
+	 *  here too, or such a character is saved with what it's attached to as well as with its player.
+	 */
+	bool IsPlayerPawn(const AActor& Actor)
+	{
+		const APawn* const Pawn = Cast<APawn>(&Actor);
+		return Pawn && Pawn->IsPlayerControlled();
+	}
+
+	/**
 	 *  Calls Visit for every object within Actor whose SaveGame fields the save keeps, with its key: each component
 	 *  that has SaveGame fields, by name, then each attached actor without a Raf Save of its own, named after the
 	 *  component it's attached to, and its components with that as a prefix (LeftEngine, LeftEngine.Thruster). The
-	 *  actor itself isn't visited, since records keep its own fields apart. With bWithOwnSaves, attached actors that have
-	 *  a Raf Save of their own are visited too, for an actor whose state another object saves (WriteActorState).
+	 *  actor itself isn't visited, since records keep its own fields apart. Attached pawns that a player controls now
+	 *  (IsPlayerPawn) are left out, with what's attached to them, since they're saved with their players; other pawns
+	 *  are visited like any attached actor. With bWithOwnSaves, attached actors that have a Raf Save of their own are
+	 *  visited too, for an actor whose state another object saves (WriteActorState).
 	 */
 	void ForEachSavedObject(AActor& Actor, const FString& Prefix, TFunctionRef<void(UObject&, const FString&)> Visit, bool bWithOwnSaves = false)
 	{
@@ -165,8 +179,9 @@ namespace RafSaveSubsystemPrivate
 
 		for (AActor* const Attached : AttachedActors)
 		{
-			// actors with their own Raf Save are saved on their own, unless the whole actor is another's, and pawns with their players
-			if (!Attached || (!bWithOwnSaves && Attached->FindComponentByClass<URafSaveComponent>()) || Attached->IsA<APawn>())
+			// actors with their own Raf Save are saved on their own, unless the whole actor is another's, and pawns a
+			// player controls with their players; any other pawn, such as a creature, is saved with what it's attached to
+			if (!Attached || (!bWithOwnSaves && Attached->FindComponentByClass<URafSaveComponent>()) || IsPlayerPawn(*Attached))
 			{
 				continue;
 			}
@@ -244,18 +259,43 @@ namespace RafSaveSubsystemPrivate
 		}
 	}
 
+	/**
+	 *  Broadcasts OnLoaded on the Raf Save of each actor other than Except that anything in Restored belongs to, once
+	 *  each, in the order they were restored, after every load hook, as RestoreActor does after a record's
+	 */
+	void BroadcastLoaded(const TArray<UObject*>& Restored, const AActor& Except)
+	{
+		TArray<AActor*, TInlineAllocator<8>> Actors;
+		for (UObject* const Object : Restored)
+		{
+			AActor* Owner = Cast<AActor>(Object);
+			if (!Owner)
+			{
+				const UActorComponent* const Component = Cast<UActorComponent>(Object);
+				Owner = Component ? Component->GetOwner() : nullptr;
+			}
+			if (Owner && Owner != &Except)
+			{
+				Actors.AddUnique(Owner);
+			}
+		}
+
+		for (AActor* const Actor : Actors)
+		{
+			// a load hook may have removed it
+			URafSaveComponent* const Component = (IsValid(Actor) && !Actor->IsActorBeingDestroyed()) ? Actor->FindComponentByClass<URafSaveComponent>() : nullptr;
+			if (Component)
+			{
+				Component->OnLoaded.Broadcast();
+			}
+		}
+	}
+
 	/** Returns the actor's root when it simulates physics */
 	UPrimitiveComponent* GetSimulatingRoot(const AActor& Actor)
 	{
 		UPrimitiveComponent* const Root = Cast<UPrimitiveComponent>(Actor.GetRootComponent());
 		return (Root && Root->IsSimulatingPhysics()) ? Root : nullptr;
-	}
-
-	/** Returns true for a pawn that a player controls: those are saved with their player instead */
-	bool IsPlayerPawn(const AActor& Actor)
-	{
-		const APawn* const Pawn = Cast<APawn>(&Actor);
-		return Pawn && Pawn->IsPlayerControlled();
 	}
 
 	/** Copies an actor with a Raf Save into a record */
@@ -312,6 +352,11 @@ void URafSaveSubsystem::ReadActorState(AActor& Actor, const TArray<uint8>& Field
 	Restored.Add(&Actor);
 	ReadObjects(Actor, Objects, Restored, true);
 	NotifyLoaded(Restored);
+
+	// An attached actor with a Raf Save of its own, such as a container, has no record to be restored from: this is its
+	// restore, so its OnLoaded comes now, as a record's would. Actor is one the save leaves to another object, so a Raf
+	// Save on it is left out, as RegisterSavedByOther leaves out its record
+	BroadcastLoaded(Restored, Actor);
 }
 
 void URafSaveSubsystem::RegisterSavedByOther(AActor& Actor)
