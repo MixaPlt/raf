@@ -1,5 +1,6 @@
 #include "RafTerrainField.h"
 #include "RafTerrainNoise.h"
+#include "RafWorldRecipe.h"
 
 namespace RafTerrainFieldPrivate
 {
@@ -10,45 +11,16 @@ namespace RafTerrainFieldPrivate
 	constexpr double MountainBlend = 0.2;
 }
 
-FRafTerrainField::FRafTerrainField(const FRafTerrainSettings& InSettings, int32 InSeed)
-	: Settings(CorrectSettings(InSettings))
-	, Seed(InSeed)
-	, Caves(Settings, GetBaseSeed(InSeed))
+FRafTerrainField::FRafTerrainField(const FRafWorldRecipe& Recipe)
+	: Settings(Recipe.GetTerrain())
+	, Seed(Recipe.GetSeed())
+	, Caves(Settings, GetBaseSeed(Recipe.GetSeed()), [this](double X, double Y) { return GetGroundHeight(X, Y); })
 {
 	using namespace RafTerrainNoise;
-	const uint64 BaseSeed = GetBaseSeed(InSeed);
+	const uint64 BaseSeed = GetBaseSeed(Recipe.GetSeed());
 	HillSeed = Mix(BaseSeed + 1);
 	MountainSeed = Mix(BaseSeed + 2);
 	MountainMaskSeed = Mix(BaseSeed + 3);
-}
-
-FRafTerrainSettings FRafTerrainField::CorrectSettings(const FRafTerrainSettings& InSettings)
-{
-	FRafTerrainSettings Corrected = InSettings;
-
-	// ClampMin and ClampMax only apply in the details panel, so guard against values set from code or config
-	Corrected.HillSize = FMath::Max(Corrected.HillSize, 1.0f);
-	Corrected.HillLayers = FMath::Clamp(Corrected.HillLayers, 1, 10);
-	Corrected.HillRoughness = FMath::Clamp(Corrected.HillRoughness, 0.0f, 1.0f);
-	Corrected.MountainSize = FMath::Max(Corrected.MountainSize, 1.0f);
-	Corrected.MountainRegionSize = FMath::Max(Corrected.MountainRegionSize, 1.0f);
-	Corrected.MountainCoverage = FMath::Clamp(Corrected.MountainCoverage, 0.0f, 1.0f);
-	Corrected.CaveCellSize = FMath::Max(Corrected.CaveCellSize, 100.0f);
-	Corrected.CaveCellHeight = FMath::Max(Corrected.CaveCellHeight, 100.0f);
-	Corrected.CaveMinPointSpacing = FMath::Clamp(Corrected.CaveMinPointSpacing, 0.0f, 1.0f);
-	Corrected.CaveHollowCellChance = FMath::Clamp(Corrected.CaveHollowCellChance, 0.0f, 1.0f);
-	Corrected.CaveHollowCellRoof = FMath::Max(Corrected.CaveHollowCellRoof, 0.0f);
-	Corrected.CaveHollowMouthRounding = FMath::Clamp(Corrected.CaveHollowMouthRounding, 0.0f, 2.0f);
-	Corrected.CaveMinDepth = FMath::Max(Corrected.CaveMinDepth, 0.0f);
-	Corrected.CaveEndLength = FMath::Max(Corrected.CaveEndLength, 0.0f);
-	Corrected.CaveMinRadius = FMath::Max(Corrected.CaveMinRadius, 10.0f);
-	Corrected.CaveMaxRadius = FMath::Max(Corrected.CaveMaxRadius, Corrected.CaveMinRadius);
-	Corrected.CaveMeander = FMath::Clamp(Corrected.CaveMeander, 0.0f, 0.5f);
-	Corrected.CaveTurnDistance = FMath::Max(Corrected.CaveTurnDistance, 100.0f);
-	Corrected.CaveWallRoughness = FMath::Clamp(Corrected.CaveWallRoughness, 0.0f, 1.0f);
-	Corrected.CaveWallRidgeSize = FMath::Max(Corrected.CaveWallRidgeSize, 100.0f);
-	Corrected.CaveEdgeRounding = FMath::Max(Corrected.CaveEdgeRounding, 0.0f);
-	return Corrected;
 }
 
 uint64 FRafTerrainField::GetBaseSeed(int32 InSeed)

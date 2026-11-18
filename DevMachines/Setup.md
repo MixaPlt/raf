@@ -1,0 +1,7 @@
+# Setting up a development machine
+
+What every computer Raf is developed on needs besides the engine. Everyday work doesn't need this file: read it when setting up a computer, or when one of these turns out to be missing.
+
+- **Stop on Shift+Esc.** In the editor, Esc is PIE's Stop shortcut, which the editor checks before the game sees the key, so the in-game menu never opens. Rebind Stop to Shift+Esc in Editor Preferences > General > Keyboard Shortcuts > Play World. It's a per-user setting: a project `[ProjectDefinedChords]` entry in `DefaultEditorSettings.ini` had no effect in 5.8.
+- **`gh reviewer`,** which posts Claude's reviews as `raf-code-reviewer[bot]` (see CLAUDE.md), is set up on each computer, in `~/.config/gh-apps`.
+- **A file in this folder,** named after the computer's OS, with the same entries as the others: engine path, editor build, how to tell the editor is open, editor log, Live Coding, and headless terrain checks.

@@ -7,7 +7,7 @@ The world save: the host's world keeps its state between sessions. Vehicles stay
 | File | What it is |
 |---|---|
 | `RafSaveSubsystem` | `URafSaveSubsystem`, a game instance subsystem: opens a world, restores it, keeps player records, gathers the world and writes the file. `ARafGameMode` drives it. |
-| `RafSaveComponent` | `URafSaveComponent` ("Raf Save"): put it on an actor to save that actor with the world. `ARafVehicle` and `ARafItemDrop` have one as `Save`. |
+| `RafSaveComponent` | `URafSaveComponent` ("Raf Save"): put it on an actor to save that actor with the world. `ARafVehicle` and `ARafItemDrop` have one as `Save`, and so does `ARafWorldGenerator`, without its transform, for the megastructures' state. |
 | `RafSaveable` | `IRafSaveable`, with `OnRafLoaded`: the hook objects use to react after the save restored their fields. |
 | `RafWorldSaveGame` | `URafWorldSaveGame`, the save object (a `USaveGame`), and the functions that write and read an object's SaveGame fields. |
 | `RafSaveTypes` | The records in it: `FRafSaveId`, `FRafSavedActor`, `FRafSavedObject`, `FRafSavedPlayer`, `FRafWorldInfo` (what the main menu shows about a world), and `ERafSaveVersion`. |
@@ -47,10 +47,11 @@ Nothing new replicates.
 | Thing | Saved | Found again by |
 |---|---|---|
 | Actors with a Raf Save | transform, and the root's velocities when it simulates physics; the SaveGame fields of the actor and its components | placed in the level: name. Spawned during play: an ID, and the actor is spawned again from its class |
-| Actors attached to those, without a Raf Save of their own (vehicle attachments) | SaveGame fields of the actor and its components | `<mount>` and `<mount>.<component>`, like part IDs: `LeftEngine.Thruster` |
+| Actors attached to those, without a Raf Save of their own (vehicle attachments), pawns too, unless a player controls them at the time | SaveGame fields of the actor and its components | `<mount>` and `<mount>.<component>`, like part IDs: `LeftEngine.Thruster` |
 | Placed actors with a Raf Save that were destroyed (picked-up drops) | their names | destroyed again on load |
 | Players | position, view direction, the pawn's SaveGame fields (Inventory and Hotbar) | player key, see "Players" |
 | The world generator's terrain | its seed: the terrain is built from the seed alone | `ARafWorldGenerator::ChooseSeed` takes the saved seed before any other |
+| Megastructures (`Source/Raf/World`) | not as actors, since the generator spawns them where the plan puts them: each one's state as an actor record keeps it apart from its transform (its own SaveGame fields, its components' and its attached actors'), kept by the generator in its own SaveGame field, brought up to date before every save, and every one the world spawned comes back when it loads | the megastructure's region in the plan, then each object by key, as in a record |
 
 The SaveGame fields so far:
 
@@ -62,7 +63,8 @@ The SaveGame fields so far:
 | `ThrustFraction` | `URafThrusterComponent` |
 | `Links` | `URafVehiclePartsComponent` (with `FRafVehicleLink`'s fields) |
 | `bInteractionEnabled` | `URafInteractableComponent` |
-| `bIsOn` | `URafToggleInteractableComponent` (the greybox door) |
+| `bIsOn` | `URafToggleInteractableComponent` (the greybox doors) |
+| `MegastructureStates` | `ARafWorldGenerator` (with `FRafMegastructureState`'s `Region`, `Fields` and `Objects`, and `FRafSavedObject`'s `Key` and `Data`) |
 
 Not saved: settings (saved per PC already, see `Source/Raf/Settings`), UI state, the open container, sessions, and the test motion component's drift.
 
@@ -84,7 +86,8 @@ The engine spawns the host's pawn before `BeginPlay`, so the order is:
    - destroys the listed placed actors
    - restores the placed actors' records
    - spawns the spawned actors again: deferred, with the actor's own fields set before it finishes spawning, as Expose on Spawn values are
-   - restores transforms (a teleport), velocities and fields, then calls `IRafSaveable::OnRafLoaded` on what it restored, and broadcasts the Raf Save's `OnLoaded`
+   - restores transforms (a teleport), velocities and fields, then calls `IRafSaveable::OnRafLoaded` on what it restored, and broadcasts the Raf Save's `OnLoaded`. Each saved object goes to the first object with its key, as only the first was saved, and a saved key that finds nothing is logged and dropped at the next save.
+   - restores the world generator's record with the rest of the placed actors, megastructures' states included, and the generator's `OnRafLoaded` spawns every megastructure the world had spawned, so they stand before the spawned actors players left in them are restored. Each gets its state right after it begins play, then `OnRafLoaded` on what was restored, the same order as here (`ReadActorState`). Last, the Raf Save of each attached actor restored broadcasts `OnLoaded`: those have no records, so this is their restore.
 4. The waiting players start: `RestartPlayer` spawns a returning player at their saved place, or relative to their vehicle's current transform when they were aboard, and `ApplyPlayer` restores their inventories and view. Standing on the deck, they ride the vehicle as usual. One saved mid-jump comes back in the air, so `ApplyPlayer` bases them on the vehicle when its floor is below them, and they land on their spot even while it moves. A player with no record starts at a Player Start with starting items, as before.
 
 **Waiting for ground.** In a level with a world generator, the terrain is built after play starts, and its collision cooks a little later still. So restored characters, and physics bodies with gravity such as drops, are held still until there's ground under them:
@@ -103,6 +106,7 @@ The server holds a client's character, and the client's own movement follows thr
 
 - **When:** every `AutosaveInterval` (on the game mode, 300 s), when a player leaves, and when the world begins tearing down (`FWorldDelegates::OnWorldBeginTearDown`), which covers Leave Session, Quit Game, closing the window and stopping PIE. A crash loses at most the time since the last save. `raf.Save.Now` saves at once.
 - The world is gathered and serialized on the game thread in one frame, so a save is one moment of the game. Only the file write runs in the background, one write after another; the closing save waits for its write.
+- Right before gathering, `URafSaveSubsystem::OnGatheringWorld` lets an object that keeps other objects' state in its own SaveGame fields bring it up to date; the world generator writes each megastructure's there. `WriteActorState` and `ReadActorState` write and restore an actor's state as a record does, apart from its transform, for objects like these, attached actors with a Raf Save of their own included. Such an actor is registered with `RegisterSavedByOther`, and the save then keeps no record of it or of anything attached to it.
 - Nothing saves before the world is restored, since that would replace the loaded world with the level's defaults.
 
 ### Players
@@ -128,17 +132,19 @@ The server holds a client's character, and the client's own movement follows thr
   - the item assets in inventories and drops, by path
   - the classes of spawned actors, by path
   - SaveGame field names
-  - component names and mounts
+  - component names and mounts, megastructures' components included
   - placed actors' names in the level
 
   Renaming or moving any of them drops that state from existing saves, unless a `[CoreRedirects]` entry covers it (assets, classes, fields). Component and actor names have no redirects.
+- **Megastructures' state follows their region.** A change to the megastructure plan, such as another Megastructure Spacing or cave cell size, gives regions other rooms, and a saved state then goes to whatever room its region holds, or to none.
 
 ## Making content
 
 - **Save an actor:** add a **Raf Save** component (Components panel, or `CreateDefaultSubobject` in C++). Its transform is saved unless **Save Transform** is off, and so are the SaveGame fields of the actor, its components and its attachments.
 - **Save a field:** tick SaveGame in a Blueprint variable's advanced details, or add `SaveGame` to a C++ `UPROPERTY`. Mark replicated state, not derived or cosmetic state.
-- **React to a load:** bind the Raf Save's **On Loaded** in the actor's graph, or implement `IRafSaveable` (`OnRafLoaded`) on the actor or component. Do there what the RepNotify does on clients.
-- **Don't put a Raf Save on a player's pawn:** pawns are saved with their players, and a Raf Save on a player-controlled pawn is ignored.
+- **React to a load:** bind the Raf Save's **On Loaded** in the actor's graph, or implement `IRafSaveable` (`OnRafLoaded`) on the actor or component. Do there what the RepNotify does on clients. Both also run for an actor attached to a megastructure, when the megastructure's state comes back.
+- **Don't put a Raf Save on a player's pawn:** a player's pawn is saved with its player, and a Raf Save on a player-controlled pawn is ignored.
+- **Attaching a character,** as a seat or helm might: the save leaves out pawns only while a player controls them. A player's character that nobody possesses at a save would then be saved with what it's attached to, as well as with its player: one left behind in `raf.Debug.Noclip`, or the host's at the closing save. Nothing attaches characters yet. The first thing that does should widen `IsPlayerPawn` in `RafSaveSubsystem.cpp` to cover them.
 - **Spawned actors** are saved when they have a Raf Save and are spawned on the server. Give each attachment its own mount, since two attachments on one component share a key and only the first is kept.
 
 ## Testing
@@ -183,10 +189,10 @@ The user chose the designs below on 2026-11-08.
 - **More in the Load panel:** deleting and renaming worlds, and naming a new world or giving it a seed. There's no Save button: autosaving plus saving on leave and quit is enough for now.
 - **The procedural world:**
   - **Settings.** A world should keep the terrain settings it was created with, so retuning the generator shows only in new worlds. Only the seed is saved so far. Clients build terrain from their own copy of the settings, so the saved settings would have to replicate too.
-  - **A generator version** that warns when code has changed the terrain's shape.
+  - **A generator version** that warns when code has changed the terrain's shape. `FRafWorldRecipe` (`Source/Raf/World`) now holds what a world's terrain is generated from, `GeneratorVersion` included, so saving it would cover both this and the settings above. Chunk builds still take their layout from the generator's grid, so a loaded recipe would have to set the grid too.
   - **Holding new players** until the ground exists, not only restored ones (the World README's "Holding players until the ground exists").
   - **Drops nobody is near** are stored with their chunk when it unloads, and come back when it loads.
-  - **Chunk patches** cover generated objects only, since the terrain stays static: what players took or changed, under IDs the generator hands out per chunk.
+  - **Chunk patches** cover generated objects only, since the terrain stays static: what players took or changed, under IDs the generator hands out per chunk. Megastructures are the first: the generator keeps their state under their region (see What's saved).
 - **Seamless travel** keeps no records yet (`InitSeamlessTravelPlayer`).
 - **Steam Cloud** (Steamworks Auto-Cloud on the `Worlds` folder), save thumbnails, compression, and region files for big worlds.
 - **Attachments mounted during play** need their class and mount in the record.

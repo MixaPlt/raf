@@ -75,15 +75,15 @@ Players riding a vehicle are saved relative to it, so a player who returns after
 
 1. Create a Blueprint subclass of `RafVehicle`.
 2. Assign `Hull` a mesh whose simple collision outlines the vehicle. Set it up in the Static Mesh editor (for example, Collision → Auto Convex Collision) or import `UCX_` shapes. If the mesh is only a collision proxy, untick **Visible**. Set mass, damping and gravity in its Physics section. To extend the shape, attach primitives with the `VehicleHull` preset to `Hull` or to another hull shape.
-   For art that uses complex collision as simple, like `SM_Body` from Landing_Craft_2, duplicate the mesh, set the copy's Collision Complexity back to the project default, generate convex collision, and use the copy as a hidden hull.
-3. Add visual meshes under `Hull` and set them to **Movable**. Meshes characters should collide with get `VehiclePassenger`; the rest get `NoCollision`. Meshes set to "Use Complex Collision As Simple" (like `SM_Body` from Landing_Craft_2) work well as passenger collision but can't be the physics hull. Characters ride anything they stand on, so riding needs nothing else.
+   For art that uses complex collision as simple, duplicate the mesh, set the copy's Collision Complexity back to the project default, generate convex collision, and use the copy as a hidden hull.
+3. Add visual meshes under `Hull` and set them to **Movable**. Meshes characters should collide with get `VehiclePassenger`; the rest get `NoCollision`. Meshes set to "Use Complex Collision As Simple" work well as passenger collision but can't be the physics hull. Characters ride anything they stand on, so riding needs nothing else.
 4. To move it, mount attachments such as `BP_Thruster` with Child Actor components (`Source/Raf/VehicleParts/README.md`). For a quick test without attachments, add the **Raf Vehicle Test Motion** component.
 
 Riding needs a C++ character class: `ARafCharacter` (and so `BP_ThirdPersonCharacter`) has everything. Another character class has to derive from it, or swap in `URafCharacterMovementComponent` with `SetDefaultSubobjectClass` in its constructor (a Blueprint can't change the movement component's class) and copy `ARafCharacter`'s `BaseChange`, `IsBasedOnActor` and `PreReplication` overrides. A `RafVehiclePassengerComponent` tells gameplay which vehicle it rides.
 
 ## Testing
 
-Place **BP_GreyboxVehicle** (`Content/Vehicles`) slightly above the floor and play; `Lvl_ThirdPerson` has one. The Output Log shows `LogRaf` lines when characters start or stop riding. It sits still until a player starts one of its engines (`Source/Raf/VehicleParts/README.md`). To make it drift back and forth on its own, tick `Motion Enabled` on its Test Motion component, or place the C++ **Raf Greybox Vehicle**, which has no engines and drifts by default. For a fall test, set `Enable Gravity After` on the Test Motion component.
+Place **BP_GreyboxVehicle** (`Content/Vehicles`) slightly above the floor and play; `Lvl_ThirdPerson` and `Lvl_WorldGenTest` have one. The Output Log shows `LogRaf` lines when characters start or stop riding. It sits still until a player starts one of its engines (`Source/Raf/VehicleParts/README.md`). To make it drift back and forth on its own, tick `Motion Enabled` on its Test Motion component, or place the C++ **Raf Greybox Vehicle**, which has no engines and drifts by default. For a fall test, set `Enable Gravity After` on the Test Motion component.
 
 The door starts open. Look at it and press E to close it; `Source/Raf/Interaction/README.md` lists the input and HUD assets this needs. To start with it closed, untick **Is On** on the placed vehicle's DoorToggle component.
 

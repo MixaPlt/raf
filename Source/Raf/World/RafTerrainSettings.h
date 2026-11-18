@@ -4,7 +4,8 @@
 #include "RafTerrainSettings.generated.h"
 
 /**
- *  Tunables for the generated terrain: hills and mountains for the ground, and the caves carved through it.
+ *  Tunables for the generated terrain: hills and mountains for the ground, the caves carved through it, and the
+ *  megastructures in the caves.
  *  ARafWorldGenerator holds one. Every machine builds the terrain from these settings and the replicated seed,
  *  so they must be the same on every machine: set them in the generator's Blueprint or in the level, never
  *  per machine or during play.
@@ -52,8 +53,8 @@ struct FRafTerrainSettings
 
 	/**
 	 *  Carves caves through the ground: tunnels along the edges of 3D Voronoi cells, where three cells meet, and some
-	 *  cells hollowed out whole. The tunnels form a lattice with four meeting at each junction, from Cave Min Depth below
-	 *  the ground down without end.
+	 *  cells hollowed out whole. The tunnels form a lattice with four meeting at each junction (fewer where Cave Edge
+	 *  Erase Chance erases some), from Cave Min Depth below the ground down without end.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves")
 	bool bCaves = true;
@@ -76,8 +77,17 @@ struct FRafTerrainSettings
 	float CaveMinPointSpacing = 0.7f;
 
 	/**
+	 *  Share of the tunnels erased at random, each by a hash of the three cells it runs between, so every machine erases
+	 *  the same ones. A junction that loses most of its tunnels leaves a dead end, and a few pockets may be cut off from
+	 *  the rest. 0 erases none.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="1"))
+	float CaveEdgeEraseChance = 0.0f;
+
+	/**
 	 *  Chance that a Voronoi cell is hollow: the rock between its tunnels is gone, leaving one open cave the size of the
-	 *  cell. A tunnel leads away from each of its corners, and hollow neighbours merge into bigger halls. 0 makes none.
+	 *  cell. A tunnel leads away from each of its corners unless Cave Edge Erase Chance erases it, and hollow neighbours
+	 *  merge into bigger halls. 0 makes none.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(ClampMin="0", ClampMax="1"))
 	float CaveHollowCellChance = 0.12f;
@@ -128,4 +138,34 @@ struct FRafTerrainSettings
 	/** Rounds the edges where tunnels open onto the ground */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Caves", meta=(Units="cm", ClampMin="0"))
 	float CaveEdgeRounding = 200.0f;
+
+	/**
+	 *  Whether the caves hold megastructures. For now there is one kind: a small room with a sliding door, floating at the
+	 *  point of a cave cell that is hollowed around it, so the tunnels along the cell's edges lead into its hall. Needs Caves.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures")
+	bool bMegastructures = true;
+
+	/**
+	 *  Size of the regions the caves are divided into for megastructures, each holding at most one, so roughly how far
+	 *  apart they are. A region is a whole number of cave cells, the nearest to this along each axis, so each cell
+	 *  belongs to one region. A room closer than half a region to a neighbouring region's room gives way when that
+	 *  room ranks higher.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(Units="cm", ClampMin="10000", ClampMax="10000000"))
+	float MegastructureSpacing = 200000.0f;
+
+	/** Share of the regions that try to hold a megastructure. A region also goes without one when no cell it tries has room for it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(ClampMin="0", ClampMax="1"))
+	float MegastructureChance = 1.0f;
+
+	/**
+	 *  Size of the pocket kept clear of rock around a room, along the room's length (X), width (Y) and height: a box with
+	 *  flat walls, centered on its cave cell's point, with the room standing on its floor. The room's whole cell is
+	 *  hollow, so the pocket only shows where rock would come near the room. Keep it at least one Cell Size bigger than
+	 *  the room on every side and above it. A cell takes a room only where this pocket, stretched by the bend, keeps clear
+	 *  of the widest tunnels along the cell's edges.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(Units="cm", ClampMin="100"))
+	FVector MegastructurePocketSize = FVector(2100.0, 1500.0, 900.0);
 };

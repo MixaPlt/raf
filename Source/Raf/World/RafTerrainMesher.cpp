@@ -2,6 +2,7 @@
 #include "RafTerrainField.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Generators/MarchingCubes.h"
+#include "HAL/PlatformTLS.h"
 #include "Misc/Crc.h"
 
 namespace RafTerrainMesher
@@ -20,10 +21,15 @@ namespace RafTerrainMesher
 		/**
 		 *  Cave distances (FRafTerrainField::GetCaveDistance) on a grid around a chunk, blended between its points. The
 		 *  grid is aligned to the world, not the chunk, so neighbouring chunks with the same step blend the same points
-		 *  along their shared faces and their surfaces meet. A point is worked out the first time it's read: with cells
-		 *  twice the grid's step, marching cubes reads only the points at its cells' corners, about a ninth of them, and
-		 *  the normals a few around each vertex, so most of the grid is never needed. Reading a point can write it, so
-		 *  one grid must only be read from one thread.
+		 *  along their shared faces and their surfaces meet. A point is worked out the first time it's read: with cells two
+		 *  or more steps wide, marching cubes reads only the points around its cells' corners (about a ninth of them with
+		 *  4 m cells on the 2 m grid, more when the cells aren't a whole number of steps), and the normals a few around
+		 *  each vertex, so most of the grid is never needed. With finer cells, marching cubes would read nearly every
+		 *  point, so WorkOutAll works them all out up front instead. The cave graph is gathered for the whole grid the first
+		 *  time a point is read, and each block of GraphBlock points along each side takes its share of it the first time
+		 *  one of its points is, so a lookup weighs only the few edges near its block, without the layers' caches. Reading
+		 *  a point can write it, so one grid must only be read from the thread that set it up (checked whenever a point is
+		 *  worked out, and on every read in debug builds).
 		 */
 		struct FCaveGrid
 		{
@@ -37,19 +43,33 @@ namespace RafTerrainMesher
 			int32 CountZ = 0;
 			/** The distance at each point, once it's been read */
 			TArray<float> Distances;
-			/** Which points of Distances have been worked out */
+			/** Which points of Distances have been worked out, until WorkOutAll has done them all */
 			TBitArray<> KnownPoints;
 			/** The ground height above each column of points, worked out with the column's first point */
 			TArray<double> GroundHeights;
 			/** Which columns of GroundHeights have been worked out */
 			TBitArray<> KnownColumns;
-			/** The Voronoi cells every point of the grid can look at */
-			FRafTerrainField::FCaveCells Cells;
+			/** Points along each side of the blocks the cave graph is filtered for */
+			static constexpr int32 GraphBlock = 8;
+			/** The cave graph every point of the grid can look at, once a point has been read */
+			FRafTerrainField::FCaveGraphCells Graph;
+			bool bGraphGathered = false;
+			/** The part of Graph each block of points can look at, once one of its points has been read */
+			TArray<FRafTerrainField::FCaveGraphCells> BlockGraphs;
+			TBitArray<> KnownBlocks;
+			int32 BlocksX = 0;
+			int32 BlocksY = 0;
+			int32 BlocksZ = 0;
+			/** Whether WorkOutAll has worked out every point, so reads need no check */
+			bool bAllKnown = false;
+			/** The thread that set the grid up, the only one that may read it */
+			uint32 ThreadId = 0;
 
 			/** Sets up a grid of InStep from Min to Max, whose points are worked out as they're read */
 			void Init(const FRafTerrainField& InField, const FVector& Min, const FVector& Max, double InStep)
 			{
 				Field = &InField;
+				ThreadId = FPlatformTLS::GetCurrentThreadId();
 				Step = InStep;
 				FirstX = FMath::FloorToInt64(Min.X / Step);
 				FirstY = FMath::FloorToInt64(Min.Y / Step);
@@ -61,12 +81,42 @@ namespace RafTerrainMesher
 				KnownPoints.Init(false, Distances.Num());
 				GroundHeights.SetNumUninitialized(CountX * CountY);
 				KnownColumns.Init(false, GroundHeights.Num());
+				BlocksX = FMath::DivideAndRoundUp(CountX, GraphBlock);
+				BlocksY = FMath::DivideAndRoundUp(CountY, GraphBlock);
+				BlocksZ = FMath::DivideAndRoundUp(CountZ, GraphBlock);
+				BlockGraphs.SetNum(BlocksX * BlocksY * BlocksZ);
+				KnownBlocks.Init(false, BlockGraphs.Num());
+			}
 
-				// every grid point looks at the same few Voronoi cells, so their points are found once
-				InField.GatherCaveCells(
-					FVector(static_cast<double>(FirstX), static_cast<double>(FirstY), static_cast<double>(FirstZ)) * Step,
-					FVector(static_cast<double>(FirstX + CountX - 1), static_cast<double>(FirstY + CountY - 1), static_cast<double>(FirstZ + CountZ - 1)) * Step,
-					Cells);
+			/** Returns where the grid point X, Y, Z lies */
+			FVector GetPoint(int32 X, int32 Y, int32 Z) const
+			{
+				return FVector(static_cast<double>(FirstX + X), static_cast<double>(FirstY + Y), static_cast<double>(FirstZ + Z)) * Step;
+			}
+
+			/**
+			 *  Returns the cave graph the grid point X, Y, Z looks at: its block's share of the grid's, gathering the grid's
+			 *  and filtering the block's the first time
+			 */
+			const FRafTerrainField::FCaveGraphCells& GetGraph(int32 X, int32 Y, int32 Z)
+			{
+				const int32 BlockX = X / GraphBlock;
+				const int32 BlockY = Y / GraphBlock;
+				const int32 BlockZ = Z / GraphBlock;
+				const int32 Block = BlockX + BlocksX * (BlockY + BlocksY * BlockZ);
+				if (!KnownBlocks[Block])
+				{
+					if (!bGraphGathered)
+					{
+						Field->GatherCaveGraph(GetPoint(0, 0, 0), GetPoint(CountX - 1, CountY - 1, CountZ - 1), Graph);
+						bGraphGathered = true;
+					}
+					const FIntVector BlockFirst(BlockX * GraphBlock, BlockY * GraphBlock, BlockZ * GraphBlock);
+					const FIntVector BlockLast(FMath::Min(BlockFirst.X + GraphBlock, CountX) - 1, FMath::Min(BlockFirst.Y + GraphBlock, CountY) - 1, FMath::Min(BlockFirst.Z + GraphBlock, CountZ) - 1);
+					Field->FilterCaveGraph(Graph, GetPoint(BlockFirst.X, BlockFirst.Y, BlockFirst.Z), GetPoint(BlockLast.X, BlockLast.Y, BlockLast.Z), BlockGraphs[Block]);
+					KnownBlocks[Block] = true;
+				}
+				return BlockGraphs[Block];
 			}
 
 			int32 GetIndex(int32 X, int32 Y, int32 Z) const
@@ -74,12 +124,36 @@ namespace RafTerrainMesher
 				return X + CountX * (Y + CountY * Z);
 			}
 
+			/** Works out every point of the grid, column by column, so later reads need no check */
+			void WorkOutAll()
+			{
+				check(FPlatformTLS::GetCurrentThreadId() == ThreadId);
+				for (int32 Y = 0; Y < CountY; ++Y)
+				{
+					for (int32 X = 0; X < CountX; ++X)
+					{
+						const double WorldX = static_cast<double>(FirstX + X) * Step;
+						const double WorldY = static_cast<double>(FirstY + Y) * Step;
+						const double Ground = Field->GetGroundHeight(WorldX, WorldY);
+						for (int32 Z = 0; Z < CountZ; ++Z)
+						{
+							const double WorldZ = static_cast<double>(FirstZ + Z) * Step;
+							Distances[GetIndex(X, Y, Z)] = static_cast<float>(Field->GetCaveDistance(FVector(WorldX, WorldY, WorldZ), Ground, GetGraph(X, Y, Z)));
+						}
+					}
+				}
+				bAllKnown = true;
+			}
+
 			/** Returns the cave distance at the grid point X, Y, Z, working it out the first time it's read */
 			double At(int32 X, int32 Y, int32 Z)
 			{
+				checkSlow(FPlatformTLS::GetCurrentThreadId() == ThreadId);
 				const int32 Index = GetIndex(X, Y, Z);
-				if (!KnownPoints[Index])
+				if (!bAllKnown && !KnownPoints[Index])
 				{
+					// in every build but shipping, since working a point out costs far more than the check
+					check(FPlatformTLS::GetCurrentThreadId() == ThreadId);
 					const double WorldX = static_cast<double>(FirstX + X) * Step;
 					const double WorldY = static_cast<double>(FirstY + Y) * Step;
 					const int32 Column = X + CountX * Y;
@@ -89,7 +163,7 @@ namespace RafTerrainMesher
 						KnownColumns[Column] = true;
 					}
 					const double WorldZ = static_cast<double>(FirstZ + Z) * Step;
-					Distances[Index] = static_cast<float>(Field->GetCaveDistance(FVector(WorldX, WorldY, WorldZ), GroundHeights[Column], &Cells));
+					Distances[Index] = static_cast<float>(Field->GetCaveDistance(FVector(WorldX, WorldY, WorldZ), GroundHeights[Column], GetGraph(X, Y, Z)));
 					KnownPoints[Index] = true;
 				}
 				return static_cast<double>(Distances[Index]);
@@ -112,6 +186,18 @@ namespace RafTerrainMesher
 				const double Tx = FMath::Clamp(GridX - X, 0.0, 1.0);
 				const double Ty = FMath::Clamp(GridY - Y, 0.0, 1.0);
 				const double Tz = FMath::Clamp(GridZ - Z, 0.0, 1.0);
+
+				if (bAllKnown)
+				{
+					// With every point known, blending all eight without checks or branches is quickest for the fine cells
+					// that work the whole grid out up front
+					checkSlow(FPlatformTLS::GetCurrentThreadId() == ThreadId);
+					const auto Read = [this](int32 PointX, int32 PointY, int32 PointZ) { return static_cast<double>(Distances[GetIndex(PointX, PointY, PointZ)]); };
+					const auto BlendX = [&Read, X, Tx](int32 PointY, int32 PointZ) { return (1.0 - Tx) * Read(X, PointY, PointZ) + Tx * Read(X + 1, PointY, PointZ); };
+					const double Low = (1.0 - Ty) * BlendX(Y, Z) + Ty * BlendX(Y + 1, Z);
+					const double High = (1.0 - Ty) * BlendX(Y, Z + 1) + Ty * BlendX(Y + 1, Z + 1);
+					return (1.0 - Tz) * Low + Tz * High;
+				}
 
 				const auto AlongX = [this, X, Tx](int32 PointY, int32 PointZ)
 				{
@@ -150,7 +236,7 @@ namespace RafTerrainMesher
 
 			/**
 			 *  Returns the lowest cave distance among the grid points in and just around the box from Min to Max, working
-			 *  out every one of them
+			 *  out any not read yet
 			 */
 			double GetMinimum(const FVector& Min, const FVector& Max)
 			{
@@ -504,17 +590,18 @@ namespace RafTerrainMesher
 			const double Step = Layout.CaveStep;
 			Caves.Init(Field, Origin - FVector(Step), Top + FVector(Step), Step);
 
-			// Below the ground, only sampling the caves shows whether one comes near. When the cells' corners land on grid
-			// points, with cells two or more grid steps wide, marching cubes reads just those, fewer than ruling caves out
-			// would, and in solid rock it finds no surface, so it simply runs. Otherwise its corners would read nearly
-			// every point anyway, so the grid rules caves out first: blending never goes below the lowest grid point
-			// around it.
-			if (Layout.CellSize > Layout.CaveStep && Layout.CellSize % Layout.CaveStep == 0)
+			// Below the ground, only sampling the caves shows whether one comes near. With cells two or more grid steps
+			// wide, marching cubes' corners read only part of the grid (a ninth with 4 m cells on the 2 m grid), and in
+			// solid rock it finds no surface, so it simply runs. Finer cells' corners would read nearly every point
+			// anyway, so the whole grid is worked out up front, as before, and rules caves out first: blending never goes
+			// below the lowest grid point around it.
+			if (Layout.CellSize >= 2 * Layout.CaveStep)
 			{
 				bHasSurface = true;
 			}
 			else
 			{
+				Caves.WorkOutAll();
 				const double CaveNear = Field.GetSettings().CaveEdgeRounding + Step;
 				bHasSurface = bHasSurface || Caves.GetMinimum(Origin, Top) <= CaveNear;
 			}
