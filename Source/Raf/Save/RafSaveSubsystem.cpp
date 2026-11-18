@@ -7,6 +7,7 @@
 #include "RafVehicle.h"
 #include "RafVehiclePassengerComponent.h"
 #include "RafWorldGenerator.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -296,6 +297,35 @@ namespace RafSaveSubsystemPrivate
 	{
 		UPrimitiveComponent* const Root = Cast<UPrimitiveComponent>(Actor.GetRootComponent());
 		return (Root && Root->IsSimulatingPhysics()) ? Root : nullptr;
+	}
+
+	/**
+	 *  A player saved mid-jump aboard comes back in the air, where floor detection finds no base, and would fall in the
+	 *  world while the vehicle moves on. Bases them on the vehicle when its floor is below them, so riding keeps them based
+	 *  until they land on their spot
+	 */
+	void KeepRiding(ACharacter& Character, const AActor& VehicleActor)
+	{
+		const ARafVehicle* const Vehicle = Cast<ARafVehicle>(&VehicleActor);
+		UPrimitiveComponent* const Hull = Vehicle ? Vehicle->GetHull() : nullptr;
+		UCharacterMovementComponent* const Movement = Character.GetCharacterMovement();
+		if (!Hull || !Movement || Character.GetMovementBaseObject())
+		{
+			return;
+		}
+
+		// the same test that kept them based when they were saved: the engine's floor check with the vehicle's height and
+		// the capsule's full radius. Any hit counts, walkable or not, as it does there. A blocked spot puts the player at a
+		// Player Start instead, where the vehicle's floor isn't below them
+		const float Height = Vehicle->GetPassengerStayBasedInAirHeight();
+		FFindFloorResult Floor;
+		Movement->ComputeFloorDist(Character.GetActorLocation(), Height, Height, Floor, Character.GetCapsuleComponent()->GetScaledCapsuleRadius());
+
+		if (Floor.bBlockingHit && ARafVehicle::FindVehicleOf(Floor.HitResult.GetComponent()) == Vehicle)
+		{
+			FMovementBaseInterfaceData HullBase(Hull);
+			Movement->SetBase(&HullBase);
+		}
 	}
 
 	/** Copies an actor with a Raf Save into a record */
@@ -773,6 +803,10 @@ void URafSaveSubsystem::ApplyPlayer(AController* Player)
 	if (!Vehicle)
 	{
 		HoldUntilGround(*Pawn, FVector::ZeroVector, FVector::ZeroVector);
+	}
+	else if (ACharacter* const Character = Cast<ACharacter>(Pawn))
+	{
+		KeepRiding(*Character, *Vehicle);
 	}
 
 	UE_LOG(LogRaf, Log, TEXT("Save: restored player '%s' (%s)%s"), *Record->DisplayName, **Key,

@@ -139,10 +139,12 @@ New part types subclass `URafVehiclePartComponent` in C++ and override:
 
 Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, and override `OnRafLoaded_Implementation` (calling Super) to broadcast its change events after a load.
 
+**Effects read the state as well as its events.** A client that joins while a part's state still equals its Blueprint default never gets a RepNotify for it, so `OnSwitched`, `OnHealthChanged` and `OnThrustChanged` don't fire there, and the host has nothing to react to until something changes. Exhaust, lights and sound should read the current state at BeginPlay (`IsOn`, `GetHealth`, `GetThrustFraction`), then follow the events.
+
 ## Testing
 
-`BP_GreyboxVehicle` (`Content/Vehicles`) mounts two `BP_Thruster` attachments inside its room near the back corners, with Child Actor components named `LeftEngine` and `RightEngine`. Its test motion component only keeps it level, so only the engines move it.
-- **Engines:** look at an engine and the prompt reads "start engine". Either engine alone pushes the vehicle forward and turns it; both together push it straight.
+`BP_GreyboxVehicle` (`Content/Vehicles`) mounts four `BP_Thruster` attachments inside its room near the back corners, on Child Actor components: `LeftEngine` and `RightEngine` push forward, `UpEngine` pushes up on the left and `UpEngine1` pushes down on the right. Its test motion component only keeps it level, so only the engines move it.
+- **Engines:** look at an engine and the prompt reads "start engine". Either forward engine alone pushes the vehicle forward and turns it; both together push it straight. A vertical engine lifts or sinks the vehicle and tips it while it runs; the self-righting levels it again.
 - **Debug drawing:** `raf.VehicleParts.Debug 1` draws, from that machine's state:
   - each part's ID, on/off state, health and thrust
   - an arrow showing which way each thruster pushes

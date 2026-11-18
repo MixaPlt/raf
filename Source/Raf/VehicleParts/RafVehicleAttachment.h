@@ -31,6 +31,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="Vehicle Attachment")
 	ARafVehicle* GetVehicle() const;
 
+	/** Keeps the attachment, which moves with its vehicle, out of the navmesh */
+	virtual void OnConstruction(const FTransform& Transform) override;
+
 protected:
 
 	/** Warns about physics collision, which would push the vehicle while attachments aren't welded */

@@ -19,9 +19,8 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	constexpr float Height = 360.0f;
 	constexpr float Wall = 20.0f;
 
-	// doorway in the back (-X) wall
+	// doorway in the back (-X) wall, as tall as the room
 	constexpr float DoorWidth = 200.0f;
-	constexpr float DoorHeight = 250.0f;
 
 	const float OuterLength = Length + 2.0f * Wall;
 	const float OuterWidth = Width + 2.0f * Wall;
@@ -50,15 +49,11 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	const float EndX = Length * 0.5f + Wall * 0.5f;
 	AddPiece(TEXT("FrontWall"), Cube, FVector(EndX, 0.0f, 0.0f), FVector(Wall, Width, Height));
 
-	// back wall: a pillar on each side of the doorway and a lintel above it
+	// back wall: a pillar on each side of the doorway, with no lintel above it
 	const float PillarWidth = (Width - DoorWidth) * 0.5f;
 	const float PillarY = DoorWidth * 0.5f + PillarWidth * 0.5f;
 	AddPiece(TEXT("BackWallLeft"), Cube, FVector(-EndX, -PillarY, 0.0f), FVector(Wall, PillarWidth, Height));
 	AddPiece(TEXT("BackWallRight"), Cube, FVector(-EndX, PillarY, 0.0f), FVector(Wall, PillarWidth, Height));
-
-	const float LintelHeight = Height - DoorHeight;
-	const float LintelZ = -Height * 0.5f + DoorHeight + LintelHeight * 0.5f;
-	//AddPiece(TEXT("BackWallLintel"), Cube, FVector(-EndX, 0.0f, LintelZ), FVector(Wall, DoorWidth, LintelHeight));
 
 	// sliding door just inside the doorway, as tall as the room because the doorway has no lintel.
 	// Open, it lies against the inside of the right pillar
@@ -68,22 +63,12 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	DoorOpenLocation = FVector(DoorX, DoorWidth, 0.0f);
 	Door = AddPiece(TEXT("Door"), Cube, DoorOpenLocation, FVector(DoorThickness, DoorWidth, Height));
 
-	// players open and close it through the interaction system. It starts open, so boarding works as before
+	// players open and close it through the interaction system. It starts open, so players can walk in
 	DoorToggle = CreateDefaultSubobject<URafToggleInteractableComponent>(TEXT("DoorToggle"));
 	DoorToggle->SetupAttachment(Door);
 	DoorToggle->PromptWhenOn = NSLOCTEXT("RafGreyboxVehicle", "CloseDoor", "close door");
 	DoorToggle->PromptWhenOff = NSLOCTEXT("RafGreyboxVehicle", "OpenDoor", "open door");
 	DoorToggle->SetIsOn(true);
-
-	// boarding volume: 1 m around the hull, 50 cm below it and 2.5 m above the roof
-	constexpr float BoardingSide = 100.0f;
-	constexpr float BoardingBelow = 50.0f;
-	constexpr float BoardingAbove = 250.0f;
-	const FVector HullExtent = HullBox->GetUnscaledBoxExtent();
-
-	UBoxComponent* Boarding = GetBoardingVolume();
-	Boarding->InitBoxExtent(FVector(HullExtent.X + BoardingSide, HullExtent.Y + BoardingSide, HullExtent.Z + (BoardingBelow + BoardingAbove) * 0.5f));
-	Boarding->SetRelativeLocation(FVector(0.0f, 0.0f, (BoardingAbove - BoardingBelow) * 0.5f));
 
 	// light the room from the ceiling
 	InteriorLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("InteriorLight"));

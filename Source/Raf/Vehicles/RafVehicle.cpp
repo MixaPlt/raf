@@ -1,47 +1,25 @@
 #include "RafVehicle.h"
 #include "RafSaveComponent.h"
 #include "RafVehiclePartsComponent.h"
-#include "RafVehiclePassengerComponent.h"
-#include "Components/BoxComponent.h"
-#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Interfaces/MovementBaseInterface.h"
 #include "PhysicsEngine/BodySetup.h"
-#include "Templates/Function.h"
 #include "Raf.h"
 
 const FName ARafVehicle::HullComponentName(TEXT("Hull"));
 const FName ARafVehicle::HullCollisionProfile(TEXT("VehicleHull"));
 const FName ARafVehicle::PassengerCollisionProfile(TEXT("VehiclePassenger"));
-const FName ARafVehicle::BoardingCollisionProfile(TEXT("VehicleBoarding"));
 
 namespace RafVehiclePrivate
 {
-	/** Returns the passenger component when OtherComp is the capsule of a character that can board vehicles */
-	URafVehiclePassengerComponent* FindPassenger(const AActor* OtherActor, const UPrimitiveComponent* OtherComp)
+	/** Returns "[host]" or "[client]", so the log shows which machine reported */
+	const TCHAR* GetNetTag(const UWorld* World)
 	{
-		const ACharacter* Character = Cast<ACharacter>(OtherActor);
-		if (!Character || OtherComp != Character->GetCapsuleComponent())
-		{
-			return nullptr;
-		}
-
-		return Character->FindComponentByClass<URafVehiclePassengerComponent>();
-	}
-
-	/** Calls Func for every boardable character currently inside the volume */
-	void ForEachPassengerInVolume(const UBoxComponent& Volume, TFunctionRef<void(URafVehiclePassengerComponent&)> Func)
-	{
-		TArray<UPrimitiveComponent*> OverlappingComponents;
-		Volume.GetOverlappingComponents(OverlappingComponents);
-
-		for (const UPrimitiveComponent* OtherComp : OverlappingComponents)
-		{
-			if (URafVehiclePassengerComponent* Passenger = FindPassenger(OtherComp->GetOwner(), OtherComp))
-			{
-				Func(*Passenger);
-			}
-		}
+		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
 	}
 }
 
@@ -72,19 +50,6 @@ ARafVehicle::ARafVehicle(const FObjectInitializer& ObjectInitializer)
 	Hull->SetCanEverAffectNavigation(false);
 	SetRootComponent(Hull);
 
-	// create the boarding volume. It reaches above the hull so passengers stay bound while jumping on top of it
-	BoardingVolume = CreateDefaultSubobject<UBoxComponent>(TEXT("BoardingVolume"));
-	BoardingVolume->SetupAttachment(Hull);
-	BoardingVolume->InitBoxExtent(FVector(500.0f, 300.0f, 350.0f));
-	BoardingVolume->SetRelativeLocation(FVector(0.0f, 0.0f, 100.0f));
-	BoardingVolume->SetCollisionProfileName(BoardingCollisionProfile);
-	BoardingVolume->SetGenerateOverlapEvents(true);
-	BoardingVolume->SetCanEverAffectNavigation(false);
-	BoardingVolume->ShapeColor = FColor(0, 200, 255);
-
-	BoardingVolume->OnComponentBeginOverlap.AddDynamic(this, &ARafVehicle::OnBoardingVolumeBeginOverlap);
-	BoardingVolume->OnComponentEndOverlap.AddDynamic(this, &ARafVehicle::OnBoardingVolumeEndOverlap);
-
 	// finds the vehicle's parts (engines, thrusters), updates them on the server and applies their forces on every machine
 	Parts = CreateDefaultSubobject<URafVehiclePartsComponent>(TEXT("Parts"));
 
@@ -102,6 +67,32 @@ void ARafVehicle::OnConstruction(const FTransform& Transform)
 	{
 		Primitive->SetCanEverAffectNavigation(false);
 	}
+}
+
+ARafVehicle* ARafVehicle::FindVehicleOf(const USceneComponent* Component)
+{
+	// the hull is the vehicle's root, so the actor at the root of the attachment chain is the vehicle. The chain runs
+	// through Child Actor mounts, so attachment meshes count too
+	return Component ? Cast<ARafVehicle>(Component->GetAttachmentRootActor()) : nullptr;
+}
+
+ARafVehicle* ARafVehicle::FindVehicleRiddenBy(const ACharacter* Character)
+{
+	// a loop of bases a client briefly holds runs into the limit and counts as riding nothing
+	for (int32 Depth = 0; Character && Depth <= MaxCrewmateStack; ++Depth)
+	{
+		const USceneComponent* const BaseComponent = Cast<USceneComponent>(Character->GetMovementBaseObject());
+		if (ARafVehicle* const Vehicle = FindVehicleOf(BaseComponent))
+		{
+			return Vehicle;
+		}
+
+		// a crewmate's capsule moves with whatever the crewmate stands on
+		const ACharacter* const Crewmate = BaseComponent ? Cast<ACharacter>(BaseComponent->GetOwner()) : nullptr;
+		Character = (Crewmate != Character) ? Crewmate : nullptr;
+	}
+
+	return nullptr;
 }
 
 void ARafVehicle::BeginPlay()
@@ -146,39 +137,88 @@ void ARafVehicle::BeginPlay()
 		}
 	}
 
-	// board characters that were already inside before the vehicle started playing
-	RafVehiclePrivate::ForEachPassengerInVolume(*BoardingVolume, [this](URafVehiclePassengerComponent& Passenger)
-	{
-		Passenger.EnterVehicle(this);
-	});
+	// a level streaming out unregisters its components before EndPlay, so riders have to go before that
+	LevelRemovedHandle = FWorldDelegates::PreLevelRemovedFromWorld.AddUObject(this, &ARafVehicle::OnPreLevelRemovedFromWorld);
 }
 
 void ARafVehicle::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// release passengers if the vehicle goes away while the world keeps running
+	FWorldDelegates::PreLevelRemovedFromWorld.Remove(LevelRemovedHandle);
+	LevelRemovedHandle.Reset();
+
+	// only while the world keeps running: on teardown riders stay based, so the closing save still keeps them relative to
+	// the vehicle. A destroyed vehicle's EndPlay runs before its hull is unregistered, so riders still get its velocity.
+	// A streamed-out level's riders were let go already, as removal began, and couldn't land back on it since
 	if (EndPlayReason == EEndPlayReason::Destroyed || EndPlayReason == EEndPlayReason::RemovedFromWorld)
 	{
-		RafVehiclePrivate::ForEachPassengerInVolume(*BoardingVolume, [this](URafVehiclePassengerComponent& Passenger)
-		{
-			Passenger.ExitVehicle(this);
-		});
+		ReleaseRiders();
 	}
 
 	Super::EndPlay(EndPlayReason);
 }
 
-void ARafVehicle::OnBoardingVolumeBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+void ARafVehicle::OnPreLevelRemovedFromWorld(ULevel* RemovedLevel, UWorld* RemovedFromWorld)
 {
-	if (URafVehiclePassengerComponent* Passenger = RafVehiclePrivate::FindPassenger(OtherActor, OtherComp))
+	// the world's persistent level never streams out, and teardown broadcasts a null level, so teardown doesn't come here
+	if (!RemovedLevel || RemovedLevel != GetLevel() || RemovedFromWorld != GetWorld())
 	{
-		Passenger->EnterVehicle(this);
+		return;
+	}
+
+	ReleaseRiders();
+
+	// unregistering the level's components can take several frames. Without collision, a released rider can't land back
+	// on a deck that will have no velocity left to hand over by EndPlay. Collision doesn't replicate: each machine streams
+	// its own levels
+	SetActorEnableCollision(false);
+
+	TArray<AActor*> AttachedActors;
+	GetAttachedActors(AttachedActors, true, true);
+	for (AActor* const Attached : AttachedActors)
+	{
+		Attached->SetActorEnableCollision(false);
 	}
 }
 
-void ARafVehicle::OnBoardingVolumeEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
+void ARafVehicle::ReleaseRiders()
 {
-	if (URafVehiclePassengerComponent* Passenger = RafVehiclePrivate::FindPassenger(OtherActor, OtherComp))
+	UWorld* const World = GetWorld();
+	if (!World)
 	{
-		Passenger->ExitVehicle(this);
+		return;
+	}
+
+	// once the hull is gone, nothing in the engine clears a base that names it: riders would keep riding settings and
+	// lose the vehicle's momentum, and the server would keep telling clients about a base they can't find. Characters
+	// standing on a rider follow on their next tick, when the rider's own base is gone
+	TArray<ACharacter*, TInlineAllocator<8>> Riders;
+	for (TActorIterator<ACharacter> It(World); It; ++It)
+	{
+		if (FindVehicleOf(Cast<USceneComponent>(It->GetMovementBaseObject())) == this)
+		{
+			Riders.Add(*It);
+		}
+	}
+
+	for (ACharacter* const Rider : Riders)
+	{
+		UCharacterMovementComponent* const Movement = Rider->GetCharacterMovement();
+		if (!Movement)
+		{
+			continue;
+		}
+
+		// a walking rider falls first, still based, so ground friction can't eat the vehicle's momentum before the next move
+		if (Movement->IsMovingOnGround())
+		{
+			Movement->SetMovementMode(MOVE_Falling);
+		}
+
+		Movement->ApplyImpartedMovementBaseVelocity();
+
+		FMovementBaseInterfaceData NoBase;
+		Movement->SetBase(&NoBase);
+
+		UE_LOG(LogRaf, Log, TEXT("%s %s let go of %s as it went away"), RafVehiclePrivate::GetNetTag(World), *GetName(), *Rider->GetName());
 	}
 }

@@ -35,7 +35,7 @@ class ARafCharacter : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
 
-	/** Lets the character board vehicles */
+	/** Tells gameplay which vehicle the character rides. The movement component, URafCharacterMovementComponent, makes it ride. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<URafVehiclePassengerComponent> VehiclePassenger;
 
@@ -83,16 +83,23 @@ protected:
 
 public:
 
-	/** Constructor */
-	ARafCharacter();
+	/** Constructor. Swaps in URafCharacterMovementComponent, which lets the character ride vehicles. */
+	ARafCharacter(const FObjectInitializer& ObjectInitializer);
 
 	/**
 	 *  Server only: stops replicating ground that never moves and can't be sent, such as generated terrain chunks, which
-	 *  each machine builds for itself. Clients told about ground they can't find would stop simulating this character.
+	 *  each machine builds for itself, and ground that's gone. Clients told about ground they can't find would stop
+	 *  simulating this character.
 	 */
 	virtual void PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker) override;
 
+	/** Also counts the attachments mounted on the vehicle the character rides, so they don't block it while it follows the vehicle. Pawn net relevancy asks this too. */
+	virtual bool IsBasedOnActor(const AActor* Other) const override;
+
 protected:
+
+	/** Every role: updates riding after the movement base changed */
+	virtual void BaseChange() override;
 
 	/** Initialize input action bindings */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;

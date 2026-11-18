@@ -4,7 +4,7 @@
 #include "UObject/Interface.h"
 #include "RafVehicleControl.generated.h"
 
-/** Interface for vehicle controls: switches now, helms and control panels later */
+/** Interface for remote vehicle controls, such as helms and control panels. A part's own switch doesn't use it. */
 UINTERFACE(MinimalAPI, meta=(CannotImplementInterfaceInBlueprint))
 class URafVehicleControl : public UInterface
 {
@@ -14,7 +14,8 @@ class URafVehicleControl : public UInterface
 /**
  *  Something players operate that sends values to vehicle parts. Its outputs reach parts only through the
  *  vehicle's links (URafVehiclePartsComponent::Links), which refer to it by its control ID.
- *  Controls register with their vehicle's Parts component on BeginPlay and unregister on EndPlay.
+ *  Controls don't register: the vehicle's Parts component finds them on the vehicle and on the actors attached
+ *  to it whenever it needs them.
  */
 class IRafVehicleControl
 {

@@ -165,7 +165,7 @@ Past **Detail Radius**, out to Generation Radius, far chunks draw the terrain (t
 
 ### Collision
 
-`BlockAll` (object type WorldStatic) blocks characters, vehicle hulls (the Vehicle object type), item drops, and the Visibility, Camera and Interaction channels. Boarding and interaction volumes ignore WorldStatic. A chunk gets its collision a few frames after it appears, once its background cook finishes. A new collision preset that should stand on terrain must block WorldStatic.
+`BlockAll` (object type WorldStatic) blocks characters, vehicle hulls (the Vehicle object type), item drops, and the Visibility, Camera and Interaction channels. Interaction volumes ignore WorldStatic. A chunk gets its collision a few frames after it appears, once its background cook finishes. A new collision preset that should stand on terrain must block WorldStatic.
 
 ### Rendering
 
