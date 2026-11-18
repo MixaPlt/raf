@@ -1199,18 +1199,60 @@ namespace RafWorldDebug
 		return bPassed;
 	}
 
+	/** Farthest below a room's floor MeasureHallDrop looks for rock: about two of BP_WorldGenerator's cave cells, so a hall through two cells still shows */
+	constexpr double MaxHallDrop = 60000.0;
+
+	/** Step MeasureHallDrop takes down through the water */
+	constexpr double HallDropStep = 100.0;
+
 	/**
-	 *  Checks the megastructures' pockets on the world generator's settings, around the planned room nearest a place deep
-	 *  in the caves: that points inside the pocket are carved, that points just outside it are rock, and that each point's
-	 *  cave distance comes out the same to the bit through its own gather, its 16 m block's share of a bigger gather, and
-	 *  the bigger gather itself. Returns whether it passed.
+	 *  Returns how high a room hangs above its hall's floor: how far below Floor, the room's floor, the first rock lies
+	 *  straight down, to the nearest HallDropStep. Negative when there's none within MaxHallDrop, and 0 when the caves
+	 *  there couldn't be gathered.
 	 */
-	bool TestMegastructurePockets(UWorld* World, FOutputDevice& Ar)
+	double MeasureHallDrop(const FRafTerrainField& Field, const FVector& Floor)
+	{
+		FRafTerrainField::FCaveGraphCells Column;
+		Field.GatherCaveGraph(Floor - FVector(0.0, 0.0, MaxHallDrop), Floor, Column);
+		if (!Column.bGathered)
+		{
+			return 0.0;
+		}
+		for (double Down = HallDropStep; Down <= MaxHallDrop; Down += HallDropStep)
+		{
+			const FVector Point = Floor - FVector(0.0, 0.0, Down);
+			if (Field.GetCaveDistance(Point, Field.GetGroundHeight(Point.X, Point.Y), Column) > 0.0)
+			{
+				return Down;
+			}
+		}
+		return -1.0;
+	}
+
+	/** Returns MeasureHallDrop's result as text for the log */
+	FString DescribeHallDrop(double Drop)
+	{
+		if (Drop == 0.0)
+		{
+			return TEXT("an unknown height (the caves below couldn't be gathered)");
+		}
+		return Drop > 0.0 ? FString::Printf(TEXT("%.0f m"), Drop / 100.0) : FString::Printf(TEXT("more than %.0f m"), MaxHallDrop / 100.0);
+	}
+
+	/**
+	 *  Checks the megastructures' halls on the world generator's settings, around the planned room nearest a place deep in
+	 *  the caves: that the room's cell is solid through the cave sites' raw stages and hollow through all of them, their
+	 *  tile and the cave cells, that points inside the room's pocket and up to 4 m around it are open water, and that each
+	 *  point's cave distance comes out the same to the bit through its own gather, its 16 m block's share of a bigger
+	 *  gather, and the bigger gather itself. It also logs how far the room hangs above its hall's floor. Returns whether it
+	 *  passed.
+	 */
+	bool TestMegastructureHalls(UWorld* World, FOutputDevice& Ar)
 	{
 		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
 		if (!Generator)
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure pockets: skipped, since this world has no world generator."), MachineTag(World));
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure halls: skipped, since this world has no world generator."), MachineTag(World));
 			return true;
 		}
 		const FRafTerrainGrid Grid = Generator->GetGrid().ChunkSize > 0 ? Generator->GetGrid() : FRafTerrainGrid(Generator->ChunkSize, Generator->CellSize, Generator->bFlatShading);
@@ -1220,7 +1262,7 @@ namespace RafWorldDebug
 		const FRafMegastructures& Plan = Field->GetCaves().GetMegastructures();
 		if (!Plan.IsEnabled())
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure pockets: skipped, since the generator's terrain has Caves or Megastructures off."), MachineTag(World));
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure halls: skipped, since the generator's terrain has Caves or Megastructures off."), MachineTag(World));
 			return true;
 		}
 
@@ -1239,7 +1281,7 @@ namespace RafWorldDebug
 		}
 		if (!Region)
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.TestCaveCells: megastructure pockets: FAILED, since the plan has no room within %.0f km of (%.0f, %.0f, %.0f)."),
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.TestCaveCells: megastructure halls: FAILED, since the plan has no room within %.0f km of (%.0f, %.0f, %.0f)."),
 				MachineTag(World), SearchRadius / 100000.0, Place.X, Place.Y, Place.Z);
 			return false;
 		}
@@ -1247,6 +1289,16 @@ namespace RafWorldDebug
 		FRafMegastructures::FPocket Pocket;
 		Pocket.Center = Room.Center;
 		Pocket.HalfSize = Room.PocketHalfSize;
+
+		// the room's cell: solid before the Megastructure halls stage, hollow after it, however it's read
+		const FRafCaveSites& Sites = Field->GetCaves().GetSites();
+		const bool bRawSolid = !Sites.BuildRawSite(Room.Cell).bHollow;
+		const bool bSiteHollow = Sites.BuildSite(Room.Cell).bHollow;
+		TArray<FRafCaveSites::FSite> TileSites;
+		Sites.GetSites(Room.Cell, FIntVector(1, 1, 1), TileSites);
+		const bool bTileHollow = TileSites.Num() == 1 && TileSites[0].bHollow;
+		const bool bCaveCellHollow = Field->GetCaves().GetCells().GetCell(Room.Cell)->bHollow;
+		const bool bCellRight = bRawSolid && bSiteHollow && bTileHollow && bCaveCellHollow;
 
 		// half the points well inside the pocket, half spread over it and 4 m around it, each block 16 m wide; the bigger
 		// gather reaches a block beyond every block
@@ -1288,26 +1340,33 @@ namespace RafWorldDebug
 				Largest = FMath::Max(Largest, FMath::Max(FMath::Abs(OwnDistance - FilteredDistance), FMath::Abs(OwnDistance - WholeDistance)));
 			}
 
-			// the pocket is sealed in rock, so just outside it nothing but the pocket is near
+			// the room floats in its cell's hall, so in and around its pocket is open water
 			const double PocketDistance = FRafMegastructures::GetPocketDistance(Point, Pocket);
 			if (PocketDistance < -WellInside)
 			{
 				++Inside;
-				InsideWrong += (OwnDistance < 0.0 && OwnTerm == ERafCaveTerm::Megastructure) ? 0 : 1;
+				InsideWrong += OwnDistance < 0.0 ? 0 : 1;
 			}
 			else if (PocketDistance > WellInside)
 			{
 				++Outside;
-				OutsideWrong += OwnDistance > 0.0 ? 0 : 1;
+				OutsideWrong += OwnDistance < 0.0 ? 0 : 1;
 			}
 		}
 
 		const FVector Floor = Room.GetFloor();
-		const bool bPassed = Mismatched == 0 && InsideWrong == 0 && OutsideWrong == 0 && Inside > 0 && Outside > 0;
+		const FString DropText = DescribeHallDrop(MeasureHallDrop(*Field, Floor));
+		const FString CellText = bCellRight
+			? FString::Printf(TEXT("its cell (%lld, %lld, %lld), solid through the cave sites' raw stages, is hollow through all of them"), Room.Cell.X, Room.Cell.Y, Room.Cell.Z)
+			: FString::Printf(TEXT("its cell (%lld, %lld, %lld) came out %s through the cave sites' raw stages, and %s through all of them, %s in their tile and %s in the cave cells"),
+				Room.Cell.X, Room.Cell.Y, Room.Cell.Z, bRawSolid ? TEXT("solid") : TEXT("hollow"), bSiteHollow ? TEXT("hollow") : TEXT("solid"),
+				bTileHollow ? TEXT("hollow") : TEXT("solid"), bCaveCellHollow ? TEXT("hollow") : TEXT("solid"));
+
+		const bool bPassed = bCellRight && Mismatched == 0 && InsideWrong == 0 && OutsideWrong == 0 && Inside > 0 && Outside > 0;
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning,
-			TEXT("%s raf.World.TestCaveCells: megastructure pockets: %s. Around the room in region (%d, %d, %d), whose floor is at (%.0f, %.0f, %.0f), %.0f m under the ground: of %d points inside its pocket, %d weren't carved; of %d points up to 4 m outside it, %d weren't rock; and of %d points, %d came out differently through their own gather, their 16 m block's share of a bigger gather, and the bigger gather itself, by up to %.4f m."),
+			TEXT("%s raf.World.TestCaveCells: megastructure halls: %s. The room in region (%d, %d, %d), whose floor is at (%.0f, %.0f, %.0f), %.0f m under the ground: %s; of %d points inside its pocket, %d weren't open water; of %d points up to 4 m around it, %d weren't; its hall's floor lies %s below it; and of %d points, %d came out differently through their own gather, their 16 m block's share of a bigger gather, and the bigger gather itself, by up to %.4f m."),
 			MachineTag(World), bPassed ? TEXT("passed") : TEXT("FAILED"), Region->Key.X, Region->Key.Y, Region->Key.Z, Floor.X, Floor.Y, Floor.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0,
-			Inside, InsideWrong, Outside, OutsideWrong, PointCount, Mismatched, Largest / 100.0);
+			*CellText, Inside, InsideWrong, Outside, OutsideWrong, *DropText, PointCount, Mismatched, Largest / 100.0);
 		return bPassed;
 	}
 
@@ -1488,14 +1547,14 @@ namespace RafWorldDebug
 				MachineTag(World), Case.Name, bPassed ? TEXT("passed") : TEXT("FAILED"), Cells.Num(), Sites.Num(), TieCount, OrderCount, OpenCount, EulerCount, VolumeCount, SphereCount, ErrorCount, SharedCount, DisagreeCount);
 		}
 		bAllPassed = TestCaveGathers(World, Ar) && bAllPassed;
-		bAllPassed = TestMegastructurePockets(World, Ar) && bAllPassed;
+		bAllPassed = TestMegastructureHalls(World, Ar) && bAllPassed;
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bAllPassed ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.TestCaveCells: %s"), MachineTag(World),
 			bAllPassed ? TEXT("every case passed.") : TEXT("a case FAILED; see above."));
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice TestCaveCellsCommand(
 		TEXT("raf.World.TestCaveCells"),
-		TEXT("raf.World.TestCaveCells: checks the exact cell clipper the cave cells come from on lattices where every vertex is a tie, on coarse jitter where ties come by chance, and on jittered sites like the caves': that each cell comes out the same in three insertion orders, is closed, has no site inside a vertex's sphere and the right volume where that's known, and that cells sharing a vertex agree on it to the bit. Then, on the world generator's settings, that a point's cave distance comes out the same to the bit whichever box its cave graph was gathered or filtered for, and around the planned room nearest a place deep in the caves, that its pocket is carved inside and rock just outside, again the same through every box. Logs one line per case."),
+		TEXT("raf.World.TestCaveCells: checks the exact cell clipper the cave cells come from on lattices where every vertex is a tie, on coarse jitter where ties come by chance, and on jittered sites like the caves': that each cell comes out the same in three insertion orders, is closed, has no site inside a vertex's sphere and the right volume where that's known, and that cells sharing a vertex agree on it to the bit. Then, on the world generator's settings, that a point's cave distance comes out the same to the bit whichever box its cave graph was gathered or filtered for, and around the planned room nearest a place deep in the caves, that its cell is hollow and the water open in and around its pocket, again the same through every box, with how far the room hangs above its hall's floor. Logs one line per case."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&TestCaveCells));
 
 	/** Logs what each layer of this machine's terrain has built and kept */
@@ -1599,15 +1658,16 @@ namespace RafWorldDebug
 		{
 			const FRafMegastructures::FRegion& Region = *Near[Index];
 			const FVector Floor = Region.Room.GetFloor();
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.Megastructures:   region (%d, %d, %d): floor at (%.0f, %.0f, %.0f), %.0f m under the ground, %.0f m away%s"),
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.Megastructures:   region (%d, %d, %d): floor at (%.0f, %.0f, %.0f), %.0f m under the ground, %.0f m away, hanging %s above its hall's floor%s"),
 				MachineTag(World), Region.Key.X, Region.Key.Y, Region.Key.Z, Floor.X, Floor.Y, Floor.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0,
-				FVector::Dist(Floor, Center) / 100.0, Present.Contains(Region.Key) ? TEXT(", on this machine") : TEXT(", not spawned on this machine"));
+				FVector::Dist(Floor, Center) / 100.0, *DescribeHallDrop(MeasureHallDrop(*Field, Floor)),
+				Present.Contains(Region.Key) ? TEXT(", on this machine") : TEXT(", not spawned on this machine"));
 		}
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice MegastructuresCommand(
 		TEXT("raf.World.Megastructures"),
-		TEXT("raf.World.Megastructures [Radius]: logs the rooms the megastructure plan puts within Radius cm (default 500000) of the local player, nearest first: each one's region, where its floor is, how far under the ground and how far away, and whether this machine has the room. The server spawns rooms within Megastructure Spawn Radius of players, and clients get them through replication."),
+		TEXT("raf.World.Megastructures [Radius]: logs the rooms the megastructure plan puts within Radius cm (default 500000) of the local player, nearest first: each one's region, where its floor is, how far under the ground and how far away, how high it hangs above its hall's floor, and whether this machine has the room. The server spawns rooms within Megastructure Spawn Radius of players, and clients get them through replication."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&ListMegastructures));
 
 	/** Search radii raf.World.GoToMegastructure widens through until it finds a planned room; farther would read too many regions */
@@ -1707,7 +1767,7 @@ namespace RafWorldDebug
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice GoToMegastructureCommand(
 		TEXT("raf.World.GoToMegastructure"),
-		TEXT("raf.World.GoToMegastructure [player index]: host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. Rooms are sealed in rock for now, so this or raf.Debug.Noclip is how players reach them. Refuses a player in noclip."),
+		TEXT("raf.World.GoToMegastructure [player index]: host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. Rooms float in the middle of their halls, out of reach on foot, so this or raf.Debug.Noclip is how players get into one. Refuses a player in noclip."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&GoToMegastructure));
 
 	/** Spawns a megastructure of Class for raf.World.TestMegastructureState, outside the plan, at Location */

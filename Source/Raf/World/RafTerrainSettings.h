@@ -140,8 +140,8 @@ struct FRafTerrainSettings
 	float CaveEdgeRounding = 200.0f;
 
 	/**
-	 *  Whether the caves hold megastructures. For now there is one kind: a small room with a sliding door, standing at the
-	 *  point of a solid cave cell in a pocket of rock carved to fit it, sealed until tunnels lead to rooms. Needs Caves.
+	 *  Whether the caves hold megastructures. For now there is one kind: a small room with a sliding door, floating at the
+	 *  point of a cave cell that is hollowed around it, so the tunnels along the cell's edges lead into its hall. Needs Caves.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures")
 	bool bMegastructures = true;
@@ -160,10 +160,11 @@ struct FRafTerrainSettings
 	float MegastructureChance = 1.0f;
 
 	/**
-	 *  Size of the pocket of rock carved around a room, along the room's length (X), width (Y) and height: a box with
-	 *  flat walls, centered on its cave cell's point, with the room standing on its floor. Keep it at least one Cell
-	 *  Size bigger than the room on every side and above it, or rock shows inside the room. A cell takes a room only
-	 *  where this pocket, the widest tunnels and the bend still leave rock between them.
+	 *  Size of the pocket kept clear of rock around a room, along the room's length (X), width (Y) and height: a box with
+	 *  flat walls, centered on its cave cell's point, with the room standing on its floor. The room's whole cell is
+	 *  hollow, so the pocket only shows where rock would come near the room. Keep it at least one Cell Size bigger than
+	 *  the room on every side and above it. A cell takes a room only where this pocket, stretched by the bend, keeps clear
+	 *  of the widest tunnels along the cell's edges.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(Units="cm", ClampMin="100"))
 	FVector MegastructurePocketSize = FVector(2100.0, 1500.0, 900.0);

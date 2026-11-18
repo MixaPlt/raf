@@ -13,20 +13,21 @@ class FRafTerrainCaves;
  *  caves can make room for them. The caves are divided into regions, each a whole number of cave cells (Megastructure
  *  Spacing), and a piece is one region's plan. Its stages, in order:
  *  - Place picks, with the chance Megastructure Chance, a cave cell inside the region for a room: a solid cell that
- *    keeps its point, with enough rock between that point and the nearest tunnel or hall for the room's pocket even
- *    where the bend stretches it, and deep enough under the ground for the pocket to have a roof of rock like the halls'.
- *    It tries up to MaxAttempts cells, each from its own hash, and the first that fits wins; with none, the region holds
- *    no room. The room stands at the cell's point as it lands in the world: the caves are looked up at bent positions,
- *    so the room's place is the point unbent.
+ *    keeps its point, with its point far enough from the cell's faces for the room's pocket, even where the bend
+ *    stretches it, to clear the widest tunnels along the cell's edges, and deep enough under the ground for the pocket
+ *    to hang clear of the ceiling of rock the halls keep. It tries up to MaxAttempts cells, each from its own hash, and
+ *    the first that fits wins; with none, the region holds no room. The room stands at the cell's point as it lands in
+ *    the world: the caves are looked up at bent positions, so the room's place is the point unbent.
  *  - Spacing marks a room that gave way: one closer than half a region to a neighbouring region's room that ranks
  *    higher. It reads the neighbours' Place, never their Spacing, so a region decides from its neighbours alone, and a
  *    room that gave way stays in the plan, marked, for the debug views.
  *  Place reads only the cave sites' raw stages (FRafCaveSites::BuildRawSite), the bend and the ground, never another
- *  layer's pieces, so a later stage of the cave sites can clear points around rooms by reading this plan. Such a stage
- *  must keep a room's own cell, or the room would lose its place.
+ *  layer's pieces, so the cave sites' last stage, Megastructure halls, can read this plan: it hollows each room's cell,
+ *  which keeps its point, so the room floats at its place in an open hall (IsRoomCell).
  *
- *  FRafTerrainCaves holds one and carves each room's pocket into the cave distance (GatherPockets). The world generator
- *  spawns the rooms themselves near players, on the server. Safe to use from any thread.
+ *  FRafTerrainCaves holds one and carves each room's pocket into the cave distance (GatherPockets), which keeps rock
+ *  off the room wherever it would come near. The world generator spawns the rooms themselves near players, on the
+ *  server. Safe to use from any thread.
  */
 class FRafMegastructures final : public IRafWorldLayer
 {
@@ -110,7 +111,7 @@ public:
 
 	/**
 	 *  Returns whether any region can hold a room: with Caves and Megastructures on, and cave cells big enough to leave
-	 *  the rock a room needs around a cell's point (logged once when they aren't)
+	 *  the room's clearance between a cell's point and the cell's faces (logged once when they aren't)
 	 */
 	bool IsEnabled() const { return bEnabled; }
 
@@ -122,6 +123,12 @@ public:
 
 	/** Returns the plan of the region at Key, building it first if no thread has */
 	TSharedRef<const FRegion> GetRegion(const FIntVector& Key) const;
+
+	/**
+	 *  Returns whether the lattice cell at Cell holds a room that didn't give way, for the cave sites' Megastructure halls
+	 *  stage. A room's cell lies inside its region, so this reads only Cell's region, building it first if no thread has.
+	 */
+	bool IsRoomCell(const FInt64Vector& Cell) const;
 
 	/**
 	 *  Sets OutRegions to the regions whose room's floor lies within Radius of Position, rooms that gave way included
@@ -193,10 +200,17 @@ private:
 	/** How close two rooms may come before one gives way */
 	double MinRoomDistance = 0.0;
 
-	/** Rock a cell's point needs around it, to its cell's nearest face, before a room's pocket can stand there sealed */
-	double SealDistance = 0.0;
+	/**
+	 *  Room a cell's point needs to its cell's nearest face before a room can stand there: the pocket, stretched by the
+	 *  bend, clear of the widest tunnels and mouths along the cell's edges, with a margin. Once the cell is hollowed, that
+	 *  keeps the room well clear of its hall's walls too, which stand out from the faces less than a tunnel's walls do.
+	 */
+	double RoomClearance = 0.0;
 
-	/** Least rock above a pocket, as above the halls: Cave Hollow Cell Roof, and never less than Cave Min Depth */
+	/**
+	 *  Least depth of a pocket's top under the ground: below the halls' roof of rock (Cave Hollow Cell Roof, and never
+	 *  less than Cave Min Depth), with room for the roof's ridges and a margin, so a room hangs clear of its hall's ceiling
+	 */
 	double Roof = 0.0;
 
 	/** Seeds of the chance, the cells tried, the turn and the priority, derived from the field's base seed */

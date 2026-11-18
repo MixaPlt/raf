@@ -31,9 +31,10 @@ enum class ERafCaveTerm : uint8
  *
  *  The cell points come from the cave sites layer (FRafCaveSites), which this holds, with the layers built from them:
  *  the sites' exact cells (FRafCaveCells) and the graph of their edges (FRafCaveGraph), which the distance is measured
- *  from. It also holds the megastructure plan (FRafMegastructures), which picks cells for rooms, and carves each
- *  room's pocket out of the rock. A box of lookups gathers what it can need from the graph and the plan once
- *  (GatherGraph), and a smaller box inside it takes its share of that without the layers' caches (FilterGraph).
+ *  from. It also holds the megastructure plan (FRafMegastructures), which picks cells for rooms. The sites hollow
+ *  each room's cell, so the room floats in a hall, and this carves each room's pocket too, which keeps rock off the
+ *  room. A box of lookups gathers what it can need from the graph and the plan once (GatherGraph), and a smaller box
+ *  inside it takes its share of that without the layers' caches (FilterGraph).
  *
  *  FRafTerrainField holds one of these and carves it out of the ground. Like the field, it's safe to use from any
  *  thread, and every value depends only on the settings, the seed and the position asked about, whichever box it was
@@ -189,10 +190,10 @@ private:
 	/** The terrain settings, after the recipe's corrections */
 	FRafTerrainSettings Settings;
 
-	/** The cell points: one per lattice cell, kept or given way, and hollow or not */
+	/** The cell points: one per lattice cell, kept or given way, and hollow or not, a room's cell included */
 	FRafCaveSites Sites;
 
-	/** The megastructure plan, which reads Sites' raw stages and the bend, so declared after Sites */
+	/** The megastructure plan, which reads Sites' raw stages and the bend, so declared after Sites, and which Sites' last stage reads */
 	FRafMegastructures Megastructures;
 
 	/** The sites' exact cells, built from Sites, so declared after it */

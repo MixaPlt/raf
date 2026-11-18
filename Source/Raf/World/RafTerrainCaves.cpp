@@ -33,6 +33,10 @@ FRafTerrainCaves::FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64
 	CaveBendSeed = Mix(BaseSeed + 5);
 	CaveWidthSeed = Mix(BaseSeed + 6);
 	CaveRidgeSeed = Mix(BaseSeed + 8);
+
+	// The sites' last stage hollows each room's cell, so it reads the plan, which reads only their earlier stages. Nothing
+	// has built a site yet: every layer builds its pieces only when asked.
+	Sites.SetMegastructures(Megastructures);
 }
 
 double FRafTerrainCaves::GetBand(double Depth) const

@@ -14,8 +14,8 @@ namespace RafMegastructuresPrivate
 	 */
 	constexpr double PerlinSlopeBound = 3.8;
 
-	/** Rock left between a pocket and the nearest cave wall, beyond what the bounds need: about one cell of the mesh */
-	constexpr double SealMargin = 400.0;
+	/** Room left between a pocket and the nearest cave wall or ceiling, beyond what the bounds need: about one cell of the mesh */
+	constexpr double ClearanceMargin = 400.0;
 
 	/** Rounds of unbending a cell's point; each brings the place closer while the bend stretches less than twice */
 	constexpr int32 UnbendRounds = 16;
@@ -90,20 +90,23 @@ FRafMegastructures::FRafMegastructures(const FRafTerrainSettings& InSettings, co
 
 	// A pocket's farthest corner lands within Stretch times its half diagonal of the cell's point in the bent space the
 	// caves are looked up in; tunnels and halls keep WallReach of their cells' faces
-	SealDistance = Stretch * PocketHalfSize.Size() + WallReach + SealMargin;
-	Roof = FMath::Max(InSettings.CaveHollowCellRoof, InSettings.CaveMinDepth);
+	RoomClearance = Stretch * PocketHalfSize.Size() + WallReach + ClearanceMargin;
 
-	// A cell's point has at most half the cell's smaller side of rock to its nearest face, so cells that small can take
-	// no room at all. Then the plan is off, so nothing builds regions for nothing.
+	// A hall's ceiling follows its roof of rock, and the ridges bring it down by at most Cave Wall Roughness of Cave Max
+	// Radius
+	Roof = FMath::Max(InSettings.CaveHollowCellRoof, InSettings.CaveMinDepth) + static_cast<double>(InSettings.CaveWallRoughness) * InSettings.CaveMaxRadius + ClearanceMargin;
+
+	// A cell's point is at most half the cell's smaller side from its nearest face, so cells that small can take no
+	// room at all. Then the plan is off, so nothing builds regions for nothing.
 	const double MostClearance = 0.5 * FMath::Min(CellSize, CellHeight);
-	if (bEnabled && SealDistance > MostClearance)
+	if (bEnabled && RoomClearance > MostClearance)
 	{
 		bEnabled = false;
 		static std::atomic<bool> bReported{ false };
 		if (!bReported.exchange(true))
 		{
-			UE_LOG(LogRaf, Warning, TEXT("Megastructures are on, but no cave cell can take a room: a room needs %.0f m of rock around its cell's point, and cave cells %.0f x %.0f m leave at most %.0f m. Make the cave cells bigger, or Megastructure Pocket Size smaller. Later terrain fields don't report this again."),
-				SealDistance / 100.0, CellSize / 100.0, CellHeight / 100.0, MostClearance / 100.0);
+			UE_LOG(LogRaf, Warning, TEXT("Megastructures are on, but no cave cell can take a room: a room needs its cell's point %.0f m from the cell's nearest face, and cave cells %.0f x %.0f m leave at most %.0f m. Make the cave cells bigger, or Megastructure Pocket Size smaller. Later terrain fields don't report this again."),
+				RoomClearance / 100.0, CellSize / 100.0, CellHeight / 100.0, MostClearance / 100.0);
 		}
 	}
 
@@ -116,6 +119,27 @@ FRafMegastructures::FRafMegastructures(const FRafTerrainSettings& InSettings, co
 TSharedRef<const FRafMegastructures::FRegion> FRafMegastructures::GetRegion(const FIntVector& Key) const
 {
 	return Regions.Get(Key, [this, &Key]() { return BuildRegion(Key); });
+}
+
+bool FRafMegastructures::IsRoomCell(const FInt64Vector& Cell) const
+{
+	using namespace RafMegastructuresPrivate;
+
+	if (!bEnabled)
+	{
+		return false;
+	}
+
+	// a region past what a region key holds is never gathered for pockets either, so it holds no room anywhere
+	const int64 X = FloorDivide(Cell.X, RegionCells.X);
+	const int64 Y = FloorDivide(Cell.Y, RegionCells.Y);
+	const int64 Z = FloorDivide(Cell.Z, RegionCells.Z);
+	if (X < MIN_int32 || Y < MIN_int32 || Z < MIN_int32 || X > MAX_int32 || Y > MAX_int32 || Z > MAX_int32)
+	{
+		return false;
+	}
+	const TSharedRef<const FRegion> Region = GetRegion(FIntVector(static_cast<int32>(X), static_cast<int32>(Y), static_cast<int32>(Z)));
+	return Region->HasRoom() && Region->Room.Cell == Cell;
 }
 
 bool FRafMegastructures::GetRoomsNear(const FVector& Position, double Radius, TArray<TSharedRef<const FRegion>>& OutRegions, bool bWithGivenWay) const
@@ -218,9 +242,9 @@ FString FRafMegastructures::GetDetails() const
 		RoomCount += Pair.Value->HasRoom() ? 1 : 0;
 		GaveWayCount += Pair.Value->bPlaced && Pair.Value->bGaveWay ? 1 : 0;
 	}
-	return FString::Printf(TEXT("Regions are %d x %d x %d cave cells (%.0f x %.0f x %.0f m). Of the %d kept, %d hold a room, %d more placed one that gave way to a closer neighbour, and the rest found no cell with room for one. A cell needs %.0f m of rock to its nearest face to take a room."),
+	return FString::Printf(TEXT("Regions are %d x %d x %d cave cells (%.0f x %.0f x %.0f m). Of the %d kept, %d hold a room, %d more placed one that gave way to a closer neighbour, and the rest found no cell with room for one. A cell takes a room only with its point %.0f m from its nearest face, and the pocket's top %.0f m under the ground."),
 		RegionCells.X, RegionCells.Y, RegionCells.Z, RegionCells.X * CellSize / 100.0, RegionCells.Y * CellSize / 100.0, RegionCells.Z * CellHeight / 100.0,
-		Kept.Num(), RoomCount, GaveWayCount, SealDistance / 100.0);
+		Kept.Num(), RoomCount, GaveWayCount, RoomClearance / 100.0, Roof / 100.0);
 }
 
 TSharedRef<const FRafMegastructures::FRegion> FRafMegastructures::BuildRegion(const FIntVector& Key) const
@@ -295,7 +319,7 @@ bool FRafMegastructures::PlaceRoom(const FIntVector& Key, FRoom& OutRoom) const
 			continue;
 		}
 
-		// Rock to the cell's nearest face: half the way to the nearest kept neighbouring point. Only the 26 direct
+		// Room to the cell's nearest face: half the way to the nearest kept neighbouring point. Only the 26 direct
 		// neighbours can come closer than the cell's smaller side, so farther points can't bring it below half that.
 		double Clearance = 0.5 * FMath::Min(CellSize, CellHeight);
 		for (int64 DZ = -1; DZ <= 1; ++DZ)
@@ -316,7 +340,7 @@ bool FRafMegastructures::PlaceRoom(const FIntVector& Key, FRoom& OutRoom) const
 				}
 			}
 		}
-		if (Clearance < SealDistance)
+		if (Clearance < RoomClearance)
 		{
 			continue;
 		}
@@ -329,12 +353,12 @@ bool FRafMegastructures::PlaceRoom(const FIntVector& Key, FRoom& OutRoom) const
 			Center = Site.Point - (Caves.GetBentPosition(Center) - Center);
 		}
 		const double Residual = FVector::Dist(Caves.GetBentPosition(Center), Site.Point);
-		if (Residual > MaxUnbendResidual || Clearance < SealDistance + Residual)
+		if (Residual > MaxUnbendResidual || Clearance < RoomClearance + Residual)
 		{
 			continue;
 		}
 
-		// a roof of rock over the pocket, as over the halls, which also keeps it where the caves are at full strength
+		// below the ceiling the cell's hall will have, which also keeps the pocket where the caves are at full strength
 		const double Top = Center.Z + HalfSize.Z;
 		bool bDeepEnough = GroundHeight(Center.X, Center.Y) - Top >= Roof;
 		for (int32 Corner = 0; Corner < 4 && bDeepEnough; ++Corner)
