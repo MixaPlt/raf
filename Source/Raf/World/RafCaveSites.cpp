@@ -1,4 +1,5 @@
 #include "RafCaveSites.h"
+#include "RafMegastructures.h"
 #include "RafTerrainNoise.h"
 #include "RafVoronoiCell.h"
 #include "Misc/Crc.h"
@@ -154,6 +155,18 @@ bool FRafCaveSites::FindNearest(const FVector& Point, double MaxDistance, FCellS
 }
 
 FRafCaveSites::FSite FRafCaveSites::BuildSite(const FInt64Vector& Cell) const
+{
+	FSite Site = BuildRawSite(Cell);
+
+	// Megastructure halls. The plan only puts rooms in solid cells that keep their point, so other cells needn't ask it.
+	if (Megastructures && Site.bHasPoint && !Site.bHollow && Megastructures->IsRoomCell(Cell))
+	{
+		Site.bHollow = true;
+	}
+	return Site;
+}
+
+FRafCaveSites::FSite FRafCaveSites::BuildRawSite(const FInt64Vector& Cell) const
 {
 	FSite Site;
 

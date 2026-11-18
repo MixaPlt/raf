@@ -5,6 +5,12 @@
 #include "RafBiomeLibrary.h"
 #include "RafCaveGraph.h"
 #include "RafCaveSites.h"
+#include "RafGreyboxRoom.h"
+#include "RafMegastructure.h"
+#include "RafPlayerController.h"
+#include "RafSaveComponent.h"
+#include "RafSaveSubsystem.h"
+#include "RafToggleInteractableComponent.h"
 #include "RafTerrainChunks.h"
 #include "RafTerrainField.h"
 #include "RafTerrainMesher.h"
@@ -13,11 +19,16 @@
 #include "RafWorldGenerator.h"
 #include "Raf.h"
 #include "Async/ParallelFor.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/DynamicMeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
@@ -28,6 +39,9 @@
 #include "Misc/FileHelper.h"
 #include "Misc/OutputDevice.h"
 #include "Misc/Paths.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 
 namespace RafWorldDebug
 {
@@ -45,6 +59,11 @@ namespace RafWorldDebug
 		TEXT("raf.World.DebugCaveGraph"),
 		0,
 		TEXT("Draws the exact cave graph within 600 m of the local player's view, through the rock. 1: where the caves look it up, before noise bends it into the tunnels. 2: bent back into the world, along the tunnels. Edges are orange through rock, yellow along hall walls, cyan inside halls, red where cut at Max Reach and dark grey where erased (Cave Edge Erase Chance), which carve nothing; junctions are magenta, and sites white, blue when hollow and grey when they gave way. The graph goes on above the ground, where it carves nothing. Found again each time the view moves 40 m."));
+
+	TAutoConsoleVariable<bool> CVarDebugMegastructures(
+		TEXT("raf.World.DebugMegastructures"),
+		false,
+		TEXT("Draws the pockets the megastructure plan carves for rooms within 4 km of the local player's view, through the rock: green where this machine has the room, magenta where it doesn't yet, and grey where a room gave way to a closer neighbour's and carves nothing. Lists how many there are and the nearest on screen. Found again each time the view moves 100 m."));
 
 	/** How far from the local player's view raf.World.DebugCaves draws the caves */
 	constexpr double CaveDebugRadius = 15000.0;
@@ -67,6 +86,12 @@ namespace RafWorldDebug
 	/** Rounds of the search that bends a graph point back into the world, each one closer */
 	constexpr int32 GraphUnbendRounds = 8;
 
+	/** How far from the local player's view raf.World.DebugMegastructures draws the planned rooms */
+	constexpr double MegastructureDebugRadius = 400000.0;
+
+	/** How far the view moves before raf.World.DebugMegastructures finds the rooms again */
+	constexpr double MegastructureDebugRefresh = 10000.0;
+
 	/** Returns "[host]" or "[client]", so the screen and log show which machine reported */
 	const TCHAR* MachineTag(const UWorld* World)
 	{
@@ -88,6 +113,10 @@ void FRafWorldDebugViews::Draw(const ARafWorldGenerator& Generator)
 	if (GraphView > 0)
 	{
 		DrawCaveGraph(Generator, GraphView);
+	}
+	if (RafWorldDebug::CVarDebugMegastructures.GetValueOnGameThread())
+	{
+		DrawMegastructures(Generator);
 	}
 }
 
@@ -353,6 +382,93 @@ void FRafWorldDebugViews::DrawCaveGraph(const ARafWorldGenerator& Generator, int
 			? FString::Printf(TEXT("%s cave graph: the cave cells are too small to draw %.0f m of them"), MachineTag(World), GraphDebugRadius / 100.0)
 			: FString::Printf(TEXT("%s cave graph %s: %d sites and %d edges within %.0f m"), MachineTag(World),
 				Mode >= 2 ? TEXT("bent back into the world") : TEXT("where the caves look it up"), GraphSiteCount, GraphEdgeCount, GraphDebugRadius / 100.0));
+	}
+#endif
+}
+
+void FRafWorldDebugViews::DrawMegastructures(const ARafWorldGenerator& Generator)
+{
+#if ENABLE_DRAW_DEBUG
+	using namespace RafWorldDebug;
+
+	const UWorld* const World = Generator.GetWorld();
+	const TSharedPtr<const FRafTerrainField> Field = Generator.GetTerrainField();
+	const APlayerController* const PlayerController = GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
+	if (!Field.IsValid() || !PlayerController)
+	{
+		return;
+	}
+
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	PlayerController->GetPlayerViewPoint(ViewLocation, ViewRotation);
+
+	// the plan keeps its regions, but the rooms near the view are found again only for a new field or once the view has moved on
+	if (MegastructureField.Pin() != Field || FVector::Dist(ViewLocation, MegastructureCenter) > MegastructureDebugRefresh)
+	{
+		MegastructureField = Field;
+		MegastructureCenter = ViewLocation;
+		MegastructureBoxes.Reset();
+		TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+		bMegastructuresRefused = !Field->GetCaves().GetMegastructures().GetRoomsNear(ViewLocation, MegastructureDebugRadius, Near, true);
+		for (const TSharedRef<const FRafMegastructures::FRegion>& Region : Near)
+		{
+			FMegastructureBox& Box = MegastructureBoxes.AddDefaulted_GetRef();
+			Box.Region = Region->Key;
+			Box.Center = Region->Room.Center;
+			Box.HalfSize = Region->Room.PocketHalfSize;
+			Box.bGaveWay = Region->bGaveWay;
+		}
+	}
+
+	// the rooms this machine has: spawned on the server, replicated on clients, each knowing its region
+	TSet<FIntVector> Present;
+	for (TActorIterator<ARafMegastructure> It(World); It; ++It)
+	{
+		Present.Add(It->GetRegion());
+	}
+
+	const FMegastructureBox* Nearest = nullptr;
+	double NearestSquared = 0.0;
+	int32 RoomCount = 0;
+	int32 PresentCount = 0;
+	for (const FMegastructureBox& Box : MegastructureBoxes)
+	{
+		const bool bPresent = Present.Contains(Box.Region);
+		const FColor Color = Box.bGaveWay ? FColor(110, 110, 110) : (bPresent ? FColor::Green : FColor::Magenta);
+		DrawDebugBox(World, Box.Center, Box.HalfSize, Color, false, -1.0f, SDPG_Foreground, 4.0f);
+		if (Box.bGaveWay)
+		{
+			continue;
+		}
+		++RoomCount;
+		PresentCount += bPresent ? 1 : 0;
+		const double Squared = FVector::DistSquared(Box.Center, ViewLocation);
+		if (!Nearest || Squared < NearestSquared)
+		{
+			Nearest = &Box;
+			NearestSquared = Squared;
+		}
+	}
+
+	if (GEngine)
+	{
+		FString Message;
+		if (bMegastructuresRefused)
+		{
+			Message = FString::Printf(TEXT("%s megastructures: the regions are too small to draw %.0f km of them"), MachineTag(World), MegastructureDebugRadius / 100000.0);
+		}
+		else if (Nearest)
+		{
+			Message = FString::Printf(TEXT("%s megastructures: %d planned rooms within %.0f km, %d of them on this machine; the nearest is %.0f m away, in region (%d, %d, %d)%s"),
+				MachineTag(World), RoomCount, MegastructureDebugRadius / 100000.0, PresentCount, FMath::Sqrt(NearestSquared) / 100.0,
+				Nearest->Region.X, Nearest->Region.Y, Nearest->Region.Z, Present.Contains(Nearest->Region) ? TEXT("") : TEXT(", not spawned yet"));
+		}
+		else
+		{
+			Message = FString::Printf(TEXT("%s megastructures: no planned rooms within %.0f km"), MachineTag(World), MegastructureDebugRadius / 100000.0);
+		}
+		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(Generator.GetUniqueID()) + 2, 0.0f, FColor::Magenta, Message);
 	}
 #endif
 }
@@ -1083,6 +1199,177 @@ namespace RafWorldDebug
 		return bPassed;
 	}
 
+	/** Farthest below a room's floor MeasureHallDrop looks for rock: about two of BP_WorldGenerator's cave cells, so a hall through two cells still shows */
+	constexpr double MaxHallDrop = 60000.0;
+
+	/** Step MeasureHallDrop takes down through the water */
+	constexpr double HallDropStep = 100.0;
+
+	/**
+	 *  Returns how high a room hangs above its hall's floor: how far below Floor, the room's floor, the first rock lies
+	 *  straight down, to the nearest HallDropStep. Negative when there's none within MaxHallDrop, and 0 when the caves
+	 *  there couldn't be gathered.
+	 */
+	double MeasureHallDrop(const FRafTerrainField& Field, const FVector& Floor)
+	{
+		FRafTerrainField::FCaveGraphCells Column;
+		Field.GatherCaveGraph(Floor - FVector(0.0, 0.0, MaxHallDrop), Floor, Column);
+		if (!Column.bGathered)
+		{
+			return 0.0;
+		}
+		for (double Down = HallDropStep; Down <= MaxHallDrop; Down += HallDropStep)
+		{
+			const FVector Point = Floor - FVector(0.0, 0.0, Down);
+			if (Field.GetCaveDistance(Point, Field.GetGroundHeight(Point.X, Point.Y), Column) > 0.0)
+			{
+				return Down;
+			}
+		}
+		return -1.0;
+	}
+
+	/** Returns MeasureHallDrop's result as text for the log */
+	FString DescribeHallDrop(double Drop)
+	{
+		if (Drop == 0.0)
+		{
+			return TEXT("an unknown height (the caves below couldn't be gathered)");
+		}
+		return Drop > 0.0 ? FString::Printf(TEXT("%.0f m"), Drop / 100.0) : FString::Printf(TEXT("more than %.0f m"), MaxHallDrop / 100.0);
+	}
+
+	/**
+	 *  Checks the megastructures' halls on the world generator's settings, around the planned room nearest a place deep in
+	 *  the caves: that the room's cell is solid through the cave sites' raw stages and hollow through all of them, their
+	 *  tile and the cave cells, that points inside the room's pocket and up to 4 m around it are open water, and that each
+	 *  point's cave distance comes out the same to the bit through its own gather, its 16 m block's share of a bigger
+	 *  gather, and the bigger gather itself. It also logs how far the room hangs above its hall's floor. Returns whether it
+	 *  passed.
+	 */
+	bool TestMegastructureHalls(UWorld* World, FOutputDevice& Ar)
+	{
+		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
+		if (!Generator)
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure halls: skipped, since this world has no world generator."), MachineTag(World));
+			return true;
+		}
+		const FRafTerrainGrid Grid = Generator->GetGrid().ChunkSize > 0 ? Generator->GetGrid() : FRafTerrainGrid(Generator->ChunkSize, Generator->CellSize, Generator->bFlatShading);
+		constexpr int32 TestSeed = 526522012;
+		const FRafWorldRecipe Recipe(TestSeed, Generator->Terrain, Grid);
+		const TSharedRef<const FRafTerrainField> Field = MakeShared<const FRafTerrainField>(Recipe);
+		const FRafMegastructures& Plan = Field->GetCaves().GetMegastructures();
+		if (!Plan.IsEnabled())
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure halls: skipped, since the generator's terrain has Caves or Megastructures off."), MachineTag(World));
+			return true;
+		}
+
+		// the planned room nearest a place a kilometre under the seafloor
+		const FVector Place(0.0, 0.0, -100000.0);
+		constexpr double SearchRadius = 600000.0;
+		TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+		Plan.GetRoomsNear(Place, SearchRadius, Near);
+		const FRafMegastructures::FRegion* Region = nullptr;
+		for (const TSharedRef<const FRafMegastructures::FRegion>& Candidate : Near)
+		{
+			if (!Region || FVector::DistSquared(Candidate->Room.GetFloor(), Place) < FVector::DistSquared(Region->Room.GetFloor(), Place))
+			{
+				Region = &Candidate.Get();
+			}
+		}
+		if (!Region)
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.TestCaveCells: megastructure halls: FAILED, since the plan has no room within %.0f km of (%.0f, %.0f, %.0f)."),
+				MachineTag(World), SearchRadius / 100000.0, Place.X, Place.Y, Place.Z);
+			return false;
+		}
+		const FRafMegastructures::FRoom& Room = Region->Room;
+		FRafMegastructures::FPocket Pocket;
+		Pocket.Center = Room.Center;
+		Pocket.HalfSize = Room.PocketHalfSize;
+
+		// the room's cell: solid before the Megastructure halls stage, hollow after it, however it's read
+		const FRafCaveSites& Sites = Field->GetCaves().GetSites();
+		const bool bRawSolid = !Sites.BuildRawSite(Room.Cell).bHollow;
+		const bool bSiteHollow = Sites.BuildSite(Room.Cell).bHollow;
+		TArray<FRafCaveSites::FSite> TileSites;
+		Sites.GetSites(Room.Cell, FIntVector(1, 1, 1), TileSites);
+		const bool bTileHollow = TileSites.Num() == 1 && TileSites[0].bHollow;
+		const bool bCaveCellHollow = Field->GetCaves().GetCells().GetCell(Room.Cell)->bHollow;
+		const bool bCellRight = bRawSolid && bSiteHollow && bTileHollow && bCaveCellHollow;
+
+		// half the points well inside the pocket, half spread over it and 4 m around it, each block 16 m wide; the bigger
+		// gather reaches a block beyond every block
+		constexpr double BlockSize = 1600.0;
+		constexpr double Around = 400.0;
+		constexpr double WellInside = 50.0;
+		constexpr int32 PointCount = 600;
+		FRafTerrainField::FCaveGraphCells Whole;
+		const FVector WholeReach = Room.PocketHalfSize + FVector(Around + 2.0 * BlockSize);
+		Field->GatherCaveGraph(Room.Center - WholeReach, Room.Center + WholeReach, Whole);
+		int32 Inside = 0;
+		int32 InsideWrong = 0;
+		int32 Outside = 0;
+		int32 OutsideWrong = 0;
+		int32 Mismatched = 0;
+		double Largest = 0.0;
+		for (int32 Index = 0; Index < PointCount; ++Index)
+		{
+			const uint64 Hash = RafTerrainNoise::HashPoint(0x90C4E7ull, Index, Region->Key.X, Region->Key.Y);
+			const auto Unit = [Hash](int32 Shift) { return static_cast<double>((Hash >> Shift) & 0x1FFFFF) / 2097152.0; };
+			const FVector Spread = (Index & 1) ? Room.PocketHalfSize + FVector(Around) : Room.PocketHalfSize - FVector(WellInside);
+			const FVector Point = Room.Center + FVector(2.0 * Unit(0) - 1.0, 2.0 * Unit(21) - 1.0, 2.0 * Unit(42) - 1.0) * Spread;
+			const FVector BlockMin(FMath::FloorToDouble(Point.X / BlockSize) * BlockSize, FMath::FloorToDouble(Point.Y / BlockSize) * BlockSize, FMath::FloorToDouble(Point.Z / BlockSize) * BlockSize);
+
+			FRafTerrainField::FCaveGraphCells Own;
+			FRafTerrainField::FCaveGraphCells Filtered;
+			Field->GatherCaveGraph(Point, Point, Own);
+			Field->FilterCaveGraph(Whole, BlockMin, BlockMin + FVector(BlockSize), Filtered);
+			const double Ground = Field->GetGroundHeight(Point.X, Point.Y);
+			ERafCaveTerm OwnTerm = ERafCaveTerm::None;
+			ERafCaveTerm FilteredTerm = ERafCaveTerm::None;
+			ERafCaveTerm WholeTerm = ERafCaveTerm::None;
+			const double OwnDistance = Field->GetCaveDistance(Point, Ground, Own, &OwnTerm);
+			const double FilteredDistance = Field->GetCaveDistance(Point, Ground, Filtered, &FilteredTerm);
+			const double WholeDistance = Field->GetCaveDistance(Point, Ground, Whole, &WholeTerm);
+			if (OwnDistance != FilteredDistance || OwnDistance != WholeDistance || OwnTerm != FilteredTerm || OwnTerm != WholeTerm)
+			{
+				++Mismatched;
+				Largest = FMath::Max(Largest, FMath::Max(FMath::Abs(OwnDistance - FilteredDistance), FMath::Abs(OwnDistance - WholeDistance)));
+			}
+
+			// the room floats in its cell's hall, so in and around its pocket is open water
+			const double PocketDistance = FRafMegastructures::GetPocketDistance(Point, Pocket);
+			if (PocketDistance < -WellInside)
+			{
+				++Inside;
+				InsideWrong += OwnDistance < 0.0 ? 0 : 1;
+			}
+			else if (PocketDistance > WellInside)
+			{
+				++Outside;
+				OutsideWrong += OwnDistance < 0.0 ? 0 : 1;
+			}
+		}
+
+		const FVector Floor = Room.GetFloor();
+		const FString DropText = DescribeHallDrop(MeasureHallDrop(*Field, Floor));
+		const FString CellText = bCellRight
+			? FString::Printf(TEXT("its cell (%lld, %lld, %lld), solid through the cave sites' raw stages, is hollow through all of them"), Room.Cell.X, Room.Cell.Y, Room.Cell.Z)
+			: FString::Printf(TEXT("its cell (%lld, %lld, %lld) came out %s through the cave sites' raw stages, and %s through all of them, %s in their tile and %s in the cave cells"),
+				Room.Cell.X, Room.Cell.Y, Room.Cell.Z, bRawSolid ? TEXT("solid") : TEXT("hollow"), bSiteHollow ? TEXT("hollow") : TEXT("solid"),
+				bTileHollow ? TEXT("hollow") : TEXT("solid"), bCaveCellHollow ? TEXT("hollow") : TEXT("solid"));
+
+		const bool bPassed = bCellRight && Mismatched == 0 && InsideWrong == 0 && OutsideWrong == 0 && Inside > 0 && Outside > 0;
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning,
+			TEXT("%s raf.World.TestCaveCells: megastructure halls: %s. The room in region (%d, %d, %d), whose floor is at (%.0f, %.0f, %.0f), %.0f m under the ground: %s; of %d points inside its pocket, %d weren't open water; of %d points up to 4 m around it, %d weren't; its hall's floor lies %s below it; and of %d points, %d came out differently through their own gather, their 16 m block's share of a bigger gather, and the bigger gather itself, by up to %.4f m."),
+			MachineTag(World), bPassed ? TEXT("passed") : TEXT("FAILED"), Region->Key.X, Region->Key.Y, Region->Key.Z, Floor.X, Floor.Y, Floor.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0,
+			*CellText, Inside, InsideWrong, Outside, OutsideWrong, *DropText, PointCount, Mismatched, Largest / 100.0);
+		return bPassed;
+	}
+
 	/**
 	 *  Checks the exact cell clipper (FRafVoronoiCell) on layouts of sites that tie everywhere and on jittered ones:
 	 *  that a cell comes out the same whatever order its sites come in, that it's closed, that no site lies inside a
@@ -1260,13 +1547,14 @@ namespace RafWorldDebug
 				MachineTag(World), Case.Name, bPassed ? TEXT("passed") : TEXT("FAILED"), Cells.Num(), Sites.Num(), TieCount, OrderCount, OpenCount, EulerCount, VolumeCount, SphereCount, ErrorCount, SharedCount, DisagreeCount);
 		}
 		bAllPassed = TestCaveGathers(World, Ar) && bAllPassed;
+		bAllPassed = TestMegastructureHalls(World, Ar) && bAllPassed;
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bAllPassed ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.TestCaveCells: %s"), MachineTag(World),
 			bAllPassed ? TEXT("every case passed.") : TEXT("a case FAILED; see above."));
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice TestCaveCellsCommand(
 		TEXT("raf.World.TestCaveCells"),
-		TEXT("raf.World.TestCaveCells: checks the exact cell clipper the cave cells come from on lattices where every vertex is a tie, on coarse jitter where ties come by chance, and on jittered sites like the caves': that each cell comes out the same in three insertion orders, is closed, has no site inside a vertex's sphere and the right volume where that's known, and that cells sharing a vertex agree on it to the bit. Then, on the world generator's settings, that a point's cave distance comes out the same to the bit whichever box its cave graph was gathered or filtered for. Logs one line per case."),
+		TEXT("raf.World.TestCaveCells: checks the exact cell clipper the cave cells come from on lattices where every vertex is a tie, on coarse jitter where ties come by chance, and on jittered sites like the caves': that each cell comes out the same in three insertion orders, is closed, has no site inside a vertex's sphere and the right volume where that's known, and that cells sharing a vertex agree on it to the bit. Then, on the world generator's settings, that a point's cave distance comes out the same to the bit whichever box its cave graph was gathered or filtered for, and around the planned room nearest a place deep in the caves, that its cell is hollow and the water open in and around its pocket, again the same through every box, with how far the room hangs above its hall's floor. Logs one line per case."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&TestCaveCells));
 
 	/** Logs what each layer of this machine's terrain has built and kept */
@@ -1317,6 +1605,392 @@ namespace RafWorldDebug
 		TEXT("raf.World.Verify"),
 		TEXT("raf.World.Verify: builds every piece the layers of this machine's terrain keep again from scratch, and compares each with the kept one, then checks what kept pieces must agree on among themselves, such as the cave cells' shared vertices. A mismatch means a piece depends on more than its inputs, such as the thread or the order it was built in; a problem among pieces means a bug in how they're built, such as in the cell clipper. Either logs a warning."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&VerifyLayersCommand));
+
+	/** Radius raf.World.Megastructures looks in when none is given */
+	constexpr double DefaultMegastructureListRadius = 500000.0;
+
+	/** Most rooms raf.World.Megastructures lists, nearest first */
+	constexpr int32 MaxMegastructuresListed = 20;
+
+	/** Logs the rooms the megastructure plan puts near the local player, nearest first */
+	void ListMegastructures(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
+		const TSharedPtr<const FRafTerrainField> Field = Generator ? Generator->GetTerrainField() : nullptr;
+		const APlayerController* const PlayerController = GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
+		if (!Field.IsValid() || !PlayerController)
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Megastructures: this world has no world generator with a seed yet, or no local player."), MachineTag(World));
+			return;
+		}
+		const double Radius = Args.Num() > 0 ? FMath::Max(FCString::Atod(*Args[0]), 0.0) : DefaultMegastructureListRadius;
+
+		// from the local player's pawn, or its view without one
+		FVector Center;
+		FRotator ViewRotation;
+		PlayerController->GetPlayerViewPoint(Center, ViewRotation);
+		if (const APawn* const Pawn = PlayerController->GetPawn())
+		{
+			Center = Pawn->GetActorLocation();
+		}
+
+		TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+		if (!Field->GetCaves().GetMegastructures().GetRoomsNear(Center, Radius, Near))
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Megastructures: %.0f m takes in more than %lld regions. Give a smaller radius."),
+				MachineTag(World), Radius / 100.0, FRafMegastructures::MaxRegionsAtOnce);
+			return;
+		}
+		Near.Sort([&Center](const TSharedRef<const FRafMegastructures::FRegion>& A, const TSharedRef<const FRafMegastructures::FRegion>& B)
+		{
+			return FVector::DistSquared(A->Room.GetFloor(), Center) < FVector::DistSquared(B->Room.GetFloor(), Center);
+		});
+
+		TSet<FIntVector> Present;
+		for (TActorIterator<ARafMegastructure> It(World); It; ++It)
+		{
+			Present.Add(It->GetRegion());
+		}
+
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.Megastructures: %d planned rooms within %.0f m of (%.0f, %.0f, %.0f)%s"),
+			MachineTag(World), Near.Num(), Radius / 100.0, Center.X, Center.Y, Center.Z, Near.Num() > MaxMegastructuresListed ? *FString::Printf(TEXT(", the nearest %d below"), MaxMegastructuresListed) : TEXT(""));
+		for (int32 Index = 0; Index < FMath::Min(Near.Num(), MaxMegastructuresListed); ++Index)
+		{
+			const FRafMegastructures::FRegion& Region = *Near[Index];
+			const FVector Floor = Region.Room.GetFloor();
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.Megastructures:   region (%d, %d, %d): floor at (%.0f, %.0f, %.0f), %.0f m under the ground, %.0f m away, hanging %s above its hall's floor%s"),
+				MachineTag(World), Region.Key.X, Region.Key.Y, Region.Key.Z, Floor.X, Floor.Y, Floor.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0,
+				FVector::Dist(Floor, Center) / 100.0, *DescribeHallDrop(MeasureHallDrop(*Field, Floor)),
+				Present.Contains(Region.Key) ? TEXT(", on this machine") : TEXT(", not spawned on this machine"));
+		}
+	}
+
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice MegastructuresCommand(
+		TEXT("raf.World.Megastructures"),
+		TEXT("raf.World.Megastructures [Radius]: logs the rooms the megastructure plan puts within Radius cm (default 500000) of the local player, nearest first: each one's region, where its floor is, how far under the ground and how far away, how high it hangs above its hall's floor, and whether this machine has the room. The server spawns rooms within Megastructure Spawn Radius of players, and clients get them through replication."),
+		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&ListMegastructures));
+
+	/** Search radii raf.World.GoToMegastructure widens through until it finds a planned room; farther would read too many regions */
+	constexpr double GoToSearchRadii[] = { 300000.0, 600000.0, 1200000.0 };
+
+	/** Moves a player's character into the nearest planned room, spawning the room first */
+	void GoToMegastructure(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		const auto Refuse = [World, &Ar](const FString& Reason)
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.GoToMegastructure: %s"), MachineTag(World), *Reason);
+		};
+		if (!World || World->GetNetMode() == NM_Client)
+		{
+			Refuse(TEXT("it moves a player on the server, so it only runs on the host. Use it in the host's window, or with raf.Debug.ExecOn 0."));
+			return;
+		}
+
+		// players in the order they joined; the host comes first
+		const int32 PlayerIndex = Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0;
+		const AGameStateBase* const GameState = World->GetGameState();
+		const APlayerState* const PlayerState = (GameState && GameState->PlayerArray.IsValidIndex(PlayerIndex)) ? GameState->PlayerArray[PlayerIndex].Get() : nullptr;
+		ARafPlayerController* const PlayerController = PlayerState ? Cast<ARafPlayerController>(PlayerState->GetPlayerController()) : nullptr;
+		if (!PlayerController)
+		{
+			Refuse(FString::Printf(TEXT("no player %d with a Raf player controller. Players are numbered in join order, 0 is the host."), PlayerIndex));
+			return;
+		}
+		if (PlayerController->IsNoclipping())
+		{
+			Refuse(FString::Printf(TEXT("player %d is in noclip, without a character on the server. Run raf.Debug.Noclip %d to put them back first."), PlayerIndex, PlayerIndex));
+			return;
+		}
+		ACharacter* const Character = Cast<ACharacter>(PlayerController->GetPawn());
+		ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
+		const TSharedPtr<const FRafTerrainField> Field = Generator ? Generator->GetTerrainField() : nullptr;
+		if (!Character || !Field.IsValid())
+		{
+			Refuse(FString::Printf(TEXT("player %d has no character, or this world has no world generator with a seed yet."), PlayerIndex));
+			return;
+		}
+
+		// the nearest planned room, widening the search until one turns up
+		const FVector From = Character->GetActorLocation();
+		const FRafMegastructures& Plan = Field->GetCaves().GetMegastructures();
+		TSharedPtr<const FRafMegastructures::FRegion> Nearest;
+		TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+		double Searched = 0.0;
+		for (const double Radius : GoToSearchRadii)
+		{
+			if (!Plan.GetRoomsNear(From, Radius, Near))
+			{
+				break;
+			}
+			Searched = Radius;
+			for (const TSharedRef<const FRafMegastructures::FRegion>& Region : Near)
+			{
+				if (!Nearest.IsValid() || FVector::DistSquared(Region->Room.GetFloor(), From) < FVector::DistSquared(Nearest->Room.GetFloor(), From))
+				{
+					Nearest = Region;
+				}
+			}
+			if (Nearest.IsValid())
+			{
+				break;
+			}
+		}
+		ARafMegastructure* const Room = Nearest.IsValid() ? Generator->GetOrSpawnMegastructure(Nearest->Key) : nullptr;
+		if (!Room)
+		{
+			Refuse(Nearest.IsValid()
+				? FString::Printf(TEXT("the room in region (%d, %d, %d) couldn't be spawned; see the log."), Nearest->Key.X, Nearest->Key.Y, Nearest->Key.Z)
+				: FString::Printf(TEXT("no planned room within %.0f km of player %d, the farthest the search could read."), Searched / 100000.0, PlayerIndex));
+			return;
+		}
+
+		// stand on the room's floor, found by tracing down inside it from near its roof
+		const FVector Floor = Nearest->Room.GetFloor();
+		FHitResult Hit;
+		const FCollisionQueryParams Params(SCENE_QUERY_STAT(RafGoToMegastructure), false, Character);
+		const double Surface = World->LineTraceSingleByChannel(Hit, Floor + FVector(0.0, 0.0, 300.0), Floor - FVector(0.0, 0.0, 50.0), ECC_Visibility, Params) ? Hit.ImpactPoint.Z : Floor.Z + 50.0;
+		const FVector Destination(Floor.X, Floor.Y, Surface + Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.0);
+
+		// facing the room's back wall, where the greybox room's door is
+		const FRotator Facing(0.0, 90.0 * Nearest->Room.QuarterTurns + 180.0, 0.0);
+		if (!Character->TeleportTo(Destination, Facing))
+		{
+			Refuse(FString::Printf(TEXT("player %d doesn't fit at (%.0f, %.0f, %.0f) in the room in region (%d, %d, %d)."), PlayerIndex, Destination.X, Destination.Y, Destination.Z, Nearest->Key.X, Nearest->Key.Y, Nearest->Key.Z));
+			return;
+		}
+		PlayerController->SetControlRotation(Facing);
+		PlayerController->ClientSetRotation(Facing, true);
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.GoToMegastructure: moved player %d ('%s') into %s in region (%d, %d, %d), at (%.0f, %.0f, %.0f), %.0f m under the ground."),
+			MachineTag(World), PlayerIndex, *PlayerState->GetPlayerName(), *Room->GetName(), Nearest->Key.X, Nearest->Key.Y, Nearest->Key.Z,
+			Destination.X, Destination.Y, Destination.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0);
+	}
+
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice GoToMegastructureCommand(
+		TEXT("raf.World.GoToMegastructure"),
+		TEXT("raf.World.GoToMegastructure [player index]: host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. Rooms float in the middle of their halls, out of reach on foot, so this or raf.Debug.Noclip is how players get into one. Refuses a player in noclip."),
+		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&GoToMegastructure));
+
+	/** Spawns a megastructure of Class for raf.World.TestMegastructureState, outside the plan, at Location */
+	ARafMegastructure* SpawnTestMegastructure(UWorld& World, UClass* Class, const FVector& Location)
+	{
+		FActorSpawnParameters Parameters;
+		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		return World.SpawnActor<ARafMegastructure>(Class, Location, FRotator::ZeroRotator, Parameters);
+	}
+
+	/**
+	 *  Checks that a megastructure's state comes back the way the world generator saves it: two megastructures of
+	 *  Megastructure Class, one attached to the other, and a pawn attached to the outer one on a mount of its own, with
+	 *  every toggle in both megastructures turned on and the pawn's Can Be Damaged turned off, written out
+	 *  (ARafMegastructure::WriteState), destroyed, spawned again, attached again and read back (ReadState). Every toggle
+	 *  must come back on, with its load hook run, which moves the greybox room's door, and the pawn's field must come
+	 *  back. The attached megastructure and the pawn have a Raf Save of their own, as a container and a creature would,
+	 *  so the state must take them in, the save must leave them to the outer one once that is registered as saved by
+	 *  another, and each Raf Save's OnLoaded must be broadcast once. The state goes through a SaveGame archive in
+	 *  between, as the world save writes it. Needs a game that has begun play.
+	 */
+	void TestMegastructureState(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		const auto Report = [World, &Ar](bool bPassed, const FString& Text)
+		{
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.TestMegastructureState: %s"), MachineTag(World), *Text);
+		};
+		if (!World || World->GetNetMode() == NM_Client)
+		{
+			Report(false, TEXT("it spawns megastructures, which only the server does, so it only runs on the host. Use it in the host's window, or with raf.Debug.ExecOn 0."));
+			return;
+		}
+		if (!World->IsGameWorld() || !World->HasBegunPlay())
+		{
+			Report(false, TEXT("it needs a game that has begun play, since load hooks run only there. Run it in PIE, with raf.Debug.ExecOn 0."));
+			return;
+		}
+		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
+		UClass* const Class = (Generator && Generator->MegastructureClass) ? Generator->MegastructureClass.Get() : ARafGreyboxRoom::StaticClass();
+
+		// far above the seafloor, where nothing else is; outside the plan, so they report nothing to the generator
+		const FVector Place(0.0, 0.0, 5000000.0);
+
+		// What a megastructure's state covers: the megastructure, one attached to it that also saves on its own, as a
+		// container with an inventory would, and a pawn no player controls, with a Raf Save of its own, as a creature might
+		struct FTestSet
+		{
+			ARafMegastructure* Outer = nullptr;
+			ARafMegastructure* Inner = nullptr;
+			APawn* Pawn = nullptr;
+		};
+		const auto SpawnSet = [World, Class, &Place]()
+		{
+			FTestSet Set;
+			Set.Outer = SpawnTestMegastructure(*World, Class, Place);
+			Set.Inner = SpawnTestMegastructure(*World, Class, Place + FVector(0.0, 0.0, 2000.0));
+			if (!Set.Outer || !Set.Inner)
+			{
+				return Set;
+			}
+			Set.Inner->AttachToActor(Set.Outer, FAttachmentTransformRules::KeepWorldTransform);
+			if (!Set.Inner->FindComponentByClass<URafSaveComponent>())
+			{
+				NewObject<URafSaveComponent>(Set.Inner, TEXT("Save"))->RegisterComponent();
+			}
+
+			// on a mount of the outer one's own, as a megastructure's class would make it, so the pawn has a key of its own
+			USceneComponent* const Mount = NewObject<USceneComponent>(Set.Outer, TEXT("TestPawnMount"));
+			Mount->RegisterComponent();
+			Mount->AttachToComponent(Set.Outer->GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+			FActorSpawnParameters Parameters;
+			Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Set.Pawn = World->SpawnActor<APawn>(APawn::StaticClass(), Place, FRotator::ZeroRotator, Parameters);
+			if (Set.Pawn)
+			{
+				// a plain pawn has no root, which attaching needs
+				USceneComponent* const PawnRoot = NewObject<USceneComponent>(Set.Pawn, TEXT("Root"));
+				Set.Pawn->SetRootComponent(PawnRoot);
+				PawnRoot->RegisterComponent();
+				Set.Pawn->AttachToComponent(Mount, FAttachmentTransformRules::KeepRelativeTransform);
+				NewObject<URafSaveComponent>(Set.Pawn, TEXT("Save"))->RegisterComponent();
+			}
+			return Set;
+		};
+		const auto GetToggles = [](const FTestSet& Set)
+		{
+			TArray<URafToggleInteractableComponent*> Toggles;
+			for (ARafMegastructure* const Megastructure : { Set.Outer, Set.Inner })
+			{
+				TInlineComponentArray<URafToggleInteractableComponent*> Found(Megastructure);
+				Toggles.Append(Found);
+			}
+			return Toggles;
+		};
+		const auto DestroySet = [](const FTestSet& Set)
+		{
+			for (AActor* const Actor : TArray<AActor*, TInlineAllocator<3>>{ Set.Pawn, Set.Inner, Set.Outer })
+			{
+				if (IsValid(Actor))
+				{
+					Actor->Destroy();
+				}
+			}
+		};
+		// a Raf Save's OnLoaded toggles a probe, so a broadcast shows; a second one would toggle it back, and show as none
+		const auto AddLoadedProbe = [](AActor& Actor) -> USceneComponent*
+		{
+			URafSaveComponent* const Save = Actor.FindComponentByClass<URafSaveComponent>();
+			if (!Save)
+			{
+				return nullptr;
+			}
+			USceneComponent* const Probe = NewObject<USceneComponent>(&Actor, TEXT("LoadedProbe"));
+			Probe->RegisterComponent();
+			Save->OnLoaded.AddDynamic(Probe, &UActorComponent::ToggleActive);
+			return Probe;
+		};
+
+		const FTestSet First = SpawnSet();
+		const TArray<URafToggleInteractableComponent*> Before = (First.Outer && First.Inner) ? GetToggles(First) : TArray<URafToggleInteractableComponent*>();
+		if (Before.IsEmpty())
+		{
+			DestroySet(First);
+			Report(true, FString::Printf(TEXT("skipped, since %s couldn't be spawned or has no toggle to test with."), *GetNameSafe(Class)));
+			return;
+		}
+		if (!First.Pawn)
+		{
+			DestroySet(First);
+			Report(false, TEXT("FAILED: the test pawn couldn't be spawned."));
+			return;
+		}
+
+		// turn every toggle on, and remember where what each one is attached to (the greybox room's door) went
+		TArray<FVector> OnPlaces;
+		for (URafToggleInteractableComponent* const Toggle : Before)
+		{
+			Toggle->SetIsOn(true);
+			OnPlaces.Add(Toggle->GetAttachParent() ? Toggle->GetAttachParent()->GetRelativeLocation() : FVector::ZeroVector);
+		}
+		// one of the pawn's own SaveGame fields, which starts on
+		First.Pawn->SetCanBeDamaged(false);
+		FRafMegastructureState Written;
+		First.Outer->WriteState(Written);
+
+		// registered as saved by another, as a planned megastructure is, the outer one takes the others' records away
+		bool bLeftToOuter = false;
+		if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(World))
+		{
+			SaveSubsystem->RegisterSavedByOther(*First.Outer);
+			bLeftToOuter = SaveSubsystem->IsSavedByOther(*First.Inner) && SaveSubsystem->IsSavedByOther(*First.Pawn);
+			SaveSubsystem->UnregisterSavedByOther(*First.Outer);
+			bLeftToOuter = bLeftToOuter && !SaveSubsystem->IsSavedByOther(*First.Inner) && !SaveSubsystem->IsSavedByOther(*First.Pawn);
+		}
+		DestroySet(First);
+
+		// through a SaveGame archive, as the world save writes the generator's fields, so a member missing its SaveGame
+		// flag comes back empty here as it would from a file
+		TArray<uint8> Bytes;
+		{
+			FMemoryWriter Writer(Bytes, true);
+			FObjectAndNameAsStringProxyArchive Archive(Writer, false);
+			Archive.ArIsSaveGame = true;
+			Archive.ArNoDelta = true;
+			FRafMegastructureState::StaticStruct()->SerializeItem(Archive, &Written, nullptr);
+		}
+		FRafMegastructureState State;
+		{
+			FMemoryReader Reader(Bytes, true);
+			FObjectAndNameAsStringProxyArchive Archive(Reader, true);
+			Archive.ArIsSaveGame = true;
+			Archive.ArNoDelta = true;
+			FRafMegastructureState::StaticStruct()->SerializeItem(Archive, &State, nullptr);
+		}
+		TArray<FString> Keys;
+		for (const FRafSavedObject& Object : State.Objects)
+		{
+			Keys.Add(Object.Key);
+		}
+
+		// fresh ones start as their classes set them; the state must turn the toggles on and run their hooks, give the pawn
+		// its field back, and have the Raf Saves of the two attached actors broadcast OnLoaded
+		const FTestSet Second = SpawnSet();
+		const TArray<URafToggleInteractableComponent*> After = (Second.Outer && Second.Inner) ? GetToggles(Second) : TArray<URafToggleInteractableComponent*>();
+		if (After.Num() != Before.Num() || !Second.Pawn)
+		{
+			DestroySet(Second);
+			Report(false, FString::Printf(TEXT("FAILED: the second set has %d toggles in %s, the first had %d%s."), After.Num(), *GetNameSafe(Class), Before.Num(),
+				Second.Pawn ? TEXT("") : TEXT(", and its pawn couldn't be spawned")));
+			return;
+		}
+		USceneComponent* const InnerProbe = AddLoadedProbe(*Second.Inner);
+		USceneComponent* const PawnProbe = AddLoadedProbe(*Second.Pawn);
+		const bool bInnerProbeWasActive = InnerProbe && InnerProbe->IsActive();
+		const bool bPawnProbeWasActive = PawnProbe && PawnProbe->IsActive();
+		Second.Outer->ReadState(State);
+		int32 NotOn = 0;
+		int32 NotMoved = 0;
+		for (int32 Index = 0; Index < After.Num(); ++Index)
+		{
+			NotOn += After[Index]->IsOn() ? 0 : 1;
+			const FVector Place2 = After[Index]->GetAttachParent() ? After[Index]->GetAttachParent()->GetRelativeLocation() : FVector::ZeroVector;
+			NotMoved += Place2.Equals(OnPlaces[Index], 0.01) ? 0 : 1;
+		}
+		const bool bPawnRestored = !Second.Pawn->CanBeDamaged();
+		const bool bInnerLoaded = InnerProbe && InnerProbe->IsActive() != bInnerProbeWasActive;
+		const bool bPawnLoaded = PawnProbe && PawnProbe->IsActive() != bPawnProbeWasActive;
+		DestroySet(Second);
+
+		const bool bPassed = NotOn == 0 && NotMoved == 0 && bLeftToOuter && bPawnRestored && bInnerLoaded && bPawnLoaded
+			&& State.Objects.Num() == Written.Objects.Num() && State.Objects.Num() > 0;
+		Report(bPassed, FString::Printf(TEXT("%s. Two %s, one attached to the other, and a pawn attached on a mount of its own, those two with a Raf Save of their own, saved %d objects (%s) and %d bytes of the outer one's own fields, %d bytes through a SaveGame archive, and %d objects came back from it. After spawning them again and reading that back, %d of %d toggles weren't on, %d of what they're attached to weren't where turning them on puts it, the pawn's Can Be Damaged %s, and On Loaded %s for the attached one's Raf Save and %s for the pawn's. The save %s the attached ones to the outer once that was registered as saved by another."),
+			bPassed ? TEXT("passed") : TEXT("FAILED"), *GetNameSafe(Class), Written.Objects.Num(), *FString::Join(Keys, TEXT(", ")), Written.Fields.Num(), Bytes.Num(), State.Objects.Num(), NotOn, After.Num(), NotMoved,
+			bPawnRestored ? TEXT("came back off") : TEXT("did NOT come back off"),
+			bInnerLoaded ? TEXT("was broadcast once") : TEXT("was NOT broadcast once"),
+			bPawnLoaded ? TEXT("once") : TEXT("NOT once"),
+			bLeftToOuter ? TEXT("left") : TEXT("did NOT leave")));
+	}
+
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice TestMegastructureStateCommand(
+		TEXT("raf.World.TestMegastructureState"),
+		TEXT("raf.World.TestMegastructureState: host only. Checks that a megastructure's state comes back the way the world generator saves it: spawns two of Megastructure Class far above the seafloor, attaches one to the other and a plain pawn to the outer one, gives those two a Raf Save of their own, turns every toggle in both megastructures on and the pawn's Can Be Damaged off, writes their state, puts it through a SaveGame archive as the world save does, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again, its load hook moved what it's attached to (the greybox room's door), the pawn's field came back, and both Raf Saves broadcast On Loaded once. Then removes them. Needs a game that has begun play, such as PIE. They're outside the megastructure plan, so the generator neither saves nor counts them."),
+		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&TestMegastructureState));
 }
 
 #endif // !UE_BUILD_SHIPPING

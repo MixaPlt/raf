@@ -11,6 +11,9 @@
 class AActor;
 class AController;
 class APlayerController;
+
+/** Broadcast on the server right before the world save gathers its records */
+DECLARE_MULTICAST_DELEGATE(FRafGatheringWorldSignature);
 class UWorld;
 class URafSaveComponent;
 class URafWorldSaveGame;
@@ -125,6 +128,46 @@ public:
 	/** Returns the key the save knows a player by, or empty */
 	FString GetPlayerKey(const AController* Player) const;
 
+	/**
+	 *  Writes the state of an actor whose state another object saves, such as a megastructure, which the world generator
+	 *  saves by region: Actor's own SaveGame fields into OutFields, and the SaveGame fields of its components and of the
+	 *  actors attached to it into OutObjects, by key, as a record does (see FRafSavedObject), apart from its transform.
+	 *  Unlike a record, it takes in attached actors that have a Raf Save of their own, such as a container: register
+	 *  Actor with RegisterSavedByOther, so the save keeps no record of those. Pawns a player controls at the time stay
+	 *  out, since they're saved with their players; other pawns, such as a creature, go in like any attached actor.
+	 *  Each attached actor needs a mount component of its own, and Actor's class must make them again, so
+	 *  ReadActorState finds them.
+	 */
+	static void WriteActorState(AActor& Actor, TArray<uint8>& OutFields, TArray<FRafSavedObject>& OutObjects);
+
+	/**
+	 *  Restores what WriteActorState wrote into Actor, then runs IRafSaveable's OnRafLoaded on the actor and on each
+	 *  object restored, in that order, as the world save does for the actors it restores. Last, it broadcasts OnLoaded
+	 *  on the Raf Save of each attached actor restored that has one, which has no record of its own to be restored from,
+	 *  but not on one of Actor's own, which the save leaves out. Call it on the server once the actor has begun play, so
+	 *  BeginPlay's defaults are there to be replaced and attached actors exist. Objects with no saved state keep theirs.
+	 */
+	static void ReadActorState(AActor& Actor, const TArray<uint8>& Fields, const TArray<FRafSavedObject>& Objects);
+
+	/**
+	 *  Broadcast on the server right before the world save gathers its records, so an object that keeps other objects'
+	 *  state in its own SaveGame fields can bring it up to date: the world generator, its megastructures' states
+	 */
+	FRafGatheringWorldSignature OnGatheringWorld;
+
+	/**
+	 *  Server: marks Actor as one whose state another object saves through WriteActorState, such as a megastructure.
+	 *  The save then keeps no record of it, or of any actor attached to it, even one with its own Raf Save, since their
+	 *  state is in the other object's. Until UnregisterSavedByOther, or the actor goes.
+	 */
+	void RegisterSavedByOther(AActor& Actor);
+
+	/** Server: undoes RegisterSavedByOther */
+	void UnregisterSavedByOther(AActor& Actor);
+
+	/** Returns true when Actor, or an actor it's attached to, is registered as saved by another object */
+	bool IsSavedByOther(const AActor& Actor) const;
+
 private:
 
 	/** Returns true when a world is open, restored, and allowed to save */
@@ -217,6 +260,9 @@ private:
 
 	/** Records of spawned actors that couldn't be spawned again, such as ones whose class is gone. Kept as they were. */
 	TArray<FRafSavedActor> UnspawnedActors;
+
+	/** Actors whose state, and their attached actors', another object saves (RegisterSavedByOther) */
+	TSet<TWeakObjectPtr<AActor>> ActorsSavedByOthers;
 
 	/** Key of every player in the game */
 	TMap<TObjectKey<AController>, FString> PlayerKeys;

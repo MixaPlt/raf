@@ -4,7 +4,9 @@
 #include "RafCaveCells.h"
 #include "RafCaveGraph.h"
 #include "RafCaveSites.h"
+#include "RafMegastructures.h"
 #include "RafTerrainSettings.h"
+#include "Templates/Function.h"
 #include <atomic>
 
 /** Which part of the caves a cave distance came from */
@@ -15,7 +17,9 @@ enum class ERafCaveTerm : uint8
 	/** A tunnel along an edge */
 	Tunnel,
 	/** A hollow cell */
-	Hall
+	Hall,
+	/** A megastructure's pocket */
+	Megastructure
 };
 
 /**
@@ -27,8 +31,10 @@ enum class ERafCaveTerm : uint8
  *
  *  The cell points come from the cave sites layer (FRafCaveSites), which this holds, with the layers built from them:
  *  the sites' exact cells (FRafCaveCells) and the graph of their edges (FRafCaveGraph), which the distance is measured
- *  from. A box of lookups gathers what it can need from the graph once (GatherGraph), and a smaller box inside it takes
- *  its share of that without the layers' caches (FilterGraph).
+ *  from. It also holds the megastructure plan (FRafMegastructures), which picks cells for rooms. The sites hollow
+ *  each room's cell, so the room floats in a hall, and this carves each room's pocket too, which keeps rock off the
+ *  room. A box of lookups gathers what it can need from the graph and the plan once (GatherGraph), and a smaller box
+ *  inside it takes its share of that without the layers' caches (FilterGraph).
  *
  *  FRafTerrainField holds one of these and carves it out of the ground. Like the field, it's safe to use from any
  *  thread, and every value depends only on the settings, the seed and the position asked about, whichever box it was
@@ -76,6 +82,9 @@ public:
 		/** The points of the sites' face neighbours of the other kind, each face being the plane halfway to one */
 		TArray<FVector> Faces;
 
+		/** The megastructures' pockets, in the world, that can come nearer a point in the box than the caves can */
+		TArray<FRafMegastructures::FPocket> Pockets;
+
 		/** The box they were gathered for */
 		FVector Min = FVector::ZeroVector;
 		FVector Max = FVector::ZeroVector;
@@ -96,8 +105,12 @@ public:
 	 */
 	static constexpr double TunnelCap = 6400.0;
 
-	/** Sets up the caves of InSettings, already corrected by the recipe, from BaseSeed, which the field derives from the world seed */
-	FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed);
+	/**
+	 *  Sets up the caves of InSettings, already corrected by the recipe, from BaseSeed, which the field derives from the
+	 *  world seed. GroundHeight gives the ground's height at an X and Y, for the megastructure plan; it's called only
+	 *  once regions are built, never here.
+	 */
+	FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed, TFunction<double(double, double)> GroundHeight);
 
 	/**
 	 *  Finds the edges and hollow cells' faces that GetDistance can look at for any position from Min to Max, to pass to
@@ -119,8 +132,9 @@ public:
 	 *  GroundHeight must be the ground's height at Position's X and Y, and Graph must come from GatherGraph or
 	 *  FilterGraph for a box that holds Position. It measures to the nearest edge as a capsule, up to TunnelCap beyond
 	 *  the walls, and to the nearest site's faces with its true face neighbours of the other kind, with the band,
-	 *  width, ridges, roof and mouths on top. Chunks sample it on a grid (see FRafTerrainField::CaveGridStep). OutTerm,
-	 *  when given, says which part of the caves the distance came from.
+	 *  width, ridges, roof and mouths on top, and the megastructures' pockets, measured in the world, unbent. Chunks
+	 *  sample it on a grid (see FRafTerrainField::CaveGridStep). OutTerm, when given, says which part of the caves the
+	 *  distance came from.
 	 */
 	double GetDistance(const FVector& Position, double GroundHeight, const FGraphCells& Graph, ERafCaveTerm* OutTerm = nullptr) const;
 
@@ -135,6 +149,9 @@ public:
 
 	/** Returns the cave sites layer the cell points come from */
 	const FRafCaveSites& GetSites() const { return Sites; }
+
+	/** Returns the megastructure plan layer: which cells hold rooms */
+	const FRafMegastructures& GetMegastructures() const { return Megastructures; }
 
 	/** Returns the cave cells layer, the sites' exact Voronoi cells */
 	const FRafCaveCells& GetCells() const { return CaveCells; }
@@ -173,8 +190,11 @@ private:
 	/** The terrain settings, after the recipe's corrections */
 	FRafTerrainSettings Settings;
 
-	/** The cell points: one per lattice cell, kept or given way, and hollow or not */
+	/** The cell points: one per lattice cell, kept or given way, and hollow or not, a room's cell included */
 	FRafCaveSites Sites;
+
+	/** The megastructure plan, which reads Sites' raw stages and the bend, so declared after Sites, and which Sites' last stage reads */
+	FRafMegastructures Megastructures;
 
 	/** The sites' exact cells, built from Sites, so declared after it */
 	FRafCaveCells CaveCells;

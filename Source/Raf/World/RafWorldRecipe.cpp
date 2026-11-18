@@ -214,6 +214,9 @@ FRafTerrainSettings FRafWorldRecipe::CorrectTerrain(const FRafTerrainSettings& I
 	Corrected.CaveWallRoughness = FMath::Clamp(Corrected.CaveWallRoughness, 0.0f, 1.0f);
 	Corrected.CaveWallRidgeSize = FMath::Max(Corrected.CaveWallRidgeSize, 100.0f);
 	Corrected.CaveEdgeRounding = FMath::Max(Corrected.CaveEdgeRounding, 0.0f);
+	Corrected.MegastructureSpacing = FMath::Clamp(Corrected.MegastructureSpacing, 10000.0f, 10000000.0f);
+	Corrected.MegastructureChance = FMath::Clamp(Corrected.MegastructureChance, 0.0f, 1.0f);
+	Corrected.MegastructurePocketSize = Corrected.MegastructurePocketSize.ComponentMax(FVector(100.0));
 	return Corrected;
 }
 

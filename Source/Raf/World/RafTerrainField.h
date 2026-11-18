@@ -71,7 +71,7 @@ public:
 	 *  Returns the layers made from the field's settings and seed, earliest first, for raf.World.Layers and
 	 *  raf.World.Verify. A layer reads only the layers before it, so they're checked in this order.
 	 */
-	TArray<const IRafWorldLayer*, TInlineAllocator<4>> GetLayers() const { return { &Caves.GetSites(), &Caves.GetCells(), &Caves.GetGraph() }; }
+	TArray<const IRafWorldLayer*, TInlineAllocator<4>> GetLayers() const { return { &Caves.GetMegastructures(), &Caves.GetSites(), &Caves.GetCells(), &Caves.GetGraph() }; }
 
 private:
 
@@ -89,6 +89,10 @@ private:
 	uint64 MountainSeed = 0;
 	uint64 MountainMaskSeed = 0;
 
-	/** The caves carved through the ground. Built after Settings, from the corrected settings. */
+	/**
+	 *  The caves carved through the ground, with the megastructures in them. Built after Settings, from the corrected
+	 *  settings. The ground's seeds are set in the constructor's body, after this is built, so the megastructure plan
+	 *  asks for the ground's height only once a region is built, never while the field is being made.
+	 */
 	FRafTerrainCaves Caves;
 };
