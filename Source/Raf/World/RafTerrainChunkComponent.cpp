@@ -34,8 +34,8 @@ namespace RafTerrainChunkComponent
 			Component->SetNetAddressable();
 		}
 
-		// Static: the terrain never moves, and character movement treats static ground as an absolute base, so players'
-		// moves don't send it and positions on it need no base
+		// Static: the terrain never moves, and character movement treats static ground as an absolute base, so no player
+		// ever replicates a reference to this component, which exists only on this machine
 		Component->SetMobility(EComponentMobility::Static);
 		Component->SetUsingAbsoluteLocation(true);
 		Component->SetUsingAbsoluteRotation(true);

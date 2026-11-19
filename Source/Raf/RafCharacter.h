@@ -43,11 +43,11 @@ class ARafCharacter : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<URafInteractorComponent> Interactor;
 
-	/** Main inventory. Once matching stacks are topped up, picked-up items start new stacks here before the hotbar. Replicates to the owning player only. */
+	/** Main inventory. Picked-up items go here before the hotbar. Replicates to the owning player only. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<URafInventoryComponent> Inventory;
 
-	/** Hotbar, an inventory of its own. Picked-up items top up its matching stacks, but start new stacks here only when the main inventory has no room. Replicates to the owning player only. */
+	/** Hotbar, an inventory of its own. Takes picked-up items only when the main inventory is full. Replicates to the owning player only. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<URafInventoryComponent> Hotbar;
 
@@ -87,10 +87,9 @@ public:
 	ARafCharacter(const FObjectInitializer& ObjectInitializer);
 
 	/**
-	 *  Server only: stops replicating ground that never moves and can't be referenced by name, and ground that's gone.
-	 *  Clients told about ground they can't find would stop simulating this character. Near terrain chunks have names
-	 *  that match on every machine, so a character's chunk still replicates and arrives as the receiving machine's own
-	 *  copy; this is a safety net for other ground made at runtime.
+	 *  Server only: stops replicating ground that never moves and can't be sent, such as generated terrain chunks, which
+	 *  each machine builds for itself, and ground that's gone. Clients told about ground they can't find would stop
+	 *  simulating this character.
 	 */
 	virtual void PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker) override;
 

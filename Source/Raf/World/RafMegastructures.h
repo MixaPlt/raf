@@ -26,8 +26,8 @@ class FRafTerrainCaves;
  *  which keeps its point, so the room floats at its place in an open hall (IsRoomCell).
  *
  *  FRafTerrainCaves holds one and carves each room's pocket into the cave distance (GatherPockets), which keeps rock
- *  off the room wherever it would come near. The world generator spawns the rooms themselves near players and
- *  vehicles, on the server. Safe to use from any thread.
+ *  off the room wherever it would come near. The world generator spawns the rooms themselves near players, on the
+ *  server. Safe to use from any thread.
  */
 class FRafMegastructures final : public IRafWorldLayer
 {

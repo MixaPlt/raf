@@ -23,8 +23,8 @@ class URafSaveComponent;
  *  item's DropMesh and DropMeshScale. The mesh uses the ItemDrop collision preset: it collides with the world
  *  and other drops and blocks interaction traces, but characters and the camera pass through it.
  *
- *  Aboard vehicles drops aren't handled yet (deferred): the greybox vehicle's hull is one solid box, which
- *  pushes out a drop inside it, and decks are query only, so nothing aboard holds a drop.
+ *  Aboard vehicles drops aren't handled yet (deferred): a vehicle's hull is one solid physics shape and its
+ *  decks are query only, so nothing aboard holds a drop.
  *
  *  Drops are saved with the world (Save, see Source/Raf/Save): what they hold, where they lie, and placed drops
  *  that were picked up stay gone.

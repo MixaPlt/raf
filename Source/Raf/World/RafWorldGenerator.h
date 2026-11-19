@@ -36,7 +36,7 @@ class URafSaveComponent;
  *  - RafTerrainChunkComponent turns finished chunks into Static components with names every machine agrees on.
  *  - FRafTerrainSurfaces compiles the Biome Library and gives the terrain material the surface table. See
  *    Source/Raf/Biomes/README.md.
- *  - On the server, it spawns the megastructures that the field's megastructure plan puts near players and vehicles
+ *  - On the server, it spawns the megastructures that the field's megastructure plan puts near players
  *    (ARafMegastructure), and keeps their state for the world save, through its Raf Save. A loaded world gets back
  *    every megastructure it had spawned (OnRafLoaded).
  *  - FRafWorldDebugViews draws the world's debug views (raf.World.Debug and the others in RafWorldDebug).
