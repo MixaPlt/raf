@@ -343,8 +343,10 @@ void ARafPlayerController::ClientReturnToMainMenuWithTextReason_Implementation(c
 
 void ARafPlayerController::Destroyed()
 {
-	// next, the pawn is destroyed (a client that left) or unpossessed (the host's own player, whose local player is
-	// removed before the world closes), and then Logout runs, so this is the last moment to read the pawn
+	// next, the pawn is destroyed (a client that left) or unpossessed (the host's own player), and then Logout runs, so
+	// this is the last moment to read the pawn. The host's player gets here before the world begins tearing down only
+	// when its window closes first: Stop with only the host's PIE window open, Quit Game in that window, or closing a
+	// Standalone or packaged game's window. Otherwise the closing save comes first and stores the host's record
 	if (HasAuthority())
 	{
 		if (URafSaveSubsystem* const Saves = URafSaveSubsystem::Get(this))

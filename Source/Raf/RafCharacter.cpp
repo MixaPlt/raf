@@ -85,10 +85,12 @@ void ARafCharacter::PreReplication(IRepChangedPropertyTracker& ChangedPropertyTr
 {
 	Super::PreReplication(ChangedPropertyTracker);
 
-	// A reference to ground that exists on one machine only, such as a generated terrain chunk, arrives as nothing, and
-	// a client told about a base it can't find skips simulating this character between updates. Ground that never moves
-	// isn't needed on clients at all, since positions on it are absolute, so send it as no base. Moving bases and bases
-	// that can be sent, such as vehicle hulls and level geometry, replicate as before.
+	// A reference to ground that other machines can't find by name arrives as nothing, and a client told about a base it
+	// can't find skips simulating this character between updates. Ground that never moves isn't needed on clients at
+	// all, since positions on it are absolute, so when it can't be referenced it's sent as no base. That's a safety net
+	// for ground made at runtime without a network name: moving bases and bases that can be sent replicate as before,
+	// such as vehicle hulls, level geometry and near terrain chunks, which every machine names the same way, so the
+	// reference arrives as the receiving machine's own copy.
 	// A base that's gone, such as a vehicle destroyed without letting its riders go, leaves clients waiting the same way,
 	// so it's sent as no base too.
 	FBasedMovementInfo& ReplicatedBase = GetReplicatedBasedMovement_Mutable();
@@ -103,7 +105,7 @@ void ARafCharacter::PreReplication(IRepChangedPropertyTracker& ChangedPropertyTr
 		PRAGMA_ENABLE_DEPRECATION_WARNINGS
 		ReplicatedBase.BoneName = NAME_None;
 		ReplicatedBase.bServerHasBaseComponent = false;
-		// stepping from one chunk to the next is then no change at all, so nothing is sent
+		// stepping from one such base to the next is then no change at all, so nothing is sent
 		ReplicatedBase.BaseID = 0;
 	}
 }

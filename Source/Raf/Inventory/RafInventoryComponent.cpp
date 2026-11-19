@@ -301,7 +301,8 @@ void URafInventoryComponent::OnRafLoaded_Implementation()
 	}
 
 	// the inventory may have changed since it was saved: its slot count, an item's max stack, or an item asset that's
-	// gone. Stacks keep their slots where they still fit, and the rest is added like a pickup
+	// gone. Stacks keep their slots where they still fit, and the rest is added to this inventory's other slots, as
+	// AddItem adds items
 	const TArray<FRafItemStack> SavedSlots = MoveTemp(Slots);
 	Slots.Reset();
 	Slots.SetNum(SlotCount);

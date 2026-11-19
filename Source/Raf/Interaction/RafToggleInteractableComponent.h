@@ -9,8 +9,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRafToggledSignature, bool, bIsOn);
 
 /**
  *  Interactable with an on/off state that each interaction flips, for doors, hatches, levers and lights.
- *  The state replicates; bind OnToggled to show it on every machine. It's saved with the world when the actor
- *  has a Raf Save component, and OnToggled fires on the host after a load, as it does on clients.
+ *  The state replicates; bind OnToggled to show it on every machine. OnToggled fires only when the state
+ *  changes, so effects read IsOn at BeginPlay for the starting state: no event comes for it. It's saved with
+ *  the world when the actor has a Raf Save component, and OnToggled fires on the host after a load, as it does
+ *  on clients.
  */
 UCLASS(ClassGroup=(Raf), Blueprintable, meta=(BlueprintSpawnableComponent))
 class URafToggleInteractableComponent : public URafInteractableComponent, public IRafSaveable
