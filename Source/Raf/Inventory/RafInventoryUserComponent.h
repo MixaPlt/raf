@@ -17,10 +17,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRafOpenContainerChangedSignature, U
  *  pawn (already on ARafCharacter).
  *
  *  The Request functions are for the local player's machine, for example the inventory UI. Each one
- *  sends a reliable server RPC along with the item the client saw in the source slot. The server checks
- *  that the player may use both inventories, that the slots and count are valid and that the slot still
- *  holds that item, then changes the inventories; rejections are logged to LogRaf. Nothing is predicted:
- *  the client sees the result when the slots replicate.
+ *  sends a reliable server RPC, and those that take a slot also send the item the client saw in it. The
+ *  server checks that the player may use both inventories, that the slots and count are valid and that
+ *  the slot still holds that item, then changes the inventories; rejections are logged to LogRaf. Nothing
+ *  is predicted: the client sees the result when the slots replicate.
  *
  *  The open container is server state, replicated to the owning player only. Opening one closes the
  *  previous one, and the server closes it when the pawn's eyes get farther than MaxContainerDistance
