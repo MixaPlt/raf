@@ -1,0 +1,43 @@
+---
+paths:
+  - "Source/Raf/Save/**"
+  - "Source/Raf/RafGameMode.*"
+  - "Source/Raf/RafPlayerController.*"
+  - "Source/Raf/RafLocalPlayer.*"
+  - "Source/Raf/RafCharacter.*"
+  - "Source/Raf/Online/RafSessionSubsystem.*"
+  - "Source/Raf/Online/RafMainMenuWidget.*"
+  - "Source/Raf/Online/RafWorldEntryWidget.*"
+  - "Source/Raf/Vehicles/RafVehicle.*"
+  - "Source/Raf/Vehicles/RafGreyboxVehicle.*"
+  - "Source/Raf/Vehicles/RafVehiclePassengerComponent.*"
+  - "Source/Raf/VehicleParts/RafVehiclePartComponent.*"
+  - "Source/Raf/VehicleParts/RafThrusterComponent.*"
+  - "Source/Raf/VehicleParts/RafVehiclePartsComponent.*"
+  - "Source/Raf/Inventory/RafInventoryComponent.*"
+  - "Source/Raf/Inventory/RafItemStack.*"
+  - "Source/Raf/Inventory/RafItemDrop.*"
+  - "Source/Raf/Interaction/RafInteractableComponent.*"
+  - "Source/Raf/Interaction/RafToggleInteractableComponent.*"
+  - "Source/Raf/World/RafWorldGenerator.*"
+  - "Source/Raf/World/RafMegastructure.*"
+  - "Source/Raf/World/RafGreyboxRoom.*"
+  - "Source/Raf/World/RafTerrainChunkComponent.*"
+  - "Config/DefaultEngine.ini"
+---
+
+# Save
+
+- **The user's calls:** the host owns it: only the server reads and writes it, and player records live in the host's world. The main menu's Host starts a new world (`World_<n>`), kept alongside the others, and Load hosts a saved one on its own map. PIE that plays a map directly continues that map's world (`PIE_<map>`); with Save In PIE off (Editor Preferences > General > Raf Save) it starts fresh and saves nothing.
+- **Host only:** the server writes `Saved/SaveGames/Worlds/<world>/World.sav`, and clients get the restored state through replication. Player records are keyed by platform ID; outside Shipping, `URafLocalPlayer` sends a stable test key the server prefers (`-RafPlayerKey=<key>`, else `PIE-<window>`).
+- **What's saved:**
+  - Actors with a `URafSaveComponent` (`Save` on `ARafVehicle` and `ARafItemDrop`): transform, root velocities, and the SaveGame fields of the actor, its components and the actors attached to it by load time. Something attached during play doesn't come back attached yet.
+  - The world generator's `Save`: its megastructures' state by region (see World).
+  - Destroyed placed actors with a Raf Save stay destroyed.
+  - Players: their place (relative to their vehicle when aboard), view, and the SaveGame fields of their pawn, its components (`Inventory`, `Hotbar`) and its attachments. Never give a player's pawn a Raf Save, and a seat or helm that attaches the character first widens `IsPlayerPawn` in `RafSaveSubsystem.cpp`.
+  - The world's seed.
+- **New persistent state** gets `SaveGame` (saved structs' members too), and `IRafSaveable::OnRafLoaded` does what its RepNotify does. Save IDs, not references to actors or components, which don't survive a save.
+- **Saves refer to names:** SaveGame fields, components, mounts, placed actors, item and class paths. A rename drops that state unless `[CoreRedirects]` covers it, which works only for assets, classes and fields.
+- **Waiting for ground:** with a world generator, restored players not aboard a vehicle, and gravity bodies, are held still until a trace finds ground (a vehicle deck counts), since terrain collision comes late.
+- **`ARafGameMode` drives it:** `InitGame` opens the world, `PlayerCanRestart` holds players until `StartPlay` has restored it (the engine spawns the host's pawn before `BeginPlay`), and `RestartPlayer` spawns returning players at their place. `ARafPlayerController::Destroyed` stores a player's record while the pawn is still possessed, since a leaving client's pawn is gone by `Logout`. Saves happen on the autosave timer (`AutosaveInterval`), when a player leaves, and when the world tears down.
+- **Not done yet:** deleting or renaming worlds, saving terrain settings with a world, and holding new players until their ground exists.

@@ -1,6 +1,6 @@
 # Save
 
-The world save: the host's world keeps its state between sessions. Vehicles stay where they flew, with their engines and doors as they were, dropped items stay where they fell, picked-up ones stay gone, and every player who comes back gets their place and inventories back, aboard their vehicle if they were on one. It works for a listen server and its clients: only the host reads and writes the save, and clients get the restored world through replication, like late joiners.
+The world save: the host's world keeps its state between sessions. Vehicles stay where they flew, with their engines and doors as they were, dropped items stay where they fell, picked-up ones stay gone, and every player who comes back gets their place and inventories back, aboard their vehicle if they were on one. It works for a listen server and its clients: only the host reads and writes the save (the user's call, 2026-11-08), and clients get the restored world through replication, like late joiners.
 
 ## Files
 
@@ -33,7 +33,7 @@ Nothing new replicates.
 ### Which world, and where it's saved
 
 - **Host** starts a new world (the user's call, 2026-11-08), kept alongside the others: it opens Game Map, the generated world `Lvl_WorldGenTest`, with `?World=World_<n>`. The number follows the highest world saved (`MakeNewWorldId`), and the world's name is `World <n>`.
-- **Load** opens a panel listing the saved worlds, most recently played first, with each one's map, time played and when it was last played (`ListWorlds`). Picking one hosts it on its own map (`URafSessionSubsystem::HostWorld`).
+- **Load** opens a panel listing the saved worlds (the user's call, 2026-11-08), most recently played first, with each one's map, time played and when it was last played (`ListWorlds`). Picking one hosts it on its own map (`URafSessionSubsystem::HostWorld`).
 - **PIE playing a map directly** continues that map's own world by default (the user's call, 2026-11-08): `PIE_Lvl_ThirdPerson` in `Lvl_ThirdPerson`, `PIE_Lvl_WorldGenTest` in `Lvl_WorldGenTest`. Stop and play again, and you're where you left off.
   - These worlds are marked as PIE's own (`bPIEWorld`), and the Load panel doesn't list them.
   - Editor Preferences > General > Raf Save > **Save In PIE** turns this off, per user, for fresh plays while tuning a level. **PIE World** names the worlds.
@@ -49,7 +49,7 @@ Nothing new replicates.
 | Actors with a Raf Save | transform, and the root's velocities when it simulates physics; the SaveGame fields of the actor and its components | placed in the level: name. Spawned during play: an ID, and the actor is spawned again from its class |
 | Actors attached to those, without a Raf Save of their own (vehicle attachments), pawns too, unless a player controls them at the time | SaveGame fields of the actor and its components | `<mount>` and `<mount>.<component>`, like part IDs: `LeftEngine.Thruster` |
 | Placed actors with a Raf Save that were destroyed (picked-up drops) | their names | destroyed again on load |
-| Players | position, view direction, the pawn's SaveGame fields (Inventory and Hotbar) | player key, see "Players" |
+| Players | position, view direction, the SaveGame fields of the pawn, its components (Inventory and Hotbar) and its attachments | player key, see "Players" |
 | The world generator's terrain | its seed: the terrain is built from the seed alone | `ARafWorldGenerator::ChooseSeed` takes the saved seed before any other |
 | Megastructures (`Source/Raf/World`) | not as actors, since the generator spawns them where the plan puts them: each one's state as an actor record keeps it apart from its transform (its own SaveGame fields, its components' and its attached actors'), kept by the generator in its own SaveGame field, brought up to date before every save, and every one the world spawned comes back when it loads | the megastructure's region in the plan, then each object by key, as in a record |
 
@@ -90,7 +90,7 @@ The engine spawns the host's pawn before `BeginPlay`, so the order is:
    - restores the world generator's record with the rest of the placed actors, megastructures' states included, and the generator's `OnRafLoaded` spawns every megastructure the world had spawned, so they stand before the spawned actors players left in them are restored. Each gets its state right after it begins play, then `OnRafLoaded` on what was restored, the same order as here (`ReadActorState`). Last, the Raf Save of each attached actor restored broadcasts `OnLoaded`: those have no records, so this is their restore.
 4. The waiting players start: `RestartPlayer` spawns a returning player at their saved place, or relative to their vehicle's current transform when they were aboard, and `ApplyPlayer` restores their inventories and view. Standing on the deck, they ride the vehicle as usual. One saved mid-jump comes back in the air, so `ApplyPlayer` bases them on the vehicle when its floor is below them, and they land on their spot even while it moves. A player with no record starts at a Player Start with starting items, as before.
 
-**Waiting for ground.** In a level with a world generator, the terrain is built after play starts, and its collision cooks a little later still. So restored characters, and physics bodies with gravity such as drops, are held still until there's ground under them:
+**Waiting for ground.** In a level with a world generator, the terrain is built after play starts, and its collision cooks a little later still. So restored players' characters, and physics bodies with gravity such as drops, are held still until there's ground under them:
 - a WorldStatic or WorldDynamic hit within **Ground Check Distance** (Project Settings > Game > Raf Save, 50 m) below them, which also counts vehicle decks
 - a character's movement is off while it waits, and a body's simulation is off; the body gets its velocities back when it's let go
 - after **Ground Wait Timeout** (15 s) they're let go anyway, with a warning, for example when the saved spot was over a deep cave
@@ -100,7 +100,7 @@ The server holds a client's character, and the client's own movement follows thr
 
 **Late actors.** A placed actor that isn't in the level when the world is restored keeps its record, and is restored when it registers (a World Partition cell loading later). Records that never find their actor, such as one renamed or deleted in the editor, or a spawned actor whose class is gone, are kept rather than lost, with a warning at load.
 
-**After a load, objects run what they run on a late join.** C++ RepNotifies don't run on the server, so `OnRafLoaded` broadcasts the change events that the RepNotifies broadcast on clients: a part's `OnSwitched` and `OnHealthChanged`, a thruster's `OnThrustChanged`, the toggle's `OnToggled` (the greybox door moves), an inventory's `OnInventoryChanged`. An inventory also fits its saved stacks to its current `SlotCount` and max stacks, adding what doesn't fit like a pickup and logging what's lost.
+**After a load, objects run what they run on a late join.** C++ RepNotifies don't run on the server, so `OnRafLoaded` broadcasts the change events that the RepNotifies broadcast on clients: a part's `OnSwitched` and `OnHealthChanged`, a thruster's `OnThrustChanged`, the toggle's `OnToggled` (the greybox door moves), an inventory's `OnInventoryChanged`. An inventory also fits its saved stacks to its current `SlotCount` and max stacks, adding what doesn't fit to that inventory's other slots, as `AddItem` would, and logging what's lost.
 
 ### Saving
 
@@ -114,11 +114,11 @@ The server holds a client's character, and the client's own movement follows thr
 - **Records live in the host's world** (the user's call, 2026-11-08), as in most co-op games: inventories are server-owned already. A record stays while its player is away.
 - **The player key** is the platform ID, `<subsystem>:<id>` (`STEAM:7656…` on Steam).
   - PIE and the Null subsystem give players a new ID every run, and `OSSNull.ForceStableNullId` gives every PIE window the same one.
-  - So in development builds, `URafLocalPlayer` sends a test key at login, which the server prefers: `PIE-<window>` in PIE (window 0 is the listen server's), or `-RafPlayerKey=<key>` on the command line. Shipping builds ignore it, since a client could claim another player's key.
+  - So in development builds, `URafLocalPlayer` sends a test key at login, which the server prefers: `-RafPlayerKey=<key>` from the command line, or else `PIE-<window>` in PIE (window 0 is the listen server's). Shipping builds ignore it, since a client could claim another player's key.
   - Until Steam auth is on (see `Source/Raf/Online`), the server trusts the Steam ID a client claims, so a friend could load another friend's character. Fine for friends-only co-op.
 - **When a record is stored:** in `ARafPlayerController::Destroyed`, before the pawn is let go, and at every save for everyone playing.
   - A client that leaves gets its pawn destroyed before `GameMode::Logout` runs.
-  - The host's own player is removed before the world closes when PIE stops or the game quits: its controller is destroyed, which unpossesses the pawn and runs `Logout`, all before the closing save. A record taken only at that save would miss the host.
+  - The host's own player is sometimes removed before the world closes: when Stop ends PIE with only the host's window open, when Quit Game in the host's window ends PIE, and when the host closes the window of a Standalone or packaged game (the engine removes a closed window's player on the next tick, then exits). Its controller is destroyed, which unpossesses the pawn and runs `Logout`, all before the closing save, so a record taken only at that save would miss the host. When Stop ends PIE with a client's window open too, or Quit Game ends a Standalone or packaged game, the world begins tearing down first instead, and the closing save stores the host's record with everyone else's.
   - A player who leaves before their record was restored onto a pawn keeps the old one.
   - A player in `raf.Debug.Noclip` has no pawn, so their record comes from the character they left (`ARafPlayerController::GetNoclipCharacter`): where it waits, and its inventories.
 - **Aboard a vehicle**, meaning riding it (`URafVehiclePassengerComponent::GetVehicle`, see "Riding" in `Source/Raf/Vehicles/README.md`), the place and view are also stored relative to it (`FRafSavedPlayer::Vehicle`), so a player who returns after the vehicle flew on comes back on its deck. Characters spawn upright, with the saved yaw.
@@ -128,7 +128,7 @@ The server holds a client's character, and the client's own movement follows thr
 ### Versions and names
 
 - `ERafSaveVersion` is the save format's version. A save from a newer build is refused, with a message. Older ones would be upgraded in `BeginWorld` once there are any.
-- **Saves refer to things by name, like assets do** (CLAUDE.md's "Reflected names are an API"):
+- **Saves refer to things by name, like assets do** (AGENTS.md's "Reflected names are an API"):
   - the item assets in inventories and drops, by path
   - the classes of spawned actors, by path
   - SaveGame field names

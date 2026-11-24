@@ -17,7 +17,7 @@ Players carry items in slot inventories, and containers such as crates and cargo
 
 ### Slots and stacks
 
-Each inventory has `SlotCount` slots. A slot holds one kind of item, up to that item's `MaxStackSize`; an empty slot is `{null, 0}`. The server creates the slots at BeginPlay and adds `StartingItems`. The hotbar is an inventory of its own, like the main inventory, not a view of its first slots.
+Each inventory has `SlotCount` slots. A slot holds one kind of item, up to that item's `MaxStackSize`; an empty slot is `{null, 0}`. The server creates the slots at BeginPlay and adds `StartingItems`. The hotbar is an inventory of its own, like the main inventory, not a view of its first slots, as in the user's old GnomeSim project. The model is the user's call: fixed slots holding stacks of one item each, with `Inventory` (24 slots) and a separate `Hotbar` (8) on `ARafCharacter`.
 
 ### Who runs what
 
@@ -29,7 +29,7 @@ Each inventory has `SlotCount` slots. A slot holds one kind of item, up to that 
 
 ### Replication
 
-- Slots replicate as a plain `TArray`: the slot number is the array index, and only changed slots are sent. A fast array wouldn't guarantee the same order on clients.
+- Slots replicate as a plain `TArray`: the slot number is the array index, and only changed slots are sent. A fast array wouldn't guarantee the same order on clients, so don't switch to one.
 - `bReplicateToOwnerOnly` sends an inventory only to the player who owns its actor. The character's `Inventory` and `Hotbar` set it; containers leave it off so every player nearby receives them. It's applied when the component starts replicating (a `COND_Dynamic` condition), so set it in defaults.
 - The open container replicates to its player only.
 - Item definitions replicate as asset references. `Config/DefaultGame.ini` registers `/Game/Inventory/Items` as the `RafItem` primary asset type with AlwaysCook, so packaged builds include items that no level refers to.
@@ -39,23 +39,23 @@ Each inventory has `SlotCount` slots. A slot holds one kind of item, up to that 
 `URafInventoryUserComponent` has four, for the local player's machine:
 - `RequestMoveItem(From, FromSlot, To, ToSlot, Count)`. Into an empty slot it moves `Count`, which splits the stack when that's less than all of it. Onto the same item it merges up to the max stack and leaves the rest. Onto a different item it swaps, but only a whole stack.
 - `RequestQuickMoveItem(From, FromSlot)`. The whole slot goes to the other side: from the pawn's own inventories into the open container, from the container into the pawn's own inventories, or, with no container open, between the pawn's own inventories.
-- `RequestDropItem(From, FromSlot, Count)`. Drops `Count` items into the world (see Drops).
-- `RequestCloseContainer()`.
+- `RequestDropItem(From, FromSlot, Count)`. Drops `Count` items into the world (see Drops). The inventory UI sends it when a dragged stack is let go outside the inventory panels.
+- `RequestCloseContainer()`. The server just closes the open container.
 
-Each one sends a reliable server RPC that includes the item the client saw in the source slot. The server checks that:
+Each one sends a reliable server RPC. The three that move items (move, quick move and drop) also send the item the client saw in the source slot, and the server checks that:
 - each inventory is one of the pawn's own, or the open container while the pawn's eyes are within `MaxContainerDistance` (400 cm) of it;
-- the slots exist, and the count is between 1 and the size of the stack;
+- the slots exist, and any count is between 1 and the size of the stack;
 - the source slot still holds the item the client saw, so two players grabbing the same stack can't both get it.
 
 Rejected requests are logged to `LogRaf`.
 
 ### Where added items go
 
-`AddToOwnInventories` adds items the way pickups will. Quick moves out of a container and `raf.Inventory.Give` use it too. It first tops up matching stacks in all of the pawn's inventories, then starts new stacks, both in `PickupPriority` order, highest first. `Inventory` has priority 1 and `Hotbar` 0, so new stacks fill the main inventory and the hotbar only takes the overflow.
+`AddToOwnInventories` adds items the way pickups do. `raf.Inventory.Give` uses it too, and quick moves out of a container add the same way (`GetOwnInventories`, then `AddToInventories`). It first tops up matching stacks in all of the pawn's inventories, then starts new stacks, both in `PickupPriority` order, highest first. `Inventory` has priority 1 and `Hotbar` 0, so new stacks fill the main inventory and the hotbar only takes the overflow. That order is the user's call. `AddItem` fills only the inventory it's called on, so code that gives a player items should use `AddToOwnInventories`.
 
 ### Drops
 
-`ARafItemDrop` is a stack lying in the world.
+`ARafItemDrop` is a stack lying in the world. It simulates physics (the user's call).
 
 | Where | What happens |
 |---|---|
@@ -69,15 +69,15 @@ Rejected requests are logged to `LogRaf`.
 - **Late joiners** get drops, their items and their positions through normal actor replication. Picked-up level drops stay gone for them too.
 - **Saving.** Drops have a Raf Save component (`Save`), so the world save keeps what they hold and where they lie, and spawns dropped ones again. Placed drops that were picked up stay gone (see `Source/Raf/Save`).
 - Drops and pickups are logged to `LogRaf` on the server ("dropped", "picked up", "has no room").
-- **Vehicles (deferred on purpose, the user's call).** Nothing aboard a vehicle holds a drop yet: the hull is one solid physics shape, so a drop inside it gets pushed out, and decks are query only. Don't drop items aboard for now.
+- **Vehicles (deferred on purpose, the user's call).** Nothing aboard a vehicle holds a drop yet: the greybox vehicle's hull is one solid box, so a drop inside it gets pushed out, and decks are query only. Don't drop items aboard for now.
 
 ### Saving
 
-`Slots` is a SaveGame field, and so are `FRafItemStack`'s `Item` and `Count`. The world save (`Source/Raf/Save`) keeps a pawn's `Inventory` and `Hotbar` in its player's record, and other inventories with their actor when the actor has a Raf Save component. A restored inventory replaces its starting items. In `OnRafLoaded` it fits the saved stacks to its current `SlotCount` and the items' max stacks, adds what doesn't fit the way a pickup would, logs what's lost (including items whose asset is gone), and broadcasts `OnInventoryChanged`.
+`Slots` is a SaveGame field, and so are `FRafItemStack`'s `Item` and `Count`. The world save (`Source/Raf/Save`) keeps a pawn's `Inventory` and `Hotbar` in its player's record, and other inventories with their actor when the actor has a Raf Save component. A restored inventory replaces its starting items. In `OnRafLoaded` it fits the saved stacks to its current `SlotCount` and the items' max stacks, adds what doesn't fit to that inventory's other slots the way `AddItem` would, logs what's lost (including items whose asset is gone), and broadcasts `OnInventoryChanged`.
 
 ### Containers
 
-A container is any inventory that isn't the player's own, opened by that player. The server tracks one open container per player. `OpenContainer(Container, AccessPoint)` (server only) opens one and closes the previous one. The server closes it again when the pawn's eyes get farther than `MaxContainerDistance` from the access point (an interactable, or the container's actor when there is none), or when the container disappears. `OnOpenContainerChanged` fires on the server and on the owning player's machine. Nothing in the game opens containers yet; the container interactable is next.
+A container is any inventory that isn't the player's own, opened by that player. The server tracks one open container per player. `OpenContainer(Container, AccessPoint)` (server only) opens one and closes the previous one. The server closes it again when the pawn's eyes get farther than `MaxContainerDistance` from the access point (an interactable, or the container's actor when there is none), or when the container disappears. Containers close on their own like this (the user's call), not only when the player closes the inventory screen. `OnOpenContainerChanged` fires on the server and on the owning player's machine. Nothing in the game opens containers yet; the container interactable is next.
 
 ## Making content
 
@@ -93,7 +93,7 @@ The inventory screen and grids in `Source/Raf/UI` use this API:
 
 - Find: `ARafCharacter::GetInventory()`, `GetHotbar()` and `GetInventoryUser()`, and `GetOpenContainer()` on the user.
 - Read: `GetSlotCount()`, `GetSlot(Index)` and `GetDisplayName()`. A stack's `Item` has `GetDisplayName()`, `Description`, `Icon` and `GetMaxStackSize()`.
-- Listen: `OnInventoryChanged` on each inventory, and `OnOpenContainerChanged` on the user (null when the container closes, including when the server closes it).
+- Listen: `OnInventoryChanged` on each inventory, and `OnOpenContainerChanged` on the user (null when the container closes). The server closes containers on its own, so the UI must handle null at any time.
 - Act: the `Request` functions. Call `RequestCloseContainer()` when the player closes the inventory screen.
 - Keep (inventory, slot index) pairs, never pointers into the slot array. On clients `GetSlotCount()` is 0 until the slots first arrive, and `OnInventoryChanged` fires when they do.
 
@@ -105,7 +105,7 @@ The test items are in `Content/Inventory/Items`: `DA_Stone` (stacks to 50), `DA_
 
 | Command | What it does |
 |---|---|
-| `raf.Inventory.Give <item> [count] [player]` | Host only. Adds items the way pickups will. Player 0 is the host, 1 the first client to join. |
+| `raf.Inventory.Give <item> [count] [player]` | Host only. Adds items the way pickups do. Player 0 is the host, 1 the first client to join. |
 | `raf.Inventory.Move <from> <slot> <to> <slot> [count]` | Requests a move. Inventories are named by component (`Inventory`, `Hotbar`) or `container`. The count defaults to the whole stack and isn't checked locally, so bad counts reach the server's checks. |
 | `raf.Inventory.QuickMove <from> <slot>` | Requests a quick move. |
 | `raf.Inventory.Drop <from> <slot> [count]` | Requests a drop into the world. The count defaults to the whole stack. |
@@ -128,7 +128,7 @@ In PIE with Net Mode "Play As Listen Server" and 3 players (the third checks pri
 Drops, in PIE with 2 players, on the ground rather than aboard the vehicle:
 1. In the host's window: `raf.Inventory.Give DA_Rope 15 1` and `raf.Inventory.Give DA_Stone 30 1`.
 2. In the client's window, press Tab and drag Rope 10 out of the inventory panel onto the world. A rope coil is tossed out in front of the client's character on both screens, falls and settles, and the slot empties. Right-drag Stone 30 out: 15 stone drop, 15 stay. Letting go of a drag over the panel's background, between slots, changes nothing.
-3. The host walks up to the rope and looks at it: "Press 'E' to pick up Rope x10", with an outline highlight if one is set up. E moves it into the host's inventory, and the drop disappears on both screens.
+3. The host walks up to the rope and looks at it: "Press 'E' to pick up Rope x10", and the rope is outlined. E moves it into the host's inventory, and the drop disappears on both screens.
 4. In the host's window: `raf.Inventory.Give DA_Stone 1590 0`, which leaves room for 10 stone. Picking up the stone drop takes 10, and the drop stays with "pick up Stone x5". The prompt is now greyed out and E does nothing; the server logs "has no room".
 5. In the client's window: `raf.Inventory.Drop Inventory 1 3` drops 3 of the next stack through the console, and the log says "dropped".
 6. Optional: place a **Raf Item Drop** in the level with its **Item** set. It falls and settles at play start on both screens, and picking it up works the same.
@@ -144,7 +144,7 @@ The same checks run from one console with 3 players, and the results are read fr
 
 ## Not done yet
 
-- **Drops aboard vehicles,** deferred on purpose (the user's call): a vehicle's hull is one solid physics shape and its decks are query only, so nothing aboard holds a drop.
+- **Drops aboard vehicles,** deferred on purpose (the user's call): the greybox vehicle's hull is one solid box and decks are query only, so nothing aboard holds a drop.
 - **Merging nearby drops** of the same item, and **despawning** old drops.
 - **The container interactable:** an interactable component that opens its actor's inventory, and a test crate.
 - **Hotbar selection**, equipping and using items.

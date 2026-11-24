@@ -1,6 +1,6 @@
 # Vehicles
 
-Physics-driven vehicles that characters can ride inside or on top of. Example: a submarine that falls and hits walls while players walk around inside it.
+Physics-driven vehicles that characters can ride inside or on top of. Example: a submarine that falls and hits walls while players walk around inside it. Vehicles are Raf's core gameplay system.
 
 ## Files
 
@@ -10,7 +10,7 @@ Physics-driven vehicles that characters can ride inside or on top of. Example: a
 | `RafVehiclePassengerComponent` | Lives on characters (already on `ARafCharacter`). Tells gameplay which vehicle the character rides: `GetVehicle` and `OnVehicleChanged`. |
 | `Source/Raf/RafCharacterMovementComponent` | Not in this folder: Raf's character movement, which makes characters ride vehicles (see "Riding"). `ARafCharacter` uses it. |
 | `RafVehicleTestMotionComponent` | Debug driver: pushes the vehicle back and forth and swings its yaw, with optional self-righting and delayed gravity. The self-righting runs on every machine; the drift and delayed gravity only on the server. |
-| `RafGreyboxVehicle` | Test vehicle: a floating room built from engine cubes, with a sliding door at the back that players open and close through the interaction system, a ceiling light and a test motion component. Its hull is a box swapped in from C++. `BP_GreyboxVehicle` (`Content/Vehicles`) is the one to place: it mounts four `BP_Thruster` attachments, each with its own switch, and turns the test motion's drifting off. |
+| `RafGreyboxVehicle` | Test vehicle: a floating room built from engine cubes, with a sliding door at the back, a ceiling light and a test motion component. The door is the interaction system's test interactable: players open and close it with Interact. Its hull is a box (`UBoxComponent`) swapped in from C++, with gravity off and water-like drag, and the test motion drifts it back and forth and keeps it upright. `BP_GreyboxVehicle` (`Content/Vehicles`) is the one to place, and the current prototype of the submarine: it mounts four `BP_Thruster` attachments, two pushing forward and two vertical, each with its own switch, and turns the test motion's drifting off. |
 
 ## How it works
 
@@ -20,12 +20,12 @@ The collision presets are defined in `Config/DefaultEngine.ini`:
 
 | Preset | Used for | Behavior |
 |---|---|---|
-| `VehicleHull` | The hull and any extra hull shapes | Query and physics, object type Vehicle. Collides with the world, physics objects and other vehicles. Ignores characters, Visibility, Camera and Interaction. |
+| `VehicleHull` | The hull and any extra hull shapes | Query and physics, object type Vehicle. Collides with the world, physics objects and other vehicles. Ignores characters, Visibility, Camera and Interaction, so characters never touch it and can't push the vehicle. |
 | `VehiclePassenger` | Everything characters walk on: floors, walls, decks, outer surfaces | Query only, object type WorldDynamic. Blocks characters and traces, and never affects the vehicle's physics. |
 
 Rules:
 - **The hull uses simple collision only.** Any static mesh works, as long as its simple collision (boxes, spheres, capsules, convex hulls) outlines the vehicle. A mesh set to "Use Complex Collision As Simple" can't simulate. `RafVehicle` logs a warning at play start if the hull has no usable simple collision.
-- **C++ subclasses can change the hull's type.** Pass another primitive class (box, sphere, capsule) to `ObjectInitializer.SetDefaultSubobjectClass<T>(ARafVehicle::HullComponentName)` in the subclass constructor, as `RafGreyboxVehicle` does. Blueprints can't change it.
+- **C++ subclasses can change the hull's type.** It's a `UStaticMeshComponent` by default. Pass another primitive class (box, sphere, capsule) to `ObjectInitializer.SetDefaultSubobjectClass<T>(ARafVehicle::HullComponentName)` in the subclass constructor, as `RafGreyboxVehicle` does. Blueprints can't change it. Because the type can change, `GetHull()` returns a `UPrimitiveComponent*`.
 - **Query-only children follow the hull without being welded into its body.** That's why passenger collision can use complex (per-polygon) collision without changing the vehicle's mass or physics.
 - **Children with physics collision are welded into the hull body.** Give extra hull shapes the `VehicleHull` preset. Everything else should be `VehiclePassenger` or `NoCollision`, otherwise characters push the vehicle around. `RafVehicle` logs a warning at play start for any such component.
 - **Welding only passes up through primitives.** Every component between a hull shape and the hull must be another hull shape or a primitive with no collision. A scene component or a passenger mesh in between stops the weld, and the shape then adds nothing to the vehicle's shape or mass. `RafVehicle` logs a warning at play start for hull shapes that didn't weld.
@@ -39,15 +39,15 @@ A character rides a vehicle while its movement base is part of it: anything with
 - **Based on the hull.** Any base that's part of a vehicle becomes the vehicle's simulated hull. A rider who leaves mid-air takes both its linear and angular velocity, every machine names the same base, and walking from one deck to another isn't a base change.
 - **Stays based in the air.** While riding, a character that jumps or falls keeps the base (`bStayBasedInAir`), so a jump lands on the same spot of a moving floor. It's let go, with the vehicle's velocity at its feet, once the first thing within the vehicle's `PassengerStayBasedInAirHeight` below it isn't part of its base: nothing, ground off the vehicle, or a crewmate. So dropping onto or past a crewmate ends riding until the character lands, and so does sliding off a crewmate's head, even over the deck (see "Not done yet"). The character's own Stay Based In Air settings apply whenever it rides nothing.
 - **Landing carries velocity across.** Velocity on a moving base is relative to it. When a landing involves a vehicle, velocity is converted from the old base's frame into the new one. A character that jumped off a moving vehicle doesn't lurch forward when it lands back on it. One that lands on a moving vehicle from outside keeps its momentum, so it slides back briefly until friction catches it up: about 9 cm at 3 m/s with the default braking. A teleport keeps the velocity the character had.
-- **Attachments don't snag riders.** While a rider follows a turning vehicle, the engine ignores the vehicle's own collision. `ARafCharacter::IsBasedOnActor` makes it ignore the attachments mounted on it too. Walking into them still collides as usual.
+- **Attachments don't snag riders.** While a rider follows a turning vehicle, the engine ignores the vehicle's own collision. `ARafCharacter::IsBasedOnActor` makes it ignore the attachments mounted on it too. Walking into them still collides as usual. The engine's own `bBasedMovementIgnorePhysicsBase` does nothing here in 5.8: it casts the base's attachment root to an actor, but a component's attachment root is a component.
 
-Riding follows the movement base, and predicted movement already carries the base in every move, correction and replicated update. So the owning client and the server switch on the same move, and simulated proxies follow the base the server replicates. `ARafCharacter::BaseChange` applies the riding settings for every role. Riding can also end without the base changing, when the crewmate under a character stops riding: moves notice that, and let a falling character go with the crewmate's velocity, as the engine would have. A check once a frame catches anything else, such as a base that died.
+Riding follows the movement base, and predicted movement already carries the base in every move, correction and replicated update. So the owning client and the server switch on the same move, and simulated proxies follow the base the server replicates. Nothing about riding replicates beyond the characters' own movement base: every machine works riding out from it. `ARafCharacter::BaseChange` applies the riding settings for every role. Riding can also end without the base changing, when the crewmate under a character stops riding: moves notice that, and let a falling character go with the crewmate's velocity, as the engine would have. A check once a frame catches anything else, such as a base that died.
 
-`URafVehiclePassengerComponent` reports the vehicle to gameplay: `GetVehicle()` works it out on demand, and `OnVehicleChanged` fires once, at the end of the frame the vehicle changed in, with a `LogRaf` line on every machine.
+`URafVehiclePassengerComponent` reports the vehicle to gameplay and the world save: `GetVehicle()` works it out on demand, and `OnVehicleChanged` fires once, at the end of the frame the vehicle changed in, with a `LogRaf` line on every machine.
 
 **A vehicle that goes away lets its riders go.** When a vehicle is destroyed while the world keeps running, `ARafVehicle::EndPlay` lets every character based on it go with the vehicle's velocity, walking riders too, on every machine and for every role. When its level streams out, it does the same as removal begins (`FWorldDelegates::PreLevelRemovedFromWorld`), because by its EndPlay the hull is unregistered and has no velocity left to hand over. It also turns off its own and its attachments' collision then, so nobody lands back on it while its components unregister over the next frames. Nothing else would: the engine ignores a base that's gone, so riders would keep riding settings and the server would keep telling clients about a base they can't find. `ARafCharacter::PreReplication` also sends a base that's gone as none, so clients keep simulating the character. Teardown (stopping PIE, leaving, travel) keeps riders based, so the closing save still stores them relative to the vehicle. Don't destroy a vehicle from inside a rider's movement callbacks, such as hit or overlap events; defer it to the next tick.
 
-Character movement already follows physics-simulated bases after the physics step, so no tick-group changes are needed.
+Character movement already follows physics-simulated bases after the physics step, in the movement component's own post-physics tick, so don't move character ticks to `TG_PostPhysics`.
 
 ### Networking
 
@@ -95,14 +95,14 @@ For multiplayer, play as Listen Server with 2 players and compare the vehicle in
 
 ## Not done yet
 
-- **Impact inertia** (passengers thrown around on hits) and **gravity alignment** to the vehicle's tilt.
+- **Impact inertia** (passengers thrown around on hits) and **gravity alignment** to the vehicle's tilt, deferred on purpose (the user's call).
 - **Further multiplayer smoothing.**
-  - Physics Prediction and async physics (see "Networking").
-  - Smoothing other players aboard beyond what character movement does, which already replicates simulated characters' positions relative to their base.
+  - Physics Prediction and async physics (see "Networking"), and the Resimulation replication mode, which needs Physics Prediction. All three are deferred on purpose (the user's call).
+  - Smoothing other players aboard beyond what character movement does, deferred on purpose (the user's call). The user's idea is to position simulated proxies relative to the vehicle. `ACharacter`'s `ReplicatedBasedMovement` already covers much of that: it replicates simulated characters' positions relative to their base.
   - The correction when a client boards or leaves a moving vehicle (see "Riders under latency"). A short window around vehicle changes in which the server trusts the client's position within a tolerance would hide it. The engine's `p.ClientAuthorityThresholdOnBaseChange` and `p.MaxFallingCorrectionLeash` (both 0, so off, by default) look like a ready-made version, but are untested; they apply to every character on every moving base.
 - **Swimming out of a moving vehicle** loses its velocity: the engine hands over a base's velocity only when the character starts falling.
 - **Walking between a moving vehicle and other ground,** such as down a ramp onto the seafloor, switches frames without converting velocity, so the character picks up or drops the vehicle's velocity at once. Only landings convert it.
 - **A crewmate below a character in the air ends its riding** until it lands (see "Stays based in the air"). The character keeps the vehicle's velocity, so this shows only while the vehicle accelerates or turns, and as the boarding and leaving corrections for a client under latency (see "Riders under latency"). `OnVehicleChanged` fires twice. With `ARafCharacter`'s jump (about 1.3 m) nobody clears a standing crewmate, so it takes higher ground, such as a ladder or a second deck. Fix it before gameplay keys state on riding (inside or outside, swimming, oxygen): `URafCharacterMovementComponent::UpdateBasedMovement` would replace the engine's in-air check with one that also keeps riders over crewmates who ride the vehicle, and moves a character based on a crewmate onto the hull once that crewmate isn't below it.
 - **A vehicle whose level is hidden but stays loaded** (a sublevel made invisible, or a data layer set to Loaded) comes back without collision: the stream-out handler turns it off, and nothing turns it back on. No map does that yet.
-- **Physics props, ragdolls and projectiles inside a vehicle** collide with the hull.
+- **Physics props, item drops, ragdolls and projectiles inside a vehicle** collide with the hull.
 - **AI navigation on vehicles**, **a helm**, and **passenger weight** affecting the vehicle.

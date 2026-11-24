@@ -1,0 +1,19 @@
+---
+paths:
+  - "Source/Raf/Interaction/**"
+  - "Source/Raf/RafCharacter.*"
+  - "Source/Raf/Inventory/RafItemDrop.*"
+  - "Source/Raf/Inventory/RafInventoryDebug.cpp"
+  - "Source/Raf/VehicleParts/RafPartSwitchComponent.*"
+  - "Source/Raf/Vehicles/RafGreyboxVehicle.*"
+  - "Source/Raf/World/RafGreyboxRoom.*"
+  - "Config/DefaultEngine.ini"
+---
+
+# Interaction
+
+- **The user's call:** the trace runs from the pawn's eyes along the camera direction, about 60 cm above the screen center in third person.
+- **Interface:** Blueprints implement `IRafInteractable`, so call it through the `Execute_` functions and check `Implements<URafInteractable>()`; never cast.
+- **Components:** an interactable is usually a `URafInteractableComponent` under a mesh that blocks Interaction (aboard, a `VehiclePassenger` mesh: the hull ignores the channel). It covers the component it's attached to and everything under it, and the one attached closest to a hit wins. Actors and primitives can implement the interface too.
+- **Authority:** `URafInteractorComponent` traces only on the local player's machine, where `CanInteract` and `GetInteractionPrompt` also run, so they read only replicated state. Create interactables in constructors or the Components panel, on actors with Replicates on (Blueprints default to off).
+- **Collision presets:** the `Interaction` channel (`ECC_GameTraceChannel1`, `RafTraceChannel_Interaction`) defaults to Block, and solid geometry blocks it, as it does Visibility. Pawn capsules, spectators, triggers, overlap presets, invisible walls and UI ignore it; `InteractionVolume` blocks only it. A new preset needs an Interaction response (or it blocks), and blocks WorldStatic if it should rest on terrain.

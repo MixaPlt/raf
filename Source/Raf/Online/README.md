@@ -1,6 +1,6 @@
 # Online
 
-Players host a game from the main menu, and Steam friends join through the Steam overlay: "Join Game" in the friends list, or by accepting an invite. There's no lobby list. Without Steam (and in PIE) the game uses the Null online subsystem, which only allows LAN and direct IP connections.
+Players host a game from the main menu, and Steam friends join through the Steam overlay: "Join Game" in the friends list, or by accepting an invite. Players send invites from the overlay too (Shift+Tab). There's no lobby list (the user's call). Without Steam (and in single-process PIE) the game uses the Null online subsystem, which only allows LAN and direct IP connections.
 
 ## Files
 
@@ -27,7 +27,7 @@ The config is in `Config/DefaultEngine.ini`:
 | `[OnlineSubsystem] DefaultPlatformService=Steam` | Steam is the online platform. The engine falls back to Null when Steam isn't running. |
 | `[OnlineSubsystemSteam] bEnabled`, `SteamDevAppId=480` | Turns Steam on. 480 is Valve's Spacewar test app; replace it with Raf's own App ID. Non-Shipping builds write `steam_appid.txt` next to the executable. |
 | `[OnlineSubsystemSteam] bUseSteamNetworking=false` | Keeps Windows sockets as the default socket subsystem, so IP drivers keep working while Steam runs. Steam Sockets uses its own sockets either way. |
-| `[/Script/Engine.GameEngine] NetDriverDefinitions` | The game net driver is Steam Sockets, with the IP driver as fallback. It's set for `GameEngine` only, so the editor and PIE keep the IP driver. |
+| `[/Script/Engine.GameEngine] NetDriverDefinitions` | The game net driver is Steam Sockets, with the IP driver as fallback. It's set for `GameEngine` only, so the editor and single-process PIE keep the IP driver. PIE windows in their own process run as games, so they get Steam Sockets when Steam starts in them. |
 
 Don't use `OnlineSubsystemSteam.SteamNetDriver` from older tutorials. In 5.8 that driver moved to the `SocketSubsystemSteamIP` plugin and uses Valve's deprecated P2P API, and the old class path silently falls back to the IP driver.
 
@@ -59,7 +59,7 @@ Don't use `OnlineSubsystemSteam.SteamNetDriver` from older tutorials. In 5.8 tha
 ### Leaving and failures
 
 - Players leave with Leave Session in the in-game menu (`Source/Raf/UI`), which calls `LeaveGame`, or by quitting the game.
-  - **A host who leaves** takes everyone along: `AGameModeBase::ReturnToMainMenuHost` sends each guest back with "Host has left the game.", then the host. `ARafPlayerController` hands that reason to `SetReturnReason`, so the guest's menu shows it.
+  - **A host who leaves** takes everyone along: `AGameModeBase::ReturnToMainMenuHost` sends each guest back with "Host has left the game.", then the host. `ARafPlayerController::ClientReturnToMainMenuWithTextReason` hands that reason to `SetReturnReason`, so the guest's menu shows it.
   - **A guest who leaves** goes back to the menu, and the host plays on.
   - **A host who quits** drops every client to the menu with "Lost connection to the host."
 - On the way back to the menu, a connection failure doesn't replace the reason: a guest can lose the connection to a leaving host just before its menu loads.
@@ -80,11 +80,11 @@ Don't use `OnlineSubsystemSteam.SteamNetDriver` from older tutorials. In 5.8 tha
 | `Content/Online/BP_MainMenuPlayerController` | Parent `RafMainMenuPlayerController`. Menu Widget Class: `WBP_MainMenu`. |
 | `Content/Online/WBP_MainMenu` | Parent `RafMainMenuWidget`. Buttons named `HostButton`, `LoadButton`, `SettingsButton` and `QuitButton`, each with a text label, and a TextBlock named `StatusText`. Two Borders anchored to the whole screen, above the buttons and Collapsed, hold the panels. **Load:** `LoadPanel` holds a title, `NoWorldsText`, a ScrollBox around the VerticalBox `WorldList` (which gets an entry per saved world), and `LoadBackButton`. **Settings:** `SettingsPanel` holds a title, `SettingsScreen` (`WBP_Settings`, see `Source/Raf/Settings/README.md`) and `SettingsBackButton`. Back and Esc hide a panel; the settings ask first about unapplied changes. **World Entry Class** in the Class Defaults can name a Widget Blueprint based on `RafWorldEntryWidget` (a Button `EntryButton`, TextBlocks `NameText` and `DetailsText`) to style the entries; empty uses plain buttons styled like Host. |
 
-Project Settings > Game > Raf Online has **Game Map** and **Max Players** (0 means no limit, up to 250). Game Map is `Lvl_WorldGenTest` (`Content/World`), the generated world (the user's call, 2026-11-08). New worlds start there, and Load takes them back there. The editor starts on that level too, so PIE without the menu plays it directly.
+Project Settings > Game > Raf Online has **Game Map** and **Max Players** (`URafOnlineSettings::MaxPlayers`, up to 250). Max Players is 0 by default, which means no limit, although Steam still caps a lobby at 250. Game Map is `Lvl_WorldGenTest` (`Content/World`), the generated world (the user's call, 2026-11-08). New worlds start there, and Load takes them back there. The editor starts on that level too, so PIE without the menu plays it directly.
 
 ## Testing
 
-- **Steam never runs in PIE.** PIE uses the Null subsystem and the IP driver, so "Play As Listen Server" works as before but can't test Steam. "Standalone Game" and packaged builds run Steam when the Steam client is running.
+- **Steam never runs in single-process PIE** (Run Under One Process, the default). There PIE uses the Null subsystem and the IP driver, so "Play As Listen Server" works as before but can't test Steam. PIE windows in their own process, "Standalone Game" and packaged builds run Steam when the Steam client is running, unless launched with `-nosteam`. With Run Under One Process off, PIE's clients would then try Steam Sockets against the editor's host, which stays on the IP driver, so add `-nosteam` to Editor Preferences > Level Editor > Play > Additional Launch Parameters.
 - **The menu in PIE:** play `Lvl_MainMenu` and press Host, and a new world opens as a listen server on the Null subsystem. Load lists the saved worlds and hosts the one you pick (`Source/Raf/Save/README.md` has the test). In "Play As Listen Server" mode the other PIE windows start out connected to the first window's menu, so pressing Host in one of them drops that connection. Test joining with Standalone instances instead.
 - **One PC, no Steam:** run two Standalone instances with `-nosteam` (Editor Preferences > Level Editor > Play > Additional Launch Parameters). On A, press Host. On B, open the console and run `open 127.0.0.1`. When A closes, B returns to the menu with "Lost connection to the host." When A uses Leave Session instead, B's menu says "Host has left the game."
 - **Leaving in PIE:** in "Play As Listen Server", Leave Session on a client takes that window to the main menu while the host plays on. On the host, it takes every window there.

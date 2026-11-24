@@ -8,7 +8,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 - **Variables** (`raf.<System>.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugMegastructures`, `raf.Biomes.View` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
 - **Each PIE window's console acts for that window's player** and that window's world. So a command that reads "this machine" shows what that window's machine has, and one that says "host only" must run in the listen server's window.
 - **Drive every window from one console** with `raf.Debug.ExecOn <PIE instance> <command>`: instance 0 is the listen server's window, 1 the first client's, and so on.
-- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures`, `GoToMegastructure` and `TestMegastructureState`, `raf.Biomes.Rebuild`, `raf.Save.Info`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (`Saved/Logs/Raf.log`, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
+- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures`, `GoToMegastructure` and `TestMegastructureState`, `raf.Biomes.Rebuild`, `raf.Save.Info`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (the editor log, which each computer's file in `DevMachines/` locates, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
 
 ## Quick reference
 
@@ -222,7 +222,7 @@ Shows above each character, from this machine's state: its net role (authority, 
 
 Source: `Source/Raf/VehicleParts/RafVehiclePartsComponent.cpp` and `RafVehiclePartsDebug.cpp`. See `Source/Raf/VehicleParts/README.md`.
 
-Parts are named by ID: `PartId`, or `<mount>.<component>` such as `LeftEngine.Thruster`. `raf.VehicleParts.List` shows them.
+Parts are named by ID: `PartId`, else `<mount>.<component>` such as `LeftEngine.Thruster`, or the component's name for a part directly on the vehicle. `raf.VehicleParts.List` shows them.
 
 ### `raf.VehicleParts.Debug` (0/1)
 

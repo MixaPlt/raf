@@ -6,7 +6,7 @@ Players look at something and press a key to use it: doors, levers and item pick
 
 | File | What it is |
 |---|---|
-| `RafInteractable` | The `IRafInteractable` interface, the `FRafInteractionPrompt` struct and the `RafTraceChannel_Interaction` constant. |
+| `RafInteractable` | The `IRafInteractable` interface (`CanInteract`, `GetInteractionPrompt`, `Interact`, `BeginFocus` and `EndFocus`, each taking the `URafInteractorComponent`), the `FRafInteractionPrompt` struct and the `RafTraceChannel_Interaction` constant. |
 | `RafInteractionLibrary` | Maps trace hits to interactables (the coverage rule below), lists an interactable's covered primitives, and turns the highlight on and off. |
 | `RafInteractorComponent` | Lives on the pawn (already on `ARafCharacter`). Finds interactables on the local player's machine and sends interactions to the server. |
 | `RafInteractableComponent` | The usual way to make something interactable: a scene component attached to what players aim at. Use it as is with `OnInteracted`, or subclass it. |
@@ -20,10 +20,12 @@ Players look at something and press a key to use it: doors, levers and item pick
 | Where | What happens |
 |---|---|
 | Local player's machine | Every tick, the interactor traces from the pawn's eyes along the camera direction. It resolves the hit to an interactable, asks for `CanInteract` and `GetInteractionPrompt`, calls `BeginFocus`/`EndFocus` when the target changes, and broadcasts `OnFocusChanged` for the HUD. |
-| Server | Pressing Interact sends `ServerInteract(Interactable)`. The server checks that the interactable is within `InteractionDistance + ServerDistanceTolerance` of the pawn's eyes and that `CanInteract` is true, then calls `Interact`. |
+| Server | Pressing Interact sends `ServerInteract(Interactable)`, a reliable server RPC; a greyed-out prompt sends nothing. The server checks that the interactable is within `InteractionDistance + ServerDistanceTolerance` of the pawn's eyes and that `CanInteract` is true, then calls `Interact`. |
 | Every machine | `Interact` changes replicated state, and each machine shows it, for example through `URafToggleInteractableComponent::OnToggled`. |
 
-The trace starts at the eyes, not the camera, so in this third-person view it aims about 60 cm above the screen center. That's a deliberate choice; override `GetTraceStartAndDirection` to change it.
+The trace starts at the eyes, not the camera (the user's call), so in this third-person view it aims about 60 cm above the screen center. Don't change it to screen-center aim without asking the user. If they want it changed, override `GetTraceStartAndDirection`.
+
+Blueprint classes can implement `IRafInteractable` too, and casting one of them to it fails. So code that calls an interactable goes through the `Execute_` functions, such as `IRafInteractable::Execute_CanInteract`, and checks for one with `Implements<URafInteractable>()` (`URafInteractionLibrary::IsInteractable`) instead of casting.
 
 ### Which interactable a hit belongs to
 
@@ -43,25 +45,27 @@ BP_CargoVehicle
       └─ Hatch           Raf Toggle Interactable "open hatch"
 ```
 
-A hit on `HatchMesh` focuses `Hatch`, and a hit on `Deck` focuses nothing. An interactable attached straight to the hull would cover the whole vehicle.
+A hit on `HatchMesh` focuses `Hatch`, and a hit on `Deck` focuses nothing. An interactable attached straight to the hull would cover the whole vehicle. One actor can carry several, like this vehicle's helm and hatch.
 
 An interactable's covered primitives are the ones whose hits resolve to it. They're the meshes that get highlighted, and the server measures reach to them.
 
 ### Collision
 
-The `Interaction` trace channel (`ECC_GameTraceChannel1`, default Block) responds like Visibility: solid geometry blocks it, so players can't interact through walls. Pawn capsules, triggers, overlap volumes, invisible walls, UI and `VehicleHull` ignore it. Character meshes block it.
+The `Interaction` trace channel (`ECC_GameTraceChannel1`, `RafTraceChannel_Interaction` in C++, default Block) responds like Visibility: solid geometry blocks it, so players can't interact through walls. Pawn capsules, triggers, overlap volumes, invisible walls, UI and `VehicleHull` ignore it. Character meshes and ragdolls block it.
 
 To make part of a large mesh interactable, for example a ramp that's part of a vehicle's body mesh, put a box with the `InteractionVolume` preset over that part and attach the interactable to the box. That preset blocks the Interaction channel and nothing else.
+
+`Config/DefaultEngine.ini` defines the channel, the presets' responses to it and the `InteractionVolume` preset. Give every new collision preset an Interaction response. Without one it blocks the trace, the channel's default, which is wrong for triggers, volumes and other shapes players should aim through.
 
 ## Making an interactable
 
 - **No code:** in the Blueprint editor, add a **Raf Interactable** component under the mesh players aim at. Set **Prompt Text** and bind **On Interacted** in the actor's event graph. It runs on the server only, so set replicated (RepNotify) variables there and react to them on every machine. The actor must replicate.
-- **On/off things:** use **Raf Toggle Interactable** and bind **On Toggled**, which fires on every machine.
+- **On/off things:** use **Raf Toggle Interactable** and bind **On Toggled**, which fires on every machine when the state changes. Read **Is On** at BeginPlay for the starting state, as the greybox doors do: no event comes for it.
 - **C++:** subclass `URafInteractableComponent`, override the `_Implementation` functions, and replicate state with `ReplicatedUsing`.
 - **Whole actors,** such as pickups or NPCs: implement `IRafInteractable` on the actor. Override `CanInteract`, because its generated default returns false. `ARafItemDrop` (`Source/Raf/Inventory`) is an example: it covers its whole mesh, greys out its prompt when the player's inventory is full, and adds its item to the interactor's inventories on the server.
 
 Rules:
-- **Turn on Replicates** in the actor's Class Defaults (Replication section). Blueprint actors start with it off. Without it, interacting still works on the server, but clients never see the state change. On a server, Raf Toggle Interactable logs a warning about this at play start, and any interactable logs one the first time its state changes.
+- **Turn on Replicates** in the actor's Class Defaults (Replication section). Blueprint actors start with it off. Without it, interacting still works on the server, but clients never see the state change. On a server, Raf Toggle Interactable logs a warning about this at play start, and any interactable component logs one the first time `SetInteractionEnabled` changes it. Nothing checks state kept elsewhere, such as a Blueprint's own variables.
 - Create interactable components in a C++ constructor or the Blueprint Components panel, so the server can look them up. Components added at runtime only work if they replicate.
 - `CanInteract` and `GetInteractionPrompt` run on the local player's machine, so read only replicated state there.
 - **Saving.** An interactable's state is saved with the world when its actor has a Raf Save component (`Source/Raf/Save`; vehicles and item drops have one). `bInteractionEnabled` and the toggle's `bIsOn` are SaveGame fields, and after a load the toggle broadcasts `OnToggled` on the host, as clients' RepNotify does. Mark your own replicated state SaveGame too.
@@ -71,16 +75,15 @@ Rules:
 
 The prompt is `WBP_InteractionPrompt`, a Widget Blueprint based on `RafInteractionPromptWidget`: a backdrop Border around a TextBlock named `PromptText`, which the C++ fills in. A prompt Blueprint can instead implement **On Prompt Changed**. Set the widget's **Interact Action** to the action whose key it should show. The widget finds the owning player and follows whichever pawn it controls, so it works anywhere inside a HUD, and it hides itself while nothing is focused. **Prompt Format** defaults to `Press '{Key}' to {Action}`.
 
-`ARafPlayerController` creates its **HUD Widget Class**, `WBP_HUD` (`Content/UI`), for local players. `WBP_HUD` places the prompt in the top-right cell of a 2×2 grid that splits the screen at its center, so the prompt sits just up and to the right of the screen center.
+`ARafPlayerController` creates its **HUD Widget Class**, `WBP_HUD` (`Content/UI`), for local players. `WBP_HUD` places the prompt in the top-right cell of a 2×2 grid that splits the screen at its center, so the prompt sits just up and to the right of the screen center. That's the user's call, like the rest of the HUD's layout (see `Source/Raf/UI/README.md`).
 
 `ARafCharacter` binds its **Interact Action** (on Started) to `DoInteract`, which calls `URafInteractorComponent::Interact`.
 
 ## Outline
 
-While an interactable is focused, `URafInteractableComponent` renders its covered meshes into custom depth, with stencil value `HighlightStencilValue`. Nothing draws an outline from that yet. To add one:
-1. Make a post-process material that draws an edge around pixels that have custom depth.
-2. Add it to an unbound PostProcessVolume (Infinite Extent) in the level, or to the camera's post-process settings.
-3. For a color per interactable type, set Project Settings > Rendering > Custom Depth-Stencil Pass to "Enabled with Stencil" (`r.CustomDepth=3`) and give interactables different stencil values.
+While an interactable is focused, `URafInteractableComponent` renders its covered meshes into custom depth, with stencil value `HighlightStencilValue`. An actor that implements `IRafInteractable` has to do that itself, in `BeginFocus` and `EndFocus` with `URafInteractionLibrary::SetHighlighted`, as `ARafItemDrop` does. `PP_OutlineCustomDepth` (`Content/Interaction`), a post-process material, draws an edge around what renders into custom depth, and the unbound Post Process Volumes in `Lvl_ThirdPerson` and `Lvl_WorldGenTest` blend it. It doesn't read the custom stencil, so every outline looks the same.
+- **Another level:** add `PP_OutlineCustomDepth` to an unbound PostProcessVolume (Infinite Extent) there, or to the camera's post-process settings.
+- **A color per interactable type:** set Project Settings > Rendering > Custom Depth-Stencil Pass to "Enabled with Stencil" (`r.CustomDepth=3`), give interactables different stencil values, and make the material read the stencil.
 
 ## Testing
 
@@ -95,6 +98,5 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, look at the door fro
 ## Not done yet
 
 - **Hold-to-interact:** a hold duration on the prompt, with progress on the HUD.
-- **The outline material.**
 - **Grabbing:** planned as a grabbable interactable plus a grabber component on the character. The interactor will need an "active interaction" so the next press releases. The trace already ignores actors attached to the pawn.
 - **Key icons per input device,** for example with CommonUI. The prompt shows the first keyboard key it finds.

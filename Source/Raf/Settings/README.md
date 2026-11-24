@@ -43,8 +43,8 @@ Steam Cloud can sync both files later with Steam Auto-Cloud (configured on Steam
 - **Two tabs:** Graphics and Controls. The rows are built in C++ (`BuildRows`, and `RebuildKeyRows` for key bindings) from the row Blueprints, so a new setting is a C++ change and every row looks the same.
 - **Changes wait for Apply (the user's call).** Revert drops them. Reset to Defaults loads the defaults of the tab that shows, still waiting for Apply. Apply and Revert are disabled while nothing changed.
 - **Leaving with unapplied changes asks first (the user's call):** Apply, Discard or Cancel. That covers every way off the page: Back, Esc, Resume and the other menu buttons in game, and Back and Esc in the main menu. Esc and Back on the open question close it and stay on the page. Another menu button keeps the question up, and the answer then goes where that button leads.
-- **Display changes ask to be kept.** After Apply changes the window mode or resolution, "Keep these display settings?" counts down `DisplayConfirmSeconds` (15). Keep confirms them, and Revert, Esc, leaving the page or the countdown running out puts the previous ones back (`UGameUserSettings::RevertVideoMode`). The question is answered before the leave question finishes.
-- **Hosts:** the menus call `BeginEditing` whenever they show the screen, so it always starts from what's applied, and `RequestLeave` before hiding it. In game, `URafGameMenuComponent::CanLeaveSettingsPage` holds any menu change that leaves the settings page until the screen lets go (`ContinueNavigation`). The main menu does the same in `URafMainMenuWidget`.
+- **Display changes ask to be kept (the user's call).** After Apply changes the window mode or resolution, "Keep these display settings?" counts down `DisplayConfirmSeconds` (15). Keep confirms them, and Revert, Esc, leaving the page or the countdown running out puts the previous ones back (`UGameUserSettings::RevertVideoMode`). The question is answered before the leave question finishes.
+- **Hosts:** the menus call `BeginEditing` whenever they show the screen, so it always starts from what's applied, and `RequestLeave` before hiding it. In game, `URafGameMenuComponent::CanLeaveSettingsPage` holds any menu change that leaves the settings page until the screen lets go (`ContinueNavigation`). The main menu does the same in `URafMainMenuWidget`. A new place that shows the screen must call `BeginEditing` and `RequestLeave` too.
 
 ### Graphics
 
@@ -63,7 +63,7 @@ Steam Cloud can sync both files later with Steam Auto-Cloud (configured on Steam
 
 **Auto-Detect** (graphics tab) runs the engine's hardware benchmark, a short hitch, and loads the quality and render scale it recommends, waiting for Apply.
 
-**In the editor,** applying a window mode or resolution during PIE would resize the editor's own window (PIE's viewport sits in it, and `FSceneViewport::ResizeFrame` runs for play worlds). So `URafGameUserSettings::ApplyAndSave` only saves those two in the editor, and the screen says so. Everything else applies in PIE, and because scalability, VSync, frame rate, anti-aliasing and gamma are global settings, the editor viewport keeps them after PIE ends. Test display modes in Standalone or a packaged build.
+**In the editor,** applying a window mode or resolution during PIE would resize the editor's own window (PIE's viewport sits in it, and `FSceneViewport::ResizeFrame` runs for play worlds). So `URafGameUserSettings::ApplyAndSave` only saves those two in the editor, and the screen says so. VSync saves but doesn't apply in the editor either, and no note says so. The engine's `BaseEngine.ini` sets `r.VSync` for the editor (`[SystemSettingsEditor]`), so `UGameUserSettings` leaves it alone there, and the editor's windows, PIE's included, sync to `r.VSyncEditor` anyway. Everything else applies in PIE. Scalability, frame rate, anti-aliasing and gamma are global settings, so the editor viewport keeps them after PIE ends; field of view only changes players' views. Test display modes and VSync in Standalone or a packaged build.
 
 The project's own anti-aliasing is None (`r.AntiAliasingMethod=0`), so out of the box the AA quality group does nothing and render scales below 100% aren't upscaled. Players who pick TSR get both.
 
@@ -77,8 +77,8 @@ The choice is saved as an `int32`, not as an `EAntiAliasingMethod` property: an 
 
 | Row | What it sets |
 |---|---|
-| Mouse > Sensitivity, Invert Y | `URafInputUserSettings` mouse values, used by the Raf Look Settings modifier on `IA_MouseLook` |
-| Gamepad > Look Sensitivity, Invert Y | The gamepad values, used by the modifier on `IA_Look` |
+| Mouse > Sensitivity, Invert Y | `URafInputUserSettings` mouse values, used by the Raf Look Settings modifier on `IA_MouseLook` (**Device** Mouse) |
+| Gamepad > Look Sensitivity, Invert Y | The gamepad values, used by the modifier on `IA_Look` (**Device** Gamepad) |
 | Key bindings | Enhanced Input player-mapped keys, two slots per action |
 
 Sensitivity is a multiplier on the project's own look speed, so 1.0 changes nothing; the sliders run from **Min/Max Look Sensitivity** (0.1 to 3). The modifier reads the local player's settings on every input, so applied changes take effect at once.
@@ -97,13 +97,13 @@ Sensitivity is a multiplier on the project's own look speed, so 1.0 changes noth
 
 - The movement keys need a name per direction: with one name for all of `IA_Move`, every movement key would land in one row and each would get every other key's swizzle and negate modifiers.
 - **Esc stays fixed** (it's the menu and back key, and cancels a key capture), and so do **gamepad buttons**: the gamepad Jump mapping is set to Ignore Settings, and gamepad has no Interact, Inventory or Menu buttons yet. The key selectors refuse gamepad keys and key combinations.
-- **A key does one thing (the user's call).** Binding a key that another slot uses unbinds it there, and a note says which action lost it ("E was unbound from Interact."). An unbound slot shows "Unbound". Right-clicking a key clears it.
-- `IMC_Default` is registered with every local player's user settings by `DefaultMappingContexts` in `Config/DefaultInput.ini` (Register With User Settings on, Add Immediately off), so the main menu, which has no Raf controller, lists the keys too. `ARafPlayerController` still adds the context in game.
+- **A key does one thing (the user's call).** Binding a key that another slot uses unbinds it there. When that slot belongs to another action, a note says which action lost it ("E was unbound from Interact."). An unbound slot shows "Unbound". Right-clicking a key clears it.
+- `IMC_Default` is registered with every local player's user settings by `DefaultMappingContexts` in `Config/DefaultInput.ini` (Register With User Settings on, Add Immediately off). Only that registration lists its keys, in game and in the main menu alike: `ARafPlayerController` adds the context in game without registering it, and the main menu's `ARafMainMenuPlayerController` adds no contexts.
 - Apply calls `MapPlayerKey` for each changed slot (an unbound slot is `EKeys::Invalid`), then `ApplySettings` and `AsyncSaveSettings`. Enhanced Input rebuilds the live mappings itself on the next frame.
 
 ## Making content
 
-- **A new rebindable action:** give the Input Action Player Mappable Key Settings with a unique **Name**, a **Display Name** and a **Display Category** (the section the row goes under), or set them per mapping in the mapping context with Setting Behavior "Override Settings" when one action has several keys that mean different things. Mark gamepad mappings of a rebindable action "Ignore Settings". Add the name to **Key Binding Order** on `WBP_Settings` to place the row; names not listed follow in name order. A new mapping context needs its own `DefaultMappingContexts` entry with Register With User Settings ticked.
+- **A new rebindable action:** give the Input Action Player Mappable Key Settings with a unique **Name**, a **Display Name** and a **Display Category** (the section the row goes under), or set them per mapping in the mapping context with Setting Behavior "Override Settings" when one action has several keys that mean different things. Mark gamepad mappings of a rebindable action "Ignore Settings". Add the name to **Key Binding Order** on `WBP_Settings` to place the row; names not listed follow in name order. A new mapping context needs its own `DefaultMappingContexts` entry with Register With User Settings ticked and Add Immediately unticked, like `IMC_Default`'s (a new entry starts with both the other way round). The engine then never applies it, so one that's on in game also goes in Default Mapping Contexts on `BP_ThirdPersonPlayerController`, as `IMC_Default` does, for `ARafPlayerController` to add.
 - **A new look action:** add the Raf Look Settings modifier to it and set **Device**.
 - **Row Blueprints:** `WBP_SettingRow` needs a TextBlock `Label` and may have a ComboBoxString `ValueCombo`, a Slider `ValueSlider`, a TextBlock `ValueText` and a CheckBox `ValueCheck`; C++ shows only the control a row uses. `WBP_SettingHeader` has only `Label`. `WBP_KeyBindingRow` needs `Label` and an Input Key Selector `PrimaryKey`, and may have `SecondaryKey`. Implement **On Row Set Up** to style rows by kind.
 - **The screen:** `WBP_Settings` as first built:

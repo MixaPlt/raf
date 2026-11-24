@@ -1,6 +1,6 @@
 # Mac
 
-The Mac Raf is developed on, a laptop. CLAUDE.md's build rules ("Which build") use these paths and limits. Sessions running on macOS read this file and not the others in this folder.
+The Mac Raf is developed on, a laptop. AGENTS.md's build rules ("Which build") use these paths and limits. Sessions running on macOS read this file and not the others in this folder.
 
 - **Engine:** `/Users/Shared/Epic Games/UE_5.8` (source under `Engine/Source`).
 - **Editor build,** from the repo root:

@@ -30,7 +30,7 @@ The world generator's `FRafTerrainChunks` (in `Source/Raf/World`) paints each ch
 
 | Where | What happens |
 |---|---|
-| Every machine | Once the world generator knows the seed, it compiles its **Biome Library** into an `FRafBiomeField` and logs `biomes from DA_BiomeLibrary: N depth zones, N biomes, N surfaces`, with a warning for each problem it finds in the library. It makes the surface table and a material instance of **Terrain Material** that reads it, and hands the biomes to `URafBiomeSubsystem`. Worker threads then paint each chunk as they build it. |
+| Every machine | Once the world generator knows the seed, it compiles its **Biome Library** (`ARafWorldGenerator::BiomeLibrary`) into an `FRafBiomeField` and logs `biomes from DA_BiomeLibrary: N depth zones, N biomes, N surfaces`, with a warning for each problem it finds in the library. It makes the surface table and a material instance of **Terrain Material** that reads it, and hands the biomes to `URafBiomeSubsystem`. Worker threads then paint each chunk as they build it. |
 | Nothing replicates | Every value depends only on the seed, the library and the position, like the terrain. So every machine paints the same biomes and gives gameplay the same answers, as long as the library is the same on every machine: set it in the generator's Blueprint, never per machine. |
 
 The biome field follows the terrain's rules for staying identical on every machine: Raf's own seeded noise in double precision, one thread per chunk, and equal weights ordered by index. Seeds for surface rule patches come from the biome asset's name, so reordering the library doesn't move them.
@@ -54,7 +54,7 @@ Each biome stacks surfaces like layers of paint: its **Base Surface** first, the
 
 Every limit fades over its blend, half on each side of its edge. A place's surfaces are its biomes' stacks, weighted by how much of the place each biome covers.
 
-The rules run in C++, not in the terrain material, so `GetSurfaceAt` gives gameplay the surface that's drawn there. The cost is that a changed rule shows only after `raf.Biomes.Rebuild` or a new PIE run.
+The rules run in C++, not in the terrain material, so `GetSurfaceAt` gives gameplay the surface that's drawn there, except near a border between surfaces or a slope limit. There the two can differ: the paint runs the rules at vertices, about 4 m apart, with the field's smooth normals, and blends them across each triangle, while `GetSurfaceAt` runs them at the exact point with the normal it's given. The cost is that a changed rule shows only after `raf.Biomes.Rebuild` or a new PIE run.
 
 ### Painting chunks
 
@@ -62,7 +62,7 @@ The rules run in C++, not in the terrain material, so `GetSurfaceAt` gives gamep
 - **UV1** holds the first two columns and **UV2** the other two, the same at all three corners.
 - **Vertex color** (RGBA) holds each corner's weights for them.
 
-A vertex's ground height and ground shape come from the corners of the terrain's cell grid around it, the way `FRafBiomeField::MakePoint` works them out for gameplay's queries. A vertex on a face that two chunks share uses the same corners in both, so the paint matches across chunk borders.
+A vertex's ground height and ground shape come from the corners of the terrain's cell grid around it, the way `FRafBiomeField::MakePoint` works them out for gameplay's queries. A vertex on a face that two chunks share uses the same corners in both, so the paint matches across chunk borders. `PaintChunk` and `MakePoint` must keep using the same corners and formulas, or gameplay's queries and the paint get different ground heights and shapes.
 
 Far chunks, past the generator's Detail Radius (see `Source/Raf/World/README.md`), have cells twice as big, and their paint follows from that:
 - **Finer paint.** They split each triangle into four before painting, so their vertices are about as far apart as a near chunk's. Painted at their own 8 m cells, patches smaller than about 16 m showed as bigger blotches than on near chunks.

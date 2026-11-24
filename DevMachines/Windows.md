@@ -1,6 +1,6 @@
 # Windows PC
 
-The Windows PC Raf is developed on. CLAUDE.md's build rules ("Which build") use these paths and limits. Sessions running on Windows read this file and not the others in this folder.
+The Windows PC Raf is developed on. AGENTS.md's build rules ("Which build") use these paths and limits. Sessions running on Windows read this file and not the others in this folder.
 
 - **Engine:** `D:\Programs\IDEs\Unreal\UE_5.8` (source under `Engine\Source`).
 - **Editor build,** from PowerShell:

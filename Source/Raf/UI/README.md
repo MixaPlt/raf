@@ -1,6 +1,6 @@
 # UI
 
-The player's HUD, the inventory screen, the in-game menu, and the inventory grids that show and move items. Items and inventories belong to the Inventory system (`Source/Raf/Inventory`): the UI reads them and sends requests, and the server decides.
+The player's HUD, the inventory screen, the in-game menu, and the inventory grids that show and move items. The UI holds no item state: items, inventories and the open container belong to the Inventory system (`Source/Raf/Inventory`). The UI reads them and sends requests through the possessed pawn's `URafInventoryUserComponent`, and the server decides.
 
 ## Files
 
@@ -18,7 +18,7 @@ Assets:
 
 | Asset | What it is |
 |---|---|
-| `Content/UI/WBP_HUD` | The HUD. `BP_ThirdPersonPlayerController` creates it as its **HUD Widget Class**. |
+| `Content/UI/WBP_HUD` | The HUD. `BP_ThirdPersonPlayerController` creates it as its **HUD Widget Class** (`ARafPlayerController::HUDWidgetClass`). |
 | `Content/UI/WBP_InventoryGrid` | A title over a UniformGridPanel of slots. **Slot Widget Class** is `WBP_InventorySlot`. |
 | `Content/UI/WBP_InventorySlot` | A 64×64 slot: dark background, item icon, count at the bottom right, highlight. |
 | `Content/Interaction/WBP_InteractionPrompt` | The interaction prompt, placed inside `WBP_HUD`. See `Source/Raf/Interaction/README.md`. |
@@ -54,16 +54,16 @@ Only the panels and slots take mouse clicks. The root and the layout boxes let c
 
 ### Inventory screen
 
-Everything here runs on the local player's machine. The server only knows which container a player has open, and that state lives in the Inventory system.
+Everything here runs on the local player's machine, and the screen's state doesn't replicate. The server only knows which container a player has open, and that state lives in the Inventory system.
 
-As in the user's old GnomeSim project (the user's call), the screen opens only when the player presses Tab or the server opens a container for them, and it stays open on the player's inventory when the container closes.
+As in the user's old GnomeSim project (the user's call), the screen opens only when the player presses the Toggle Inventory key (Tab by default) or the server opens a container for them, and it stays open on the player's inventory when the container closes.
 
 - **Tab** calls `ARafCharacter::DoToggleInventory`, which toggles `URafInventoryScreenComponent`. It's bound on Started, so holding the key toggles once.
 - **Containers.** The screen follows the possessed pawn's `URafInventoryUserComponent`, switching pawns through the controller's `OnPossessedPawnChanged`. When the server opens a container for the player, the screen opens and shows it next to the player's inventory.
 - **When a container closes** on the server's side (out of range, destroyed, or replaced by another), the screen hides the container panel and keeps the player's inventory up.
 - **Esc** closes the screen too, before it would open the in-game menu (see below).
 - **Closing the screen** with Tab or Esc also asks the server to close the container (`RequestCloseContainer`).
-- **While open,** input goes to both the game and the UI and the cursor shows: the player can still move, and mouse look works while a mouse button is held. When it closes, input goes back to the game only and the cursor hides, unless the in-game menu is open.
+- **While open,** input goes to both the game and the UI and the cursor shows: the player can still move (the user's call), and mouse look works while a mouse button is held. When it closes, input goes back to the game only and the cursor hides, unless the in-game menu is open.
 
 `URafHUDWidget` shows and hides the panels from the screen's `OnInventoryScreenChanged`.
 
@@ -77,11 +77,11 @@ Everything here runs on the local player's machine, and nothing replicates. Leav
   - Otherwise the menu opens. While it's open, Esc goes from a page back to the buttons, then closes the menu.
 
   The action is bound on the controller, not the pawn, so it works while the pawn's input is off, and without a pawn.
-- **The menu** is a panel on the left with Resume, Settings, Leave Session and Quit Game, over a light blur of the rest of the screen. Pages open next to the buttons.
+- **The menu** is a panel on the left with Resume, Settings, Leave Session and Quit Game, over a light blur of the rest of the screen (the user's call). Pages open next to the buttons.
   - **Resume** closes the menu.
   - **Settings** opens the settings page: the settings screen (graphics and controls, `Source/Raf/Settings/README.md`) above a Back button. The page loads the current settings each time it opens. Leaving it any way (Back, Esc, Resume or another button) while it holds unapplied changes asks first, and the menu waits for the answer (`URafGameMenuComponent::CanLeaveSettingsPage`). Esc closes that question first, one layer at a time.
   - **Leave Session** and **Quit Game** always ask first (the user's call). A host with other players connected is also told that everyone else goes back to their main menu.
-- **While it's open,** the cursor shows and the possessed pawn takes no input: moving, looking, jumping, interacting and the inventory key all stop. The game doesn't pause, even for a host playing alone, so the world and the vehicle under the character keep going.
+- **While it's open,** the cursor shows and the possessed pawn takes no input (the user's call): moving, looking, jumping, interacting and the inventory key all stop. The game doesn't pause (the user's call), even for a host playing alone, so the world and the vehicle under the character keep going.
 - **Leaving** calls `URafSessionSubsystem::LeaveGame`. A host takes everyone back to the main menu, and each guest's menu says "Host has left the game." A guest leaves alone, and the host plays on.
 - **Quitting** closes the game, as the main menu's Quit does. A host's guests go back to their menus with "Lost connection to the host."
 
@@ -89,7 +89,7 @@ Everything here runs on the local player's machine, and nothing replicates. Leav
 
 ### Cursor and input
 
-`ARafPlayerController::UpdateUIInput` is the one place that sets the input mode, the cursor and the pawn's input, from both screens: the screens only hold state and broadcast it. While either screen is open, input goes to both the game and the UI and the cursor shows. While the menu is open, the pawn's input is off too (`APawn::DisableInput`), so every character binding stops while the controller's own bindings, Esc among them, keep working. The block moves to a new pawn on respawn. The input mode only changes when the first screen opens or the last one closes, since setting it resets focus and mouse capture.
+`ARafPlayerController::UpdateUIInput` is the one place that sets the input mode, the cursor and the pawn's input, from both screens: the screens only hold state and broadcast it. While either screen is open, input goes to both the game and the UI and the cursor shows. While the menu is open, the pawn's input is off too (`APawn::DisableInput`), so every character binding stops while the controller's own bindings, Esc among them, keep working. The block moves to a new pawn on respawn. The input mode only changes when the first screen opens or the last one closes, since setting it resets focus and mouse capture. The controller listens to each screen's change event (`OnInventoryScreenChanged`, `OnGameMenuChanged`) and calls `UpdateUIInput`, which reads whether each screen is open. A new in-game screen should work the same way: it holds its state and broadcasts its changes, and the controller listens and reads it in `UpdateUIInput`. The screen itself never calls `SetInputMode`, shows the cursor or turns the pawn's input off. Outside the game, the main menu level's own controller, `ARafMainMenuPlayerController` (`Source/Raf/Online`), sets UI-only input itself and hands game-only input back when the level unloads: `UpdateUIInput` assumes game-only input until a screen first opens.
 
 ### Inventory grids
 
@@ -106,7 +106,7 @@ It makes one slot widget per slot and rebuilds them whenever the inventory's `On
 
 Each slot shows the item's icon, its count for items that stack, and a tooltip with the item's name and description. While the inventory screen is open (the controls and the look of a drag are the user's call):
 - **Left drag** carries the whole stack and **right drag** carries half, rounded up. The carried stack's icon and count follow the cursor without a slot background (a copy of the slot Blueprint with `SlotBackground` hidden). The slot the drag started from stays highlighted until the drag ends.
-- **Dropping on a slot** asks the server to move the items there: into an empty slot, onto the same item (merging up to the max stack), or onto a different item (a swap, whole stacks only, so the UI doesn't send a half-stack swap the server would refuse).
+- **Dropping on a slot** asks the server to move the items there (`RequestMoveItem`): into an empty slot, onto the same item (merging up to the max stack), or onto a different item (a swap, whole stacks only, so the UI doesn't send a half-stack swap the server would refuse).
 - **Shift+click** sends the whole stack to the other side (`RequestQuickMoveItem`): between the player's inventories and the open container, or between the inventory and the hotbar when no container is open.
 - **Letting go outside the inventory panels** drops the carried items into the world (`URafInventoryUserComponent::RequestDropItem`): the whole stack, or half after a right drag. Slots take drops over them, and `URafHUDWidget` keeps a stack let go over a panel's background, so only drops over the world reach the drag operation's `DragCancelled`, which sends the request. A drag that ends because the screen closed drops nothing, and neither does one cancelled with Esc or by the window losing focus: Slate's own cancels come with no mouse button. The gaps between hotbar slots have no panel behind them, so letting go there drops too.
 
