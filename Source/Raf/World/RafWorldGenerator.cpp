@@ -4,6 +4,7 @@
 #include "RafGreyboxRoom.h"
 #include "RafSaveComponent.h"
 #include "RafSaveSubsystem.h"
+#include "RafWaterSubsystem.h"
 #include "RafWorldSaveGame.h"
 #include "Raf.h"
 #include "Components/SceneComponent.h"
@@ -111,6 +112,12 @@ void ARafWorldGenerator::BeginPlay()
 		}
 	}
 
+	// everything outside air volumes is water, on every machine
+	if (URafWaterSubsystem* const Water = URafWaterSubsystem::Get(this))
+	{
+		Water->SetWorldUnderwater(true);
+	}
+
 	// on a client this waits for the seed, unless it arrived before play started
 	StartGenerating();
 }
@@ -130,6 +137,10 @@ void ARafWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (URafBiomeSubsystem* const Biomes = URafBiomeSubsystem::Get(this))
 	{
 		Biomes->SetFields(nullptr, nullptr, FRafBiomeAssets(), 0);
+	}
+	if (URafWaterSubsystem* const Water = URafWaterSubsystem::Get(this))
+	{
+		Water->SetWorldUnderwater(false);
 	}
 
 	Super::EndPlay(EndPlayReason);

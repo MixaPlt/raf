@@ -125,7 +125,7 @@ In PIE with Net Mode "Play As Listen Server" and 3 players (the third checks pri
 5. In the host's window: `raf.Inventory.Give DA_Stone 2000 1`. Stone fills the first client's free `Inventory` slots, then its hotbar, and the log line says how many of the 2000 fit.
 6. In the second client's window: `raf.Inventory.ListAll`. The first client's and the host's `Inventory` and `Hotbar` show no slots, because player inventories replicate to their owner only. The same command in the host's window shows everyone's contents.
 
-Drops, in PIE with 2 players, on the ground rather than aboard the vehicle:
+Drops, in PIE with 2 players in `Lvl_ThirdPerson` (in `Lvl_WorldGenTest` the ground is under water), on the ground rather than aboard the vehicle:
 1. In the host's window: `raf.Inventory.Give DA_Rope 15 1` and `raf.Inventory.Give DA_Stone 30 1`.
 2. In the client's window, press Tab and drag Rope 10 out of the inventory panel onto the world. A rope coil is tossed out in front of the client's character on both screens, falls and settles, and the slot empties. Right-drag Stone 30 out: 15 stone drop, 15 stay. Letting go of a drag over the panel's background, between slots, changes nothing.
 3. The host walks up to the rope and looks at it: "Press 'E' to pick up Rope x10", and the rope is outlined. E moves it into the host's inventory, and the drop disappears on both screens.

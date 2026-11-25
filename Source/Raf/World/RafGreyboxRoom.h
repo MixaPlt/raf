@@ -4,9 +4,11 @@
 #include "RafMegastructure.h"
 #include "RafGreyboxRoom.generated.h"
 
+class UBoxComponent;
 class UPointLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
+class URafAirVolumeComponent;
 class URafToggleInteractableComponent;
 
 /**
@@ -35,6 +37,14 @@ class ARafGreyboxRoom : public ARafMegastructure
 	/** Opens and closes the door when players interact with it. On means open. Its state is saved under its name. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafToggleInteractableComponent> DoorToggle;
+
+	/** The room's air. Outside it is water. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafAirVolumeComponent> AirVolume;
+
+	/** Shape of the room's air: the inside, out to the walls' outer faces */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UBoxComponent> AirVolumeBox;
 
 	/** Floor, walls, roof and door: visible, and the collision characters walk on */
 	UPROPERTY()

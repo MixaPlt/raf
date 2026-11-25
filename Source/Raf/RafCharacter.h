@@ -57,9 +57,13 @@ class ARafCharacter : public ACharacter
 
 protected:
 
-	/** Jump Input Action */
+	/** Jump Input Action. A swimmer holding it moves up. */
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* JumpAction;
+
+	/** Crouch Input Action. A swimmer holding it moves down; on foot it does nothing yet. */
+	UPROPERTY(EditAnywhere, Category="Input")
+	UInputAction* CrouchAction;
 
 	/** Move Input Action */
 	UPROPERTY(EditAnywhere, Category="Input")
@@ -112,6 +116,12 @@ protected:
 	/** Called for looking input */
 	void Look(const FInputActionValue& Value);
 
+	/** Called while Jump is held: swims up */
+	void SwimUp(const FInputActionValue& Value);
+
+	/** Called while Crouch is held: swims down */
+	void SwimDown(const FInputActionValue& Value);
+
 public:
 
 	/** Handles move inputs from either controls or UI interfaces */
@@ -129,6 +139,10 @@ public:
 	/** Handles jump pressed inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoJumpEnd();
+
+	/** Moves a swimmer straight up (Up 1) or down (Up -1), from either controls or UI interfaces. Does nothing on foot. */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoSwimVertical(float Up);
 
 	/** Handles interact inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")

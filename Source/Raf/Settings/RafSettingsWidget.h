@@ -126,7 +126,7 @@ public:
 
 	/** Order of the key binding rows, by player mappable name. Mappings not listed follow in name order. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Settings|Controls")
-	TArray<FName> KeyBindingOrder = { TEXT("MoveForward"), TEXT("MoveBackward"), TEXT("MoveLeft"), TEXT("MoveRight"), TEXT("Jump"), TEXT("Interact"), TEXT("Inventory") };
+	TArray<FName> KeyBindingOrder = { TEXT("MoveForward"), TEXT("MoveBackward"), TEXT("MoveLeft"), TEXT("MoveRight"), TEXT("Jump"), TEXT("Crouch"), TEXT("Interact"), TEXT("Inventory") };
 
 	/** Question shown after a window mode or resolution change. {Seconds} is the time left. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Settings|Text")

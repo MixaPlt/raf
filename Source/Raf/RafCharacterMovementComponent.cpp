@@ -1,5 +1,6 @@
 #include "RafCharacterMovementComponent.h"
 #include "RafVehicle.h"
+#include "RafWaterSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "DrawDebugHelpers.h"
@@ -192,6 +193,74 @@ void URafCharacterMovementComponent::SetPostLandedPhysics(const FHitResult& Hit)
 	{
 		Velocity += ProjectToGravityFloor(ImpartedBefore - GetImpartedMovementBaseVelocity());
 	}
+}
+
+bool URafCharacterMovementComponent::IsCenterInWater() const
+{
+	if (!UpdatedComponent)
+	{
+		return false;
+	}
+
+	// the engine asks for the physics volume many times in a move. The answer only changes with the place or the frame
+	const FVector Center = UpdatedComponent->GetComponentLocation();
+	if (WaterQueryFrame != GFrameCounter || WaterQueryLocation != Center)
+	{
+		const URafWaterSubsystem* const Water = URafWaterSubsystem::Get(this);
+		bWaterQueryResult = Water && Water->IsInWater(Center);
+		WaterQueryFrame = GFrameCounter;
+		WaterQueryLocation = Center;
+	}
+	return bWaterQueryResult;
+}
+
+APhysicsVolume* URafCharacterMovementComponent::GetPhysicsVolume() const
+{
+	// physics volumes are level brushes, so a vehicle can't carry one. In water the engine gets one water volume with no
+	// shape instead, and its own checks (possession, landing, teleports, leaving the water) follow from it
+	if (IsCenterInWater())
+	{
+		const URafWaterSubsystem* const Water = URafWaterSubsystem::Get(this);
+		if (APhysicsVolume* const WaterVolume = Water ? Water->GetWaterPhysicsVolume() : nullptr)
+		{
+			return WaterVolume;
+		}
+	}
+	return Super::GetPhysicsVolume();
+}
+
+float URafCharacterMovementComponent::ImmersionDepth() const
+{
+	// water has no surface yet, so a swimmer is always fully under. A flooded volume's surface will count here
+	return IsInWater() ? 1.0f : 0.0f;
+}
+
+void URafCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
+{
+	Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
+
+	// the engine starts a walking or falling character swimming only when its capsule enters a placed water volume, and
+	// Raf's water has no shape. Inside the move, so the server and the owning client switch on the same one. Simulated
+	// proxies take the replicated mode
+	if (CharacterOwner && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy && (IsMovingOnGround() || IsFalling()) && CanEverSwim() && IsInWater())
+	{
+		SetMovementMode(MOVE_Swimming);
+
+		// a swimmer who lets go stops within about a meter (the user's call), which holds from swimming speed: someone
+		// walking or falling in faster would glide on
+		Velocity = Velocity.GetClampedToMaxSize(GetMaxSpeed());
+	}
+}
+
+FRotator URafCharacterMovementComponent::ComputeOrientToMovementRotation(const FRotator& CurrentRotation, float DeltaTime, FRotator& DeltaRotation) const
+{
+	// a swimmer stays upright, and acceleration straight up or down has no heading: the engine would turn it to face +X
+	if (IsSwimming() && Acceleration.SizeSquared() >= UE_KINDA_SMALL_NUMBER)
+	{
+		const FVector Level = ProjectToGravityFloor(Acceleration);
+		return Level.SizeSquared() < UE_KINDA_SMALL_NUMBER ? CurrentRotation : Level.Rotation();
+	}
+	return Super::ComputeOrientToMovementRotation(CurrentRotation, DeltaTime, DeltaRotation);
 }
 
 void URafCharacterMovementComponent::CaptureOwnSettings()

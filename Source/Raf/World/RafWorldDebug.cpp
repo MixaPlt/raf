@@ -1767,7 +1767,7 @@ namespace RafWorldDebug
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice GoToMegastructureCommand(
 		TEXT("raf.World.GoToMegastructure"),
-		TEXT("raf.World.GoToMegastructure [player index]: host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. Rooms float in the middle of their halls, out of reach on foot, so this or raf.Debug.Noclip is how players get into one. Refuses a player in noclip."),
+		TEXT("raf.World.GoToMegastructure [player index]: host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. Rooms float in the middle of their halls; players can swim there, and this is the quick way. Refuses a player in noclip."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&GoToMegastructure));
 
 	/** Spawns a megastructure of Class for raf.World.TestMegastructureState, outside the plan, at Location */

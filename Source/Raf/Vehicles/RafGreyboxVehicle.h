@@ -4,9 +4,11 @@
 #include "RafVehicle.h"
 #include "RafGreyboxVehicle.generated.h"
 
+class UBoxComponent;
 class UPointLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
+class URafAirVolumeComponent;
 class URafToggleInteractableComponent;
 class URafVehicleTestMotionComponent;
 
@@ -38,6 +40,14 @@ class ARafGreyboxVehicle : public ARafVehicle
 	/** Opens and closes the door when players interact with it. On means open. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafToggleInteractableComponent> DoorToggle;
+
+	/** The room's air. Outside it is water, in a level with a world generator. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafAirVolumeComponent> AirVolume;
+
+	/** Shape of the room's air: the inside, out to the walls' outer faces */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UBoxComponent> AirVolumeBox;
 
 	/** Floor, walls, roof and door: visible, and the collision characters walk on */
 	UPROPERTY()

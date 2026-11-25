@@ -1,5 +1,7 @@
 #include "RafGreyboxRoom.h"
+#include "RafAirVolumeComponent.h"
 #include "RafToggleInteractableComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -65,6 +67,20 @@ ARafGreyboxRoom::ARafGreyboxRoom()
 	InteriorLight->SetIntensity(5000.0f);
 	InteriorLight->SetAttenuationRadius(1500.0f);
 	InteriorLight->SetCastShadows(false);
+
+	// the room holds air: out to the outside of the walls, so the doorway is the water's edge, and from the floor's top to
+	// the roof's underside
+	AirVolume = CreateDefaultSubobject<URafAirVolumeComponent>(TEXT("AirVolume"));
+	AirVolume->SetupAttachment(Root);
+
+	AirVolumeBox = CreateDefaultSubobject<UBoxComponent>(TEXT("AirVolumeBox"));
+	AirVolumeBox->SetupAttachment(AirVolume);
+	AirVolumeBox->SetMobility(EComponentMobility::Movable);
+	AirVolumeBox->SetRelativeLocation(FVector(0.0f, 0.0f, MiddleZ));
+	AirVolumeBox->InitBoxExtent(FVector(OuterLength, OuterWidth, Height) * 0.5f);
+	AirVolumeBox->SetCollisionProfileName(URafAirVolumeComponent::ShapeCollisionProfile);
+	AirVolumeBox->SetGenerateOverlapEvents(false);
+	AirVolumeBox->SetCanEverAffectNavigation(false);
 }
 
 void ARafGreyboxRoom::OnConstruction(const FTransform& Transform)

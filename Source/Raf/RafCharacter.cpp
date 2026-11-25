@@ -43,6 +43,9 @@ ARafCharacter::ARafCharacter(const FObjectInitializer& ObjectInitializer)
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
 
+	// a swimmer who lets go stops within about a meter
+	GetCharacterMovement()->BrakingDecelerationSwimming = 400.0f;
+
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
@@ -146,6 +149,13 @@ void ARafCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 
+		// Swimming up and down while the key is held. IA_Jump has Pressed and Released triggers, so it reports a held key
+		// as Ongoing, and an action without triggers as Triggered: either way, one call per frame
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Triggered, this, &ARafCharacter::SwimUp);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Ongoing, this, &ARafCharacter::SwimUp);
+		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Triggered, this, &ARafCharacter::SwimDown);
+		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Ongoing, this, &ARafCharacter::SwimDown);
+
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ARafCharacter::Move);
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ARafCharacter::Look);
@@ -183,6 +193,23 @@ void ARafCharacter::Look(const FInputActionValue& Value)
 	DoLook(LookAxisVector.X, LookAxisVector.Y);
 }
 
+void ARafCharacter::SwimUp(const FInputActionValue& Value)
+{
+	// IA_Jump's Released trigger reports the release as Triggered with the key up
+	if (Value.Get<bool>())
+	{
+		DoSwimVertical(1.0f);
+	}
+}
+
+void ARafCharacter::SwimDown(const FInputActionValue& Value)
+{
+	if (Value.Get<bool>())
+	{
+		DoSwimVertical(-1.0f);
+	}
+}
+
 void ARafCharacter::DoMove(float Right, float Forward)
 {
 	if (GetController() != nullptr)
@@ -191,10 +218,11 @@ void ARafCharacter::DoMove(float Right, float Forward)
 		const FRotator Rotation = GetController()->GetControlRotation();
 		const FRotator YawRotation(0, Rotation.Yaw, 0);
 
-		// get forward vector
-		const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+		// get forward vector. Swimmers go where the camera looks, up and down included; on foot, forward stays level
+		const bool bSwimming = GetCharacterMovement()->IsSwimming();
+		const FVector ForwardDirection = FRotationMatrix(bSwimming ? FRotator(Rotation.Pitch, Rotation.Yaw, 0) : YawRotation).GetUnitAxis(EAxis::X);
 
-		// get right vector 
+		// get right vector, level either way
 		const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
 
 		// add movement 
@@ -223,6 +251,15 @@ void ARafCharacter::DoJumpEnd()
 {
 	// signal the character to stop jumping
 	StopJumping();
+}
+
+void ARafCharacter::DoSwimVertical(float Up)
+{
+	// only swimmers move this way; on foot, walking and falling drop vertical input anyway
+	if (GetCharacterMovement()->IsSwimming())
+	{
+		AddMovementInput(FVector::UpVector, Up);
+	}
 }
 
 void ARafCharacter::DoInteract()

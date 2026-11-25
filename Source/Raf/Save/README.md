@@ -88,13 +88,13 @@ The engine spawns the host's pawn before `BeginPlay`, so the order is:
    - spawns the spawned actors again: deferred, with the actor's own fields set before it finishes spawning, as Expose on Spawn values are
    - restores transforms (a teleport), velocities and fields, then calls `IRafSaveable::OnRafLoaded` on what it restored, and broadcasts the Raf Save's `OnLoaded`. Each saved object goes to the first object with its key, as only the first was saved, and a saved key that finds nothing is logged and dropped at the next save.
    - restores the world generator's record with the rest of the placed actors, megastructures' states included, and the generator's `OnRafLoaded` spawns every megastructure the world had spawned, so they stand before the spawned actors players left in them are restored. Each gets its state right after it begins play, then `OnRafLoaded` on what was restored, the same order as here (`ReadActorState`). Last, the Raf Save of each attached actor restored broadcasts `OnLoaded`: those have no records, so this is their restore.
-4. The waiting players start: `RestartPlayer` spawns a returning player at their saved place, or relative to their vehicle's current transform when they were aboard, and `ApplyPlayer` restores their inventories and view. Standing on the deck, they ride the vehicle as usual. One saved mid-jump comes back in the air, so `ApplyPlayer` bases them on the vehicle when its floor is below them, and they land on their spot even while it moves. A player with no record starts at a Player Start with starting items, as before.
+4. The waiting players start: `RestartPlayer` spawns a returning player at their saved place, or relative to their vehicle's current transform when they were aboard, and `ApplyPlayer` restores their inventories and view. Standing on the deck, they ride the vehicle as usual. One saved mid-jump comes back in the air, so `ApplyPlayer` bases them on the vehicle when its floor is below them, and they land on their spot even while it moves. One restored in water swims, and is neither based nor held. A player with no record starts at a Player Start with starting items, as before.
 
 **Waiting for ground.** In a level with a world generator, the terrain is built after play starts, and its collision cooks a little later still. So restored players' characters, and physics bodies with gravity such as drops, are held still until there's ground under them:
 - a WorldStatic or WorldDynamic hit within **Ground Check Distance** (Project Settings > Game > Raf Save, 50 m) below them, which also counts vehicle decks
 - a character's movement is off while it waits, and a body's simulation is off; the body gets its velocities back when it's let go
 - after **Ground Wait Timeout** (15 s) they're let go anyway, with a warning, for example when the saved spot was over a deep cave
-- players restored aboard a vehicle and bodies without gravity, such as the floating greybox, never wait
+- players restored aboard a vehicle or in water, and bodies without gravity, such as the floating greybox, never wait
 
 The server holds a client's character, and the client's own movement follows through the server's corrections. A client's own terrain can finish a moment later than the server's, so a client may stutter briefly after it's let go.
 
@@ -172,9 +172,9 @@ In PIE with Net Mode "Play As Listen Server", 2 players, in `Lvl_ThirdPerson`:
 5. **Picked-up placed drops:** place a Raf Item Drop in the level, pick it up, stop and play again. It stays gone.
 
 **Generated terrain**, the same pass in `Lvl_WorldGenTest`:
-1. Play, note the log's `world seed N`, and jump off the vehicle onto the terrain. Drop something on the ground there.
+1. Play, note the log's `world seed N`, and swim out of the vehicle down to the terrain. Drop something there; it sinks to the ground.
 2. Stop and play again. The log says `world seed N (saved world)` with the same N, and the terrain is the same.
-3. The host and the drop wait on the ground (`waits for the terrain under it`), then `has its ground after ... s`, and neither falls through.
+3. The drop waits on the ground (`waits for the terrain under it`), then `has its ground after ... s`, and doesn't fall through. The host swims where it was, without waiting.
 
 **Through the main menu**, in PIE with `Lvl_MainMenu` as the map, or Standalone with `-nosteam`:
 1. Host, play for a bit, then Quit Game.
@@ -190,7 +190,7 @@ The user chose the designs below on 2026-11-08.
 - **The procedural world:**
   - **Settings.** A world should keep the terrain settings it was created with, so retuning the generator shows only in new worlds. Only the seed is saved so far. Clients build terrain from their own copy of the settings, so the saved settings would have to replicate too.
   - **A generator version** that warns when code has changed the terrain's shape. `FRafWorldRecipe` (`Source/Raf/World`) now holds what a world's terrain is generated from, `GeneratorVersion` included, so saving it would cover both this and the settings above. Chunk builds still take their layout from the generator's grid, so a loaded recipe would have to set the grid too.
-  - **Holding new players** until the ground exists, not only restored ones (the World README's "Holding players until the ground exists").
+  - **Holding new players** until the ground exists, not only restored ones (the World README's "Holding players until the ground exists"). Only players in air need it.
   - **Drops nobody is near** are stored with their chunk when it unloads, and come back when it loads.
   - **Chunk patches** cover generated objects only, since the terrain stays static: what players took or changed, under IDs the generator hands out per chunk. Megastructures are the first: the generator keeps their state under their region (see What's saved).
 - **Seamless travel** keeps no records yet (`InitSeamlessTravelPlayer`).

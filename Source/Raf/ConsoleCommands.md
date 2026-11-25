@@ -4,11 +4,11 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 
 ## Using them
 
-- **Open the console** with the backtick key (`` ` ``) in a PIE window or a development build. Shipping builds have no console, and the commands and the Inventory and Save variables are compiled out of them.
+- **Open the console** with the backtick key (`` ` ``) in a PIE window or a development build. Shipping builds have no console, and the commands and the Biomes, Inventory, Save and Water variables are compiled out of them.
 - **Variables** (`raf.<System>.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugMegastructures`, `raf.Biomes.View` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
 - **Each PIE window's console acts for that window's player** and that window's world. So a command that reads "this machine" shows what that window's machine has, and one that says "host only" must run in the listen server's window.
 - **Drive every window from one console** with `raf.Debug.ExecOn <PIE instance> <command>`: instance 0 is the listen server's window, 1 the first client's, and so on.
-- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures`, `GoToMegastructure` and `TestMegastructureState`, `raf.Biomes.Rebuild`, `raf.Save.Info`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (the editor log, which each computer's file in `DevMachines/` locates, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
+- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures`, `GoToMegastructure` and `TestMegastructureState`, `raf.Biomes.Rebuild`, `raf.Save.Info`, `raf.Water.List`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (the editor log, which each computer's file in `DevMachines/` locates, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
 
 ## Quick reference
 
@@ -40,6 +40,8 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.VehicleParts.Debug` | Variable | Any | Draws every part's state and each hull's mass. |
 | `raf.VehicleParts.Damage <PartId> <Amount>` | Command | Host | Damages or repairs parts. |
 | `raf.VehicleParts.List` | Command | Any | Lists every vehicle's parts, controls and links. |
+| `raf.Water.Debug` | Variable | Any | Draws the air volumes, and whether each character is in air or water. |
+| `raf.Water.List` | Command | Any | Logs the air volumes, and whether each character is in air or water. |
 | `raf.World.Debug` | Variable | Any | Draws this machine's terrain chunks. |
 | `raf.World.DebugCaves` | Variable | Any | Draws points just inside the cave walls around the local player. |
 | `raf.World.DebugCaveGraph` | Variable | Any | Draws the exact cave graph around the local player, where the caves look it up (1) or bent back into the world (2). |
@@ -241,6 +243,18 @@ raf.Debug.ExecOn 0 raf.VehicleParts.Damage LeftEngine.Thruster -100
 
 Lists every vehicle's parts (ID, class, owner, on/off, health, thrust), its controls with their output values, and its links, as this machine sees them. Replies in the console only.
 
+## Water
+
+Source: `Source/Raf/Water/RafWaterSubsystem.cpp`. See `Source/Raf/Water/README.md`.
+
+### `raf.Water.Debug` (0/1)
+
+Draws, from this machine's state, every air volume's shapes, labeled `<owner>.<component>`, and above each character `air` or `water` (with the volume it's in), its movement mode and its net role. The label sits above `raf.Vehicles.Debug`'s, so both can be on.
+
+### `raf.Water.List`
+
+Logs the same to `LogRaf`, from this machine's state: whether the world outside air volumes is water, every air volume with its shapes' bounds, and each character's place and state. Run it in each window to compare them in one log.
+
 ## World
 
 Source: `Source/Raf/World/RafWorldGenerator.cpp` and `RafWorldDebug.cpp`. See `Source/Raf/World/README.md`.
@@ -321,7 +335,7 @@ raf.Debug.ExecOn 1 raf.World.Megastructures 1000000
 
 ### `raf.World.GoToMegastructure [player index]`
 
-Host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. It searches up to 12 km away; farther would read too many regions. Rooms float in the middle of their halls, out of reach on foot, so this or `raf.Debug.Noclip` is how players get into one. It refuses a player in noclip, who has no character on the server: run `raf.Debug.Noclip` with their index first. It moves the server's copy of the character, and a client's follows through movement correction.
+Host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. It searches up to 12 km away; farther would read too many regions. Rooms float in the middle of their halls; players can swim there, and this is the quick way. It refuses a player in noclip, who has no character on the server: run `raf.Debug.Noclip` with their index first. It moves the server's copy of the character, and a client's follows through movement correction.
 
 ```
 raf.Debug.ExecOn 0 raf.World.GoToMegastructure

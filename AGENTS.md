@@ -51,7 +51,7 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 - **World:** the endless generated terrain, caves and megastructures. For levels, terrain and anything generated from the seed.
 - **Biomes:** depth zones, biomes and terrain surfaces. For anything that depends on depth or biome.
 - **Save:** the host's world save. For state that should survive a reload, and renames.
-- **Water** (planned, not built yet): air volumes, where water is, and swimming in it. For anything in water or in air, flooding, and character movement in water.
+- **Water:** air volumes, where water is, and swimming in it. For anything in water or in air, flooding, and character movement in water.
 
 ## Building and testing
 

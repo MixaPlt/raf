@@ -6,6 +6,7 @@
 #include "RafPlayerController.h"
 #include "RafVehicle.h"
 #include "RafVehiclePassengerComponent.h"
+#include "RafWaterSubsystem.h"
 #include "RafWorldGenerator.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -799,14 +800,19 @@ void URafSaveSubsystem::ApplyPlayer(AController* Player)
 	Player->SetControlRotation(ViewRotation);
 	Player->ClientSetRotation(ViewRotation, true);
 
-	// aboard, the vehicle's deck is under them already; on generated terrain, the ground may not be built yet
-	if (!Vehicle)
+	// aboard, the vehicle's deck is under them already; on generated terrain, the ground may not be built yet. In water
+	// they swim: there's no ground to wait for, and basing a swimmer on the hull would carry it along with the vehicle
+	const URafWaterSubsystem* const Water = URafWaterSubsystem::Get(Pawn);
+	if (!Water || !Water->IsInWater(Pawn->GetActorLocation()))
 	{
-		HoldUntilGround(*Pawn, FVector::ZeroVector, FVector::ZeroVector);
-	}
-	else if (ACharacter* const Character = Cast<ACharacter>(Pawn))
-	{
-		KeepRiding(*Character, *Vehicle);
+		if (!Vehicle)
+		{
+			HoldUntilGround(*Pawn, FVector::ZeroVector, FVector::ZeroVector);
+		}
+		else if (ACharacter* const Character = Cast<ACharacter>(Pawn))
+		{
+			KeepRiding(*Character, *Vehicle);
+		}
 	}
 
 	UE_LOG(LogRaf, Log, TEXT("Save: restored player '%s' (%s)%s"), *Record->DisplayName, **Key,

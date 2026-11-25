@@ -20,6 +20,7 @@ paths:
   - "Source/Raf/Interaction/RafInteractableComponent.*"
   - "Source/Raf/Interaction/RafToggleInteractableComponent.*"
   - "Source/Raf/World/RafWorldGenerator.*"
+  - "Source/Raf/Water/RafWaterSubsystem.*"
   - "Source/Raf/World/RafMegastructure.*"
   - "Source/Raf/World/RafGreyboxRoom.*"
   - "Source/Raf/World/RafTerrainChunkComponent.*"
@@ -38,6 +39,6 @@ paths:
   - The world's seed.
 - **New persistent state** gets `SaveGame` (saved structs' members too), and `IRafSaveable::OnRafLoaded` does what its RepNotify does. Save IDs, not references to actors or components, which don't survive a save.
 - **Saves refer to names:** SaveGame fields, components, mounts, placed actors, item and class paths. A rename drops that state unless `[CoreRedirects]` covers it, which works only for assets, classes and fields.
-- **Waiting for ground:** with a world generator, restored players not aboard a vehicle, and gravity bodies, are held still until a trace finds ground (a vehicle deck counts), since terrain collision comes late.
+- **Waiting for ground:** with a world generator, restored players not aboard a vehicle, and gravity bodies, are held still until a trace finds ground (a vehicle deck counts), since terrain collision comes late. Players restored in water swim, so they're never held.
 - **`ARafGameMode` drives it:** `InitGame` opens the world, `PlayerCanRestart` holds players until `StartPlay` has restored it (the engine spawns the host's pawn before `BeginPlay`), and `RestartPlayer` spawns returning players at their place. `ARafPlayerController::Destroyed` stores a player's record while the pawn is still possessed, since a leaving client's pawn is gone by `Logout`. Saves happen on the autosave timer (`AutosaveInterval`), when a player leaves, and when the world tears down.
 - **Not done yet:** deleting or renaming worlds, saving terrain settings with a world, and holding new players until their ground exists.

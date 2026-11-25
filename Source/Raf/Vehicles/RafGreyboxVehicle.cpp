@@ -1,4 +1,5 @@
 #include "RafGreyboxVehicle.h"
+#include "RafAirVolumeComponent.h"
 #include "RafToggleInteractableComponent.h"
 #include "RafVehicleTestMotionComponent.h"
 #include "Components/BoxComponent.h"
@@ -78,6 +79,18 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	InteriorLight->SetIntensity(5000.0f);
 	InteriorLight->SetAttenuationRadius(1500.0f);
 	InteriorLight->SetCastShadows(false);
+
+	// the room holds air. The air volume, a scene component, keeps its box from welding into the hull
+	AirVolume = CreateDefaultSubobject<URafAirVolumeComponent>(TEXT("AirVolume"));
+	AirVolume->SetupAttachment(HullBox);
+
+	// out to the outside of the walls, so the doorway is the water's edge; from the floor's top to the roof's underside
+	AirVolumeBox = CreateDefaultSubobject<UBoxComponent>(TEXT("AirVolumeBox"));
+	AirVolumeBox->SetupAttachment(AirVolume);
+	AirVolumeBox->InitBoxExtent(FVector(OuterLength, OuterWidth, Height) * 0.5f);
+	AirVolumeBox->SetCollisionProfileName(URafAirVolumeComponent::ShapeCollisionProfile);
+	AirVolumeBox->SetGenerateOverlapEvents(false);
+	AirVolumeBox->SetCanEverAffectNavigation(false);
 
 	// move it around, and keep it level so a test run doesn't end upside down
 	TestMotion = CreateDefaultSubobject<URafVehicleTestMotionComponent>(TEXT("TestMotion"));

@@ -7,7 +7,7 @@
 class ARafVehicle;
 
 /**
- *  Raf's character movement: the engine's, plus riding vehicles.
+ *  Raf's character movement: the engine's, plus riding vehicles and swimming.
  *
  *  A character rides an ARafVehicle while its movement base is part of one: a deck, a wall or the roof, or a mesh of
  *  an attachment mounted on it. Being based on a crewmate counts as riding the crewmate's vehicle. Riding follows the
@@ -23,6 +23,11 @@ class ARafVehicle;
  *
  *  ARafCharacter swaps it in and calls UpdateRiding from BaseChange, which runs for every role. raf.Vehicles.Debug
  *  draws each character's riding state. Source/Raf/Vehicles/README.md has the details.
+ *
+ *  A character swims, with the engine's MOVE_Swimming, while its capsule's center is in water (URafWaterSubsystem).
+ *  Physics volumes are level brushes that a vehicle can't carry, so in water GetPhysicsVolume returns the subsystem's
+ *  shapeless water volume, and each move on the server and the owning client starts a walking or falling character
+ *  in water swimming. Source/Raf/Water/README.md has the details.
  */
 UCLASS()
 class URafCharacterMovementComponent : public UCharacterMovementComponent
@@ -44,6 +49,10 @@ public:
 	virtual void UpdateBasedMovement(float DeltaSeconds) override;
 	virtual FVector GetImpartedMovementBaseVelocity() const override;
 	virtual void OnTeleported() override;
+	virtual APhysicsVolume* GetPhysicsVolume() const override;
+	virtual float ImmersionDepth() const override;
+	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
+	virtual FRotator ComputeOrientToMovementRotation(const FRotator& CurrentRotation, float DeltaTime, FRotator& DeltaRotation) const override;
 	//~ End UCharacterMovementComponent
 
 protected:
@@ -59,6 +68,9 @@ private:
 
 	/** Draws the character's riding state for raf.Vehicles.Debug */
 	void DrawRidingDebug() const;
+
+	/** Returns whether the capsule's center is in water. Asks the water subsystem at most once per frame and position. */
+	bool IsCenterInWater() const;
 
 	/** Vehicle whose riding settings are applied */
 	TWeakObjectPtr<ARafVehicle> RidingVehicle;
@@ -77,4 +89,13 @@ private:
 
 	/** True while OnTeleported runs, so the landing it ends with keeps the velocity the character had */
 	bool bTeleporting = false;
+
+	/** Frame of the last water query, for IsCenterInWater's cache */
+	mutable uint64 WaterQueryFrame = MAX_uint64;
+
+	/** Capsule center of the last water query */
+	mutable FVector WaterQueryLocation = FVector::ZeroVector;
+
+	/** Answer of the last water query */
+	mutable bool bWaterQueryResult = false;
 };
