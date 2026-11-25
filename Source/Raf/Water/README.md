@@ -15,6 +15,8 @@ Where water is, and where air is. Air is declared: each submarine segment and ea
 - **Outside a moving submarine:** nothing for now (2026-11-18).
 - **Drops** behave in water as in air for now (2026-11-24).
 - **`IsInWater`** answers only yes or no. A feature that needs more gets a function of its own (2026-11-24).
+- **Swim clips** are Mixamo's Treading Water and Swimming (2026-11-25).
+- **Swimmers tilt toward the swim direction:** flat swimming forward, pitched up or down with the movement, upright when hovering (2026-11-25).
 
 ## Files
 
@@ -42,6 +44,9 @@ Assets:
 | `Content/Input/Actions/IA_Crouch` | A button with no triggers. Player Mappable Key Settings: Name `Crouch`, Display Name Crouch, Display Category Movement. |
 | `Content/Input/IMC_Default` | `IA_Crouch` on C, and on the gamepad's right face button with Ignore Settings. |
 | `BP_ThirdPersonCharacter` | Crouch Action set to `IA_Crouch`. |
+| `Content/Characters/Mannequins/Rigs/IK_Mannequin` | The mannequin's IK Rig, auto-generated, for retargeting. |
+| `Content/Characters/Mannequins/Anims/Swim/` | `MM_Swim_Idle` and `MM_Swim_Fwd`, retargeted from Mixamo's Treading Water and Swimming (FBX, 30 fps, In Place), looping, root locked; the Mixamo sources aren't kept, so redoing them means re-importing the FBXs and a new retargeter; `BS_Swim`, a 1D blend space on Speed 0-300. |
+| `ABP_Unarmed` | The swim branch (see Animation). |
 
 ## How it works
 
@@ -139,6 +144,13 @@ In `Lvl_WorldGenTest`, players swim everywhere outside the greybox vehicle and t
 - **Jump keeps its own binding.** The engine doesn't jump a swimmer, so nothing conflicts.
 - **Crouch** is `IA_Crouch`: C on the keyboard, the right face button on a gamepad, and rebindable as Crouch under Movement. On foot it does nothing yet.
 
+**Animation,** in `ABP_Unarmed`:
+- **Variables:** `UpdateSwimming`, called at the end of the update event, sets `IsSwimming` from the movement component, `SwimSpeed` (the full 3D velocity) and `SwimPitch`, the velocity's angle above level, eased with `SwimPitchInterpSpeed` (5) and 0 below 20 cm/s.
+- **Branch:** a Blend Poses by bool on `IsSwimming` after Main States, before the montage slot, blends in 0.25 s each way. Swimming plays `BS_Swim` by `SwimSpeed` at Play Rate 1.12, so jump, fall and land don't play in water. Main States doesn't tick while swimming and picks up where it was.
+- **Tilt and height:** a Transform (Modify) Bone on `pelvis`, additive in component space, rotates the body by `SwimPitch` (`SwimBodyRotation`) and lifts it by `SwimHeightOffset` (25 cm, `SwimBodyOffset`), both scaled by speed over Max Swim Speed. So hovering is upright, and the forward clip, whose pelvis is about 30 cm lower, sits on the capsule.
+- **Foot IK** is off while swimming: `FootIKAlpha` drives the Control Rig node's Alpha.
+- **Nothing new replicates.** Other players' copies read the replicated movement mode and velocity.
+
 **Tuning** stays on the engine's own properties, on the character's movement component. `BP_ThirdPersonCharacter` overrides none of them.
 
 | Property | Value | Note |
@@ -232,7 +244,6 @@ Flooding isn't built. It can be added later by filling in places that already ex
 **What is left for the flooding design,** since any choice now would be a guess:
 - **The water surface in a tilted vehicle.** A level plane cut through rotated shapes needs the volume's geometry to turn a fill fraction into a height. This stays inside `HasAirAt`.
 - **Which volume wins where two overlap.** `IsInWater` already uses "air wins", which doesn't depend on order. `FindAirVolumeAt` returns either, which is fine for a label and may need a rule for gameplay.
-- **Whether swimmers face the way they swim,** once there are swim animations.
 
 ## Other users of air volumes
 
@@ -283,7 +294,7 @@ First check, through Unreal MCP, that `BP_ThirdPersonCharacter`'s movement compo
 | Step | Do | The host and the client should see |
 |---|---|---|
 | 1 | Both players spawn inside the greybox. Each walks out through the open back door. | They walk inside and swim outside. Letting go, they stop within about a meter and hang still. Holding forward moves them where the camera looks, up and down included, and strafing stays level. Each window shows the other player the same way. |
-| 2 | Hold Jump, then Crouch (C), without moving otherwise. | Jump moves the swimmer straight up and Crouch straight down. The character stays upright and keeps facing the way it faced. |
+| 2 | Hold Jump, then Crouch (C), without moving otherwise. | Jump moves the swimmer straight up, head first, and Crouch straight down, head first. Letting go, the body turns upright again. |
 | 3 | Swim back in through the door. | The player drops to the floor and walks. With `raf.Water.Debug 1`, both windows draw the same volume and agree on each character. |
 | 4 | The host swims outside the back door while the client leaves and joins again. | The client sees the host swimming. |
 | 5 | Start the greybox's engines. Run `NetEmulation.PktLag 50` and `p.NetShowCorrections 1` in each window. Walk around inside while it moves, then walk the client out through the back door. | Everyone keeps walking inside, and jumping lands without a lurch. The client swims and is left behind, with at most a correction at the doorway, and the host sees it swim. |
@@ -303,7 +314,6 @@ First check, through Unreal MCP, that `BP_ThirdPersonCharacter`'s movement compo
 - **Airlocks** that fill with water when opened (the user's call). Until then, a doorway is the water's edge.
 - **Leaving a moving vehicle into water** keeps none of its speed, since starting to swim always ends riding (the Vehicles README's "Swimming out of a moving vehicle").
 - **A moving vehicle and swimmers outside it.** The hull ignores pawns, so a moving vehicle is expected to pass over a swimmer, whose own movement then pushes it out of the walls. This isn't tested. Nothing for now outside a moving submarine (the user's call).
-- **Swim animations.** Swimmers use the walking animations: the template's anim Blueprint has none for swimming.
 - **Crouch on foot** does nothing yet.
 - **A sea surface** (the user's call: players can't reach it).
 - **Many swimmers.** Each costs one scene query per frame and position, about 0.3 µs measured headless with two volumes and the terrain loaded. Measure again once creatures swim; the cache in `IsCenterInWater` is the place to coarsen it.
