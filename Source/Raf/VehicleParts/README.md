@@ -15,6 +15,7 @@ It works for a listen server and its clients.
 | `RafVehiclePartComponent` | Abstract base for parts: ID, on/off state, health and damage, inputs, and the force a part applies. A primitive with no shape of its own. |
 | `RafThrusterComponent` | Part that pushes the vehicle along its own +X axis while it's on and not broken. |
 | `RafPartSwitchComponent` | A part's own switch: an interactable that switches the part above it on and off directly. |
+| `RafPropellerComponent` | Propeller mesh that spins with the thruster above it. Cosmetic, on every machine. |
 | `RafVehiclePartsComponent` | Lives on every `ARafVehicle` as `Parts`. Finds the parts on the vehicle and its attachments, updates them on the server and applies their forces on every machine. Also holds the links for remote controls (`FRafVehicleLink`). |
 | `RafVehicleControl` | `IRafVehicleControl`: a remote control with outputs that links read. Control panels and helms will implement it in C++ components (see "Links"); nothing does yet. |
 | `RafVehiclePartsDebug.cpp` | Console commands `raf.VehicleParts.Damage` and `raf.VehicleParts.List`. Not in shipping builds. |
@@ -36,7 +37,16 @@ BP_Thruster (ARafVehicleAttachment, Content/VehicleParts)
    ├─ Nozzle         engine cone on the back, wide end out, VehiclePassenger
    ├─ Switch         Raf Part Switch: "start engine" / "stop engine"
    └─ ThrustDirection Arrow, editor only: points the way the thruster pushes the vehicle
+
+BP_DuctedThruster (ARafVehicleAttachment, Content/VehicleParts)
+└─ Thruster          Raf Thruster (root), Can Reverse on
+   ├─ Mesh           SM_DuctedThruster: duct, mount and motor, VehiclePassenger
+   ├─ Rotor          Raf Propeller: SM_DuctedThruster_Rotor, spins with the thrust, VehiclePassenger
+   ├─ Switch         Raf Part Switch: "start engine" / "stop engine"
+   └─ ThrustDirection Arrow, editor only
 ```
+
+The models' sources are in `SourceArt/VehicleParts/`.
 
 - **An attachment is an actor (the user's call),** a Blueprint based on `RafVehicleAttachment`, holding its parts, meshes and switch. Each attachment type gets one Blueprint, which any vehicle can mount.
 - **A mount is a Child Actor component** under the vehicle's hull. Set its Child Actor Class to the attachment and tick **Set Owner**.
@@ -114,6 +124,7 @@ Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote c
 - **Thrust:** ramps towards `Throttle` over `Spool Time`. It pushes along the thruster's +X axis with up to `Max Thrust` newtons, so point its X axis the way it should push the vehicle.
 - **`Throttle` input:** reads `Default Throttle` until a link drives it. The range is 0 to 1, or -1 to 1 with `Can Reverse`.
 - **Replication:** `Thrust Fraction` replicates. Every machine pushes the hull with it, and `On Thrust Changed` is the place for exhaust and sound.
+- **Propellers:** a Raf Propeller under a thruster spins about its X axis at `Max Speed` times the thrust fraction, backwards when the thrust is negative. `BP_DuctedThruster`'s reaches 150 RPM (the user's call); above about 360 RPM its 5 blades strobe at 60 fps. Every machine reads the replicated thrust each frame, so it follows the spool time and late joiners see it spin. Its angle isn't synced, and it skips turning while unseen. Positive thrust turns +Z towards -Y, so blades are modelled to push water backwards that way.
 
 ### Who runs what
 
@@ -129,6 +140,7 @@ Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote c
 3. Under it, add:
    - the meshes players see and stand on, with the `VehiclePassenger` preset
    - a **Raf Part Switch**, with its prompts
+   - for a thruster, optionally a **Raf Propeller** with the propeller's axis on its X axis
    - optionally an **Arrow** component along the part's X axis, so the editor shows which way the part acts. Arrows are hidden in game and have no collision.
 4. Set the part's tunables: `Max Health` and `Is On`, and for thrusters `Max Thrust`, `Spool Time`, `Can Reverse` and `Default Throttle`.
 5. In the vehicle Blueprint, add a **Child Actor** component under `Hull` where the attachment goes. Set **Child Actor Class** to the attachment and tick **Set Owner**. The component's name becomes the first half of the attachment's part IDs.
@@ -144,8 +156,9 @@ Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, 
 
 ## Testing
 
-`BP_GreyboxVehicle` (`Content/Vehicles`) mounts four `BP_Thruster` attachments inside its room near the back corners, on Child Actor components: `LeftEngine` and `RightEngine` push forward, `UpEngine` pushes up on the left and `UpEngine1` pushes down on the right. Its test motion component only keeps it level, so only the engines move it.
+`BP_GreyboxVehicle` (`Content/Vehicles`) mounts four `BP_Thruster` attachments inside its room near the back corners, on Child Actor components: `LeftEngine` and `RightEngine` push forward, `UpEngine` pushes up on the left and `UpEngine1` pushes down on the right. `LeftSideEngine` and `RightSideEngine` mount a `BP_DuctedThruster` each outside the side walls, mount cylinder against the wall, pushing forward. Its test motion component only keeps it level, so only the engines move it.
 - **Engines:** look at an engine and the prompt reads "start engine". Either forward engine alone pushes the vehicle forward and turns it; both together push it straight. A vertical engine lifts or sinks the vehicle and tips it while it runs; the self-righting levels it again.
+- **Propellers:** a side engine's propeller spins up over a second when started and down when stopped, on every machine. To see it reverse, set `Default Throttle` to -1 on `BP_DuctedThruster`'s Thruster.
 - **Debug drawing:** `raf.VehicleParts.Debug 1` draws, from that machine's state:
   - each part's ID, on/off state, health and thrust
   - an arrow showing which way each thruster pushes
