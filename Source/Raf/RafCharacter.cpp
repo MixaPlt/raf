@@ -214,6 +214,14 @@ void ARafCharacter::DoMove(float Right, float Forward)
 {
 	if (GetController() != nullptr)
 	{
+		// climbers go up with forward and down with back, wherever the camera looks; sideways does nothing (the user's call)
+		const URafCharacterMovementComponent* const RafMovement = Cast<URafCharacterMovementComponent>(GetCharacterMovement());
+		if (RafMovement && RafMovement->IsClimbing())
+		{
+			AddMovementInput(-RafMovement->GetGravityDirection(), Forward);
+			return;
+		}
+
 		// find out which way is forward
 		const FRotator Rotation = GetController()->GetControlRotation();
 		const FRotator YawRotation(0, Rotation.Yaw, 0);

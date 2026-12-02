@@ -1,12 +1,12 @@
 # Interaction
 
-Players look at something and press a key to use it: doors, levers and item pickups now, grabbing later. A HUD prompt says what the key does, for example "Press 'E' to open door". It works for a listen server and its clients, including on moving vehicles.
+Players look at something and press a key to use it: doors, levers, ladders (`Source/Raf/Climbing`) and item pickups now, grabbing later. A HUD prompt says what the key does, for example "Press 'E' to open door". It works for a listen server and its clients, including on moving vehicles.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `RafInteractable` | The `IRafInteractable` interface (`CanInteract`, `GetInteractionPrompt`, `Interact`, `BeginFocus` and `EndFocus`, each taking the `URafInteractorComponent`), the `FRafInteractionPrompt` struct and the `RafTraceChannel_Interaction` constant. |
+| `RafInteractable` | The `IRafInteractable` interface (`CanInteract`, `GetInteractionPrompt`, `InteractLocally`, `Interact`, `BeginFocus` and `EndFocus`, each taking the `URafInteractorComponent`), the `FRafInteractionPrompt` struct and the `RafTraceChannel_Interaction` constant. |
 | `RafInteractionLibrary` | Maps trace hits to interactables (the coverage rule below), lists an interactable's covered primitives, and turns the highlight on and off. |
 | `RafInteractorComponent` | Lives on the pawn (already on `ARafCharacter`). Finds interactables on the local player's machine and sends interactions to the server. |
 | `RafInteractableComponent` | The usual way to make something interactable: a scene component attached to what players aim at. Use it as is with `OnInteracted`, or subclass it. |
@@ -19,8 +19,8 @@ Players look at something and press a key to use it: doors, levers and item pick
 
 | Where | What happens |
 |---|---|
-| Local player's machine | Every tick, the interactor traces from the pawn's eyes along the camera direction. It resolves the hit to an interactable, asks for `CanInteract` and `GetInteractionPrompt`, calls `BeginFocus`/`EndFocus` when the target changes, and broadcasts `OnFocusChanged` for the HUD. |
-| Server | Pressing Interact sends `ServerInteract(Interactable)`, a reliable server RPC; a greyed-out prompt sends nothing. The server checks that the interactable is within `InteractionDistance + ServerDistanceTolerance` of the pawn's eyes and that `CanInteract` is true, then calls `Interact`. |
+| Local player's machine | Every tick, the interactor traces from the pawn's eyes along the camera direction. It resolves the hit to an interactable, asks for `CanInteract` and `GetInteractionPrompt` (an empty prompt means nothing is focused), calls `BeginFocus`/`EndFocus` when the target changes, and broadcasts `OnFocusChanged` for the HUD. Pressing Interact calls `InteractLocally` first: an interactable that returns true has handled the press, and nothing goes to the server. |
+| Server | Otherwise, pressing Interact sends `ServerInteract(Interactable)`, a reliable server RPC; a greyed-out prompt sends nothing. The server checks that the interactable is within `InteractionDistance + ServerDistanceTolerance` of the pawn's eyes and that `CanInteract` is true, then calls `Interact`. |
 | Every machine | `Interact` changes replicated state, and each machine shows it, for example through `URafToggleInteractableComponent::OnToggled`. |
 
 The trace starts at the eyes, not the camera (the user's call), so in this third-person view it aims about 60 cm above the screen center. Don't change it to screen-center aim without asking the user. If they want it changed, override `GetTraceStartAndDirection`.
@@ -67,7 +67,8 @@ To make part of a large mesh interactable, for example a ramp that's part of a v
 Rules:
 - **Turn on Replicates** in the actor's Class Defaults (Replication section). Blueprint actors start with it off. Without it, interacting still works on the server, but clients never see the state change. On a server, Raf Toggle Interactable logs a warning about this at play start, and any interactable component logs one the first time `SetInteractionEnabled` changes it. Nothing checks state kept elsewhere, such as a Blueprint's own variables.
 - Create interactable components in a C++ constructor or the Blueprint Components panel, so the server can look them up. Components added at runtime only work if they replicate.
-- `CanInteract` and `GetInteractionPrompt` run on the local player's machine, so read only replicated state there.
+- `CanInteract` and `GetInteractionPrompt` run on the local player's machine, so read only replicated state there. A false `CanInteract` greys the prompt out; an empty prompt hides the interactable entirely, as ladders do for a climber.
+- **Predicted interactions,** which change the character's movement, handle the press on the player's machine in `InteractLocally` and return true. They send what the server needs through the movement component's moves, so the client doesn't wait a round trip, and the server checks reach there. `URafLadderComponent` (`Source/Raf/Climbing`) is the example.
 - **Saving.** An interactable's state is saved with the world when its actor has a Raf Save component (`Source/Raf/Save`; vehicles and item drops have one). `bInteractionEnabled` and the toggle's `bIsOn` are SaveGame fields, and after a load the toggle broadcasts `OnToggled` on the host, as clients' RepNotify does. Mark your own replicated state SaveGame too.
 - At play start, an interactable logs a warning if nothing it covers blocks the Interaction channel.
 

@@ -2,12 +2,56 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/CharacterMovementReplication.h"
 #include "RafCharacterMovementComponent.generated.h"
 
 class ARafVehicle;
+class URafLadderComponent;
+
+/** Raf's custom movement modes: the CustomMovementMode of MOVE_Custom */
+UENUM(BlueprintType)
+enum class ERafCustomMovementMode : uint8
+{
+	/** No custom mode */
+	None,
+
+	/** On a ladder (URafLadderComponent), moving along it */
+	Climbing,
+
+	/** Getting off a ladder at the top: up past the landing's edge, then onto it */
+	ClimbingOff
+};
+
+/** A move sent to the server that also carries the ladder the player asked to get on, so the server gets on in the same move */
+struct FRafCharacterNetworkMoveData : public FCharacterNetworkMoveData
+{
+	/** Ladder the player asked to get on in this move, or null */
+	TWeakObjectPtr<URafLadderComponent> ClimbRequest;
+
+	virtual void ClientFillNetworkMoveData(const FSavedMove_Character& ClientMove, ENetworkMoveType MoveType) override;
+	virtual bool Serialize(UCharacterMovementComponent& CharacterMovement, FArchive& Ar, UPackageMap* PackageMap, ENetworkMoveType MoveType) override;
+};
+
+/** Holds the three moves a client sends at once, as FRafCharacterNetworkMoveData */
+struct FRafCharacterNetworkMoveDataContainer : public FCharacterNetworkMoveDataContainer
+{
+	FRafCharacterNetworkMoveDataContainer();
+
+	FRafCharacterNetworkMoveData RafMoveData[3];
+};
+
+/** The server's answer to a move. A correction also names the ladder the server's copy climbs, so the client's replay climbs it too. */
+struct FRafCharacterMoveResponseDataContainer : public FCharacterMoveResponseDataContainer
+{
+	/** With a correction: the ladder the character climbs on the server, or null */
+	TWeakObjectPtr<URafLadderComponent> ClimbingLadder;
+
+	virtual void ServerFillResponseData(const UCharacterMovementComponent& CharacterMovement, const FClientAdjustment& PendingAdjustment) override;
+	virtual bool Serialize(UCharacterMovementComponent& CharacterMovement, FArchive& Ar, UPackageMap* PackageMap) override;
+};
 
 /**
- *  Raf's character movement: the engine's, plus riding vehicles and swimming.
+ *  Raf's character movement: the engine's, plus riding vehicles, swimming and climbing ladders.
  *
  *  A character rides an ARafVehicle while its movement base is part of one: a deck, a wall or the roof, or a mesh of
  *  an attachment mounted on it. Being based on a crewmate counts as riding the crewmate's vehicle. Riding follows the
@@ -28,6 +72,11 @@ class ARafVehicle;
  *  Physics volumes are level brushes that a vehicle can't carry, so in water GetPhysicsVolume returns the subsystem's
  *  shapeless water volume, and each move on the server and the owning client starts a walking or falling character
  *  in water swimming. Source/Raf/Water/README.md has the details.
+ *
+ *  A character climbs a ladder in MOVE_Custom: ERafCustomMovementMode::Climbing along it, then ClimbingOff onto the
+ *  landing at the top. Getting on, climbing and getting off are all predicted moves: the move after the press carries
+ *  the ladder to the server, and a correction carries it back. A climber is based on what its ladder is attached to,
+ *  so it rides a vehicle's ladder. Source/Raf/Climbing/README.md has the details.
  */
 UCLASS()
 class URafCharacterMovementComponent : public UCharacterMovementComponent
@@ -35,6 +84,39 @@ class URafCharacterMovementComponent : public UCharacterMovementComponent
 	GENERATED_BODY()
 
 public:
+
+	/** How fast a climber moves up and down a ladder */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Climbing", meta=(ClampMin="0", Units="cm/s"))
+	float ClimbSpeed = 200.0f;
+
+	/** How fast a character who got on a ladder moves onto it, from the floor or from the landing at the top */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Climbing", meta=(ClampMin="0", Units="cm/s"))
+	float ClimbOnSpeed = 400.0f;
+
+	/** How fast a climber gets off at the top: up past the landing's edge, then onto it */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Climbing", meta=(ClampMin="0", Units="cm/s"))
+	float ClimbOffSpeed = 200.0f;
+
+	/** Speed away from the ladder of a climber who lets go with Jump */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Climbing", meta=(ClampMin="0", Units="cm/s"))
+	float ClimbLetGoSpeed = 200.0f;
+
+	/** Constructor. Sets up the move data that carries ladders between client and server. */
+	URafCharacterMovementComponent(const FObjectInitializer& ObjectInitializer);
+
+	/** Returns whether the character is on a ladder, getting off at the top included */
+	UFUNCTION(BlueprintPure, Category="Climbing")
+	bool IsClimbing() const;
+
+	/** Returns the ladder the character climbs, or null */
+	UFUNCTION(BlueprintPure, Category="Climbing")
+	URafLadderComponent* GetClimbingLadder() const;
+
+	/** Returns whether the character could get on a ladder now: walking, falling or swimming */
+	bool CanStartClimbing() const;
+
+	/** Local player's machine: gets on Ladder in the next move, which carries it to the server */
+	void RequestClimb(URafLadderComponent* Ladder);
 
 	/** Returns the vehicle whose riding settings are applied, or null */
 	ARafVehicle* GetRidingVehicle() const;
@@ -53,21 +135,65 @@ public:
 	virtual float ImmersionDepth() const override;
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 	virtual FRotator ComputeOrientToMovementRotation(const FRotator& CurrentRotation, float DeltaTime, FRotator& DeltaRotation) const override;
+	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 	//~ End UCharacterMovementComponent
 
 protected:
 
 	//~ Begin UCharacterMovementComponent
 	virtual void SetPostLandedPhysics(const FHitResult& Hit) override;
+	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
+	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
+	virtual void MoveAutonomous(float ClientTimeStamp, float DeltaTime, uint8 CompressedFlags, const FVector& NewAccel) override;
+	virtual bool ClientUpdatePositionAfterServerUpdate() override;
+	virtual void OnClientCorrectionReceived(FNetworkPredictionData_Client_Character& ClientData, float TimeStamp, FVector NewLocation, FVector NewVelocity, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode, FVector ServerGravityDirection) override;
 	//~ End UCharacterMovementComponent
 
 private:
+
+	friend class FRafSavedMove;
+
+	/** Returns whether the character can get on Ladder now: it's enabled, the character isn't busy, and it's within interaction reach */
+	bool CanGetOn(URafLadderComponent& Ladder) const;
+
+	/** Moves a climber along its ladder, and gets it off at the ends. Jump is UpdateCharacterStateBeforeMovement's. */
+	void PhysClimbing(const URafLadderComponent& Ladder, float DeltaTime, int32 Iterations);
+
+	/** Moves a climber who gets off at the top onto the landing, then lets it walk */
+	void PhysClimbingOff(const URafLadderComponent& Ladder, float DeltaTime);
+
+	/** Returns the climbing input: forward up (1) to back down (-1). ARafCharacter turns forward and back into up and down. */
+	float GetClimbInput() const;
+
+	/** Returns whether the capsule fits on the landing at the top, so a closed hatch keeps the climber on the ladder */
+	bool CanClimbOffTop(const URafLadderComponent& Ladder) const;
+
+	/** Switches to Mode and carries on with the rest of the move in it, without the climbing input */
+	void ContinueIn(EMovementMode Mode, float DeltaTime, int32 Iterations);
+
+	/** Bases a climber on what its ladder is attached to, so it moves with it */
+	void UpdateClimbBase(const URafLadderComponent& Ladder);
+
+	/** Draws the character's ladder and movement mode for raf.Climbing.Debug */
+	void DrawClimbingDebug() const;
 
 	/** Remembers the character's own stay-based-in-air settings, which apply while it rides nothing */
 	void CaptureOwnSettings();
 
 	/** Draws the character's riding state for raf.Vehicles.Debug */
 	void DrawRidingDebug() const;
+
+	/** The ladder the player asked to get on, which the next move gets on. On the server, from the client's move. */
+	TWeakObjectPtr<URafLadderComponent> ClimbRequest;
+
+	/** The ladder the character climbs, on the server and the owning client. Simulated proxies have none. */
+	TWeakObjectPtr<URafLadderComponent> ClimbingLadder;
+
+	/** Moves sent to the server, with the ladder requests in them */
+	FRafCharacterNetworkMoveDataContainer RafMoveDataContainer;
+
+	/** The server's answers, with the ladder in corrections */
+	FRafCharacterMoveResponseDataContainer RafMoveResponseDataContainer;
 
 	/** Returns whether the capsule's center is in water. Asks the water subsystem at most once per frame and position. */
 	bool IsCenterInWater() const;

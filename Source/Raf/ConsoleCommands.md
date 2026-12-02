@@ -17,6 +17,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.Biomes.Debug` | Variable | Local player | Shows the depth, zone, biomes and surfaces at the view. |
 | `raf.Biomes.View <0-4>` | Variable | Any | Paints the terrain with surfaces, or debug colors per surface, biome, zone or cave. |
 | `raf.Biomes.Rebuild` | Command | Any | Compiles the biome library again and repaints the terrain. |
+| `raf.Climbing.Debug` | Variable | Any | Draws every ladder, and labels each climber with its movement mode and ladder. |
 | `raf.Debug.ExecOn <instance> <command>` | Command | Editor | Runs a command as another PIE window's player. |
 | `raf.Debug.Noclip [player] [speed]` | Command | Host | Turns a player into a spectator that flies through everything, or back. |
 | `raf.Interaction.Debug` | Variable | Local player | Draws the interaction trace. |
@@ -108,6 +109,14 @@ Compiles the world generator's Biome Library again and repaints this machine's t
 raf.Debug.ExecOn 0 raf.Biomes.Rebuild
 raf.Debug.ExecOn 1 raf.Biomes.Rebuild
 ```
+
+## Climbing
+
+Source: `Source/Raf/Climbing/RafLadderComponent.cpp` and `Source/Raf/RafCharacterMovementComponent.cpp`. See `Source/Raf/Climbing/README.md`.
+
+### `raf.Climbing.Debug` (0/1)
+
+Draws, from this machine's state, every ladder: the ladder and an arrow out of it toward the climber (orange), the line climbers' capsule centers follow (yellow) and where they stand after getting off at the top (a green capsule). Above each climber it writes its net role, movement mode and ladder, above `raf.Water.Debug`'s label; simulated proxies have no ladder.
 
 ## Interaction
 

@@ -1,10 +1,12 @@
 #include "RafGreyboxVehicle.h"
 #include "RafAirVolumeComponent.h"
+#include "RafLadderComponent.h"
 #include "RafToggleInteractableComponent.h"
 #include "RafVehicleTestMotionComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -70,6 +72,45 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	DoorToggle->PromptWhenOn = NSLOCTEXT("RafGreyboxVehicle", "CloseDoor", "close door");
 	DoorToggle->PromptWhenOff = NSLOCTEXT("RafGreyboxVehicle", "OpenDoor", "open door");
 	DoorToggle->SetIsOn(true);
+
+	// a solid shelf in the front left corner, with a ladder up its back face. Standing on it leaves 210 cm under the roof
+	constexpr float ShelfHeight = 150.0f;
+	constexpr float ShelfSize = 200.0f;
+	const float FloorZ = -Height * 0.5f;
+	const float ShelfBackX = Length * 0.5f - ShelfSize;
+	const float ShelfY = -Width * 0.5f + ShelfSize * 0.5f;
+	AddPiece(TEXT("Shelf"), Cube, FVector(ShelfBackX + ShelfSize * 0.5f, ShelfY, FloorZ + ShelfHeight * 0.5f), FVector(ShelfSize, ShelfSize, ShelfHeight));
+
+	// rails and rungs are only for show: climbers pass through them
+	constexpr float RailThickness = 5.0f;
+	constexpr float LadderWidth = 50.0f;
+	constexpr int32 RungCount = 5;
+	const float RailX = ShelfBackX - RailThickness * 0.5f;
+	auto AddLadderPiece = [&](FName Name, const FVector& Center, const FVector& Size)
+	{
+		AddPiece(Name, Cube, Center, Size)->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+	};
+	AddLadderPiece(TEXT("LadderRailLeft"), FVector(RailX, ShelfY - LadderWidth * 0.5f, FloorZ + ShelfHeight * 0.5f), FVector(RailThickness, RailThickness, ShelfHeight));
+	AddLadderPiece(TEXT("LadderRailRight"), FVector(RailX, ShelfY + LadderWidth * 0.5f, FloorZ + ShelfHeight * 0.5f), FVector(RailThickness, RailThickness, ShelfHeight));
+	for (int32 Rung = 0; Rung < RungCount; ++Rung)
+	{
+		const float RungZ = FloorZ + ShelfHeight * (Rung + 1) / RungCount - RailThickness;
+		AddLadderPiece(*FString::Printf(TEXT("LadderRung%d"), Rung), FVector(RailX, ShelfY, RungZ), FVector(RailThickness, LadderWidth, RailThickness));
+	}
+
+	// rungs are hard to aim at, so players aim at a box over the whole ladder
+	LadderVolume = CreateDefaultSubobject<UBoxComponent>(TEXT("LadderVolume"));
+	LadderVolume->SetupAttachment(HullBox);
+	LadderVolume->SetRelativeLocation(FVector(ShelfBackX - 10.0f, ShelfY, FloorZ + ShelfHeight * 0.5f));
+	LadderVolume->InitBoxExtent(FVector(10.0f, LadderWidth * 0.5f + 5.0f, ShelfHeight * 0.5f));
+	LadderVolume->SetCollisionProfileName(TEXT("InteractionVolume"));
+	LadderVolume->SetCanEverAffectNavigation(false);
+
+	// at the ladder's foot on the shelf's back face, facing out toward the climber (-X)
+	Ladder = CreateDefaultSubobject<URafLadderComponent>(TEXT("Ladder"));
+	Ladder->SetupAttachment(LadderVolume);
+	Ladder->SetRelativeLocationAndRotation(FVector(10.0f, 0.0f, -ShelfHeight * 0.5f), FRotator(0.0f, 180.0f, 0.0f));
+	Ladder->Height = ShelfHeight;
 
 	// light the room from the ceiling
 	InteriorLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("InteriorLight"));

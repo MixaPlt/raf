@@ -72,6 +72,12 @@ void URafInteractorComponent::Interact()
 		return;
 	}
 
+	// some interactables act on this machine instead, such as a ladder, which the character gets on in its next move
+	if (IRafInteractable::Execute_InteractLocally(Interactable, this))
+	{
+		return;
+	}
+
 	ServerInteract(Interactable);
 }
 
@@ -194,7 +200,7 @@ void URafInteractorComponent::UpdateFocus()
 		? World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, TraceChannel, FCollisionShape::MakeSphere(TraceRadius), QueryParams)
 		: World->LineTraceSingleByChannel(Hit, Start, End, TraceChannel, QueryParams);
 
-	UObject* const NewInteractable = bHit ? URafInteractionLibrary::FindInteractable(Hit.GetComponent()) : nullptr;
+	UObject* NewInteractable = bHit ? URafInteractionLibrary::FindInteractable(Hit.GetComponent()) : nullptr;
 
 	FRafInteractionPrompt NewPrompt;
 	bool bNewCanInteract = false;
@@ -202,6 +208,14 @@ void URafInteractorComponent::UpdateFocus()
 	{
 		NewPrompt = IRafInteractable::Execute_GetInteractionPrompt(NewInteractable, this);
 		bNewCanInteract = IRafInteractable::Execute_CanInteract(NewInteractable, this);
+
+		// an empty prompt hides the interactable: no prompt, no outline, and Interact does nothing
+		if (NewPrompt.ActionText.IsEmpty())
+		{
+			NewInteractable = nullptr;
+			NewPrompt = FRafInteractionPrompt();
+			bNewCanInteract = false;
+		}
 	}
 
 #if ENABLE_DRAW_DEBUG

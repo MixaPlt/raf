@@ -52,6 +52,7 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 - **Biomes:** depth zones, biomes and terrain surfaces. For anything that depends on depth or biome.
 - **Save:** the host's world save. For state that should survive a reload, and renames.
 - **Water:** air volumes, where water is, and swimming in it. For anything in water or in air, flooding, and character movement in water.
+- **Climbing:** ladders and climbing them. For ladders, custom movement modes, and movement state that client and server must predict together.
 
 ## Building and testing
 

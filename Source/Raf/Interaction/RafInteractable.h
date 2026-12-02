@@ -42,7 +42,9 @@ class URafInteractable : public UInterface
  *  Where each function runs:
  *  - CanInteract: on the local player's machine to grey out the prompt, and on the server before Interact.
  *    Read only replicated state so both agree. The generated default returns false, so override it.
- *  - GetInteractionPrompt: on the local player's machine.
+ *  - GetInteractionPrompt: on the local player's machine. An empty prompt hides the interactable.
+ *  - InteractLocally: on the local player's machine when the player presses Interact. Returning true handles the
+ *    press there, and nothing goes to the server's Interact. The generated default returns false.
  *  - Interact: on the server only. Change replicated state here; every machine reacts to it.
  *  - BeginFocus / EndFocus: on the local player's machine. Cosmetic only, for example a highlight.
  *
@@ -59,9 +61,13 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")
 	bool CanInteract(URafInteractorComponent* Interactor) const;
 
-	/** Returns the prompt shown on the HUD while a local player looks at this interactable */
+	/** Returns the prompt shown on the HUD while a local player looks at this interactable. An empty one hides it: no prompt, no outline, no interaction. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")
 	FRafInteractionPrompt GetInteractionPrompt(URafInteractorComponent* Interactor) const;
+
+	/** Called on the local player's machine when the player presses Interact on this. Return true to handle the press here instead of on the server, as a ladder does: getting on is part of the character's predicted movement. */
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")
+	bool InteractLocally(URafInteractorComponent* Interactor);
 
 	/** Performs the interaction. Called on the server only. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")

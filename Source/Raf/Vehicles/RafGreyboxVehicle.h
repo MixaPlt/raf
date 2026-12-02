@@ -9,13 +9,14 @@ class UPointLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class URafAirVolumeComponent;
+class URafLadderComponent;
 class URafToggleInteractableComponent;
 class URafVehicleTestMotionComponent;
 
 /**
  *  Ready-to-place test vehicle: a closed room with a sliding door at the back, floating like a
  *  submarine and moved around by a test motion component. Built from engine cubes, so it needs no assets.
- *  Players open and close the door through the interaction system.
+ *  Players open and close the door through the interaction system, and climb a ladder onto a shelf in the front left corner.
  *  Its hull is a box sized in code: the constructor swaps the base class's static mesh hull for a UBoxComponent.
  *  BP_GreyboxVehicle (Content/Vehicles) mounts four BP_Thruster engines, each with its own switch, and turns the test
  *  motion's drift off, keeping only its self-righting.
@@ -41,6 +42,14 @@ class ARafGreyboxVehicle : public ARafVehicle
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafToggleInteractableComponent> DoorToggle;
 
+	/** Box over the ladder that interaction traces hit, since the rungs have no collision */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UBoxComponent> LadderVolume;
+
+	/** The ladder up to the shelf, at its foot */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafLadderComponent> Ladder;
+
 	/** The room's air. Outside it is water, in a level with a world generator. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafAirVolumeComponent> AirVolume;
@@ -49,7 +58,7 @@ class ARafGreyboxVehicle : public ARafVehicle
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UBoxComponent> AirVolumeBox;
 
-	/** Floor, walls, roof and door: visible, and the collision characters walk on */
+	/** Floor, walls, roof, door, shelf and ladder: visible, and apart from the ladder the collision characters walk on */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
 

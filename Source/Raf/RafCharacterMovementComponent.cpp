@@ -1,4 +1,8 @@
 #include "RafCharacterMovementComponent.h"
+#include "Raf.h"
+#include "RafInteractionLibrary.h"
+#include "RafInteractorComponent.h"
+#include "RafLadderComponent.h"
 #include "RafVehicle.h"
 #include "RafWaterSubsystem.h"
 #include "Components/CapsuleComponent.h"
@@ -17,6 +21,15 @@ namespace RafCharacterMovementPrivate
 		false,
 		TEXT("Draws, from this machine's state, which vehicle each character rides, its movement base and how far it stays based in the air, the velocity the vehicle would hand a rider who leaves, and each ridden hull's center of mass."));
 
+	/** How far from its ladder's line a climber counts as on it, and climbs instead of moving onto it */
+	constexpr float OnLadderTolerance = 2.0f;
+
+	/** How close to an end of the ladder counts as there */
+	constexpr float LadderEndTolerance = 1.0f;
+
+	/** How close to the landing's spot counts as arrived, for a climber getting off at the top */
+	constexpr float ClimbOffArriveTolerance = 0.5f;
+
 	/** Returns the character's net role as a word, so each window's drawing tells authority, owner and proxy apart */
 	const TCHAR* GetRoleName(ENetRole Role)
 	{
@@ -27,6 +40,400 @@ namespace RafCharacterMovementPrivate
 		case ROLE_SimulatedProxy: return TEXT("simulated");
 		default: return TEXT("none");
 		}
+	}
+
+	/** Reads or writes a ladder in a move or a move's response: one bit when there's none, which is nearly always */
+	void SerializeLadder(FArchive& Ar, TWeakObjectPtr<URafLadderComponent>& Ladder)
+	{
+		bool bHasLadder = Ar.IsSaving() && Ladder.IsValid();
+		Ar.SerializeBits(&bHasLadder, 1);
+
+		// the network archive turns the object into a reference the other machine resolves, through the package map
+		UObject* Object = bHasLadder && Ar.IsSaving() ? Ladder.Get() : nullptr;
+		if (bHasLadder)
+		{
+			Ar << Object;
+		}
+
+		if (Ar.IsLoading())
+		{
+			Ladder = Cast<URafLadderComponent>(Object);
+		}
+	}
+}
+
+/** A client's saved move, which also remembers the ladder the player asked to get on in it */
+class FRafSavedMove : public FSavedMove_Character
+{
+public:
+
+	/** Ladder the player asked to get on in this move, or null */
+	TWeakObjectPtr<URafLadderComponent> ClimbRequest;
+
+	virtual void Clear() override
+	{
+		FSavedMove_Character::Clear();
+		ClimbRequest.Reset();
+	}
+
+	virtual void SetMoveFor(ACharacter* Character, float InDeltaTime, FVector const& NewAccel, FNetworkPredictionData_Client_Character& ClientData) override
+	{
+		FSavedMove_Character::SetMoveFor(Character, InDeltaTime, NewAccel, ClientData);
+
+		const URafCharacterMovementComponent* const Movement = Character ? Cast<URafCharacterMovementComponent>(Character->GetCharacterMovement()) : nullptr;
+		ClimbRequest = Movement ? Movement->ClimbRequest : nullptr;
+	}
+
+	virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const override
+	{
+		// combining keeps only the newer move's data, which would drop a request
+		return !ClimbRequest.IsValid() && !static_cast<const FRafSavedMove&>(*NewMove).ClimbRequest.IsValid()
+			&& FSavedMove_Character::CanCombineWith(NewMove, InCharacter, MaxDelta);
+	}
+
+	virtual bool IsImportantMove(const FSavedMovePtr& LastAckedMove) const override
+	{
+		// later packets carry the oldest important move the server hasn't acknowledged again, so a lost packet loses a
+		// request only while an earlier change is still waiting
+		return ClimbRequest.IsValid() || FSavedMove_Character::IsImportantMove(LastAckedMove);
+	}
+};
+
+/** A client's prediction data, which saves moves as FRafSavedMove */
+class FRafNetworkPredictionData_Client : public FNetworkPredictionData_Client_Character
+{
+public:
+
+	explicit FRafNetworkPredictionData_Client(const UCharacterMovementComponent& ClientMovement)
+		: FNetworkPredictionData_Client_Character(ClientMovement)
+	{
+	}
+
+	virtual FSavedMovePtr AllocateNewMove() override
+	{
+		return FSavedMovePtr(new FRafSavedMove());
+	}
+};
+
+void FRafCharacterNetworkMoveData::ClientFillNetworkMoveData(const FSavedMove_Character& ClientMove, ENetworkMoveType MoveType)
+{
+	FCharacterNetworkMoveData::ClientFillNetworkMoveData(ClientMove, MoveType);
+
+	ClimbRequest = static_cast<const FRafSavedMove&>(ClientMove).ClimbRequest;
+}
+
+bool FRafCharacterNetworkMoveData::Serialize(UCharacterMovementComponent& CharacterMovement, FArchive& Ar, UPackageMap* PackageMap, ENetworkMoveType MoveType)
+{
+	FCharacterNetworkMoveData::Serialize(CharacterMovement, Ar, PackageMap, MoveType);
+
+	RafCharacterMovementPrivate::SerializeLadder(Ar, ClimbRequest);
+	return !Ar.IsError();
+}
+
+FRafCharacterNetworkMoveDataContainer::FRafCharacterNetworkMoveDataContainer()
+{
+	NewMoveData = &RafMoveData[0];
+	PendingMoveData = &RafMoveData[1];
+	OldMoveData = &RafMoveData[2];
+}
+
+void FRafCharacterMoveResponseDataContainer::ServerFillResponseData(const UCharacterMovementComponent& CharacterMovement, const FClientAdjustment& PendingAdjustment)
+{
+	FCharacterMoveResponseDataContainer::ServerFillResponseData(CharacterMovement, PendingAdjustment);
+
+	ClimbingLadder = static_cast<const URafCharacterMovementComponent&>(CharacterMovement).GetClimbingLadder();
+}
+
+bool FRafCharacterMoveResponseDataContainer::Serialize(UCharacterMovementComponent& CharacterMovement, FArchive& Ar, UPackageMap* PackageMap)
+{
+	if (!FCharacterMoveResponseDataContainer::Serialize(CharacterMovement, Ar, PackageMap))
+	{
+		return false;
+	}
+
+	// only corrections set the client's state
+	if (IsCorrection())
+	{
+		RafCharacterMovementPrivate::SerializeLadder(Ar, ClimbingLadder);
+	}
+	return !Ar.IsError();
+}
+
+URafCharacterMovementComponent::URafCharacterMovementComponent(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	SetNetworkMoveDataContainer(RafMoveDataContainer);
+	SetMoveResponseDataContainer(RafMoveResponseDataContainer);
+}
+
+bool URafCharacterMovementComponent::IsClimbing() const
+{
+	return MovementMode == MOVE_Custom
+		&& (CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::Climbing) || CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::ClimbingOff));
+}
+
+URafLadderComponent* URafCharacterMovementComponent::GetClimbingLadder() const
+{
+	return IsClimbing() ? ClimbingLadder.Get() : nullptr;
+}
+
+bool URafCharacterMovementComponent::CanStartClimbing() const
+{
+	return IsMovingOnGround() || IsFalling() || IsSwimming();
+}
+
+void URafCharacterMovementComponent::RequestClimb(URafLadderComponent* Ladder)
+{
+	ClimbRequest = Ladder;
+}
+
+bool URafCharacterMovementComponent::CanGetOn(URafLadderComponent& Ladder) const
+{
+	if (!CharacterOwner || !Ladder.IsInteractionEnabled() || !CanStartClimbing())
+	{
+		return false;
+	}
+
+	// the reach an interaction gets on the server, so a client that got on a ladder it saw within reach gets on in the
+	// server's copy of the move too
+	const URafInteractorComponent* const Interactor = CharacterOwner->FindComponentByClass<URafInteractorComponent>();
+	if (!Interactor)
+	{
+		return false;
+	}
+
+	const double Distance = URafInteractionLibrary::GetDistanceToInteractable(&Ladder, CharacterOwner->GetPawnViewLocation());
+	return Distance <= Interactor->InteractionDistance + Interactor->ServerDistanceTolerance;
+}
+
+FNetworkPredictionData_Client* URafCharacterMovementComponent::GetPredictionData_Client() const
+{
+	if (!ClientPredictionData)
+	{
+		URafCharacterMovementComponent* const MutableThis = const_cast<URafCharacterMovementComponent*>(this);
+		MutableThis->ClientPredictionData = new FRafNetworkPredictionData_Client(*this);
+	}
+	return ClientPredictionData;
+}
+
+void URafCharacterMovementComponent::MoveAutonomous(float ClientTimeStamp, float DeltaTime, uint8 CompressedFlags, const FVector& NewAccel)
+{
+	// the ladder asked for in this move: on the server from the client's move, in a client's replay from its saved move
+	if (const FCharacterNetworkMoveData* const MoveData = GetCurrentNetworkMoveData())
+	{
+		ClimbRequest = static_cast<const FRafCharacterNetworkMoveData*>(MoveData)->ClimbRequest;
+	}
+
+	Super::MoveAutonomous(ClientTimeStamp, DeltaTime, CompressedFlags, NewAccel);
+}
+
+bool URafCharacterMovementComponent::ClientUpdatePositionAfterServerUpdate()
+{
+	// the replay sets and clears ClimbRequest move by move. A press still waiting for this frame's move must survive it,
+	// as the engine keeps the jump press
+	const TWeakObjectPtr<URafLadderComponent> PendingRequest = ClimbRequest;
+	const bool bResult = Super::ClientUpdatePositionAfterServerUpdate();
+	ClimbRequest = PendingRequest;
+	return bResult;
+}
+
+void URafCharacterMovementComponent::OnClientCorrectionReceived(FNetworkPredictionData_Client_Character& ClientData, float TimeStamp, FVector NewLocation, FVector NewVelocity, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode, FVector ServerGravityDirection)
+{
+	Super::OnClientCorrectionReceived(ClientData, TimeStamp, NewLocation, NewVelocity, NewMovementBaseInterfaceData, NewBaseBoneName, bHasBase, bBaseRelativePosition, ServerMovementMode, ServerGravityDirection);
+
+	// a correction names the ladder the server's copy climbs. Here, once the engine has accepted the correction and before
+	// it applies the corrected mode and replays the moves since, which climb that ladder
+	ClimbingLadder = static_cast<const FRafCharacterMoveResponseDataContainer&>(GetMoveResponseDataContainer()).ClimbingLadder;
+}
+
+void URafCharacterMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
+
+	if (!IsClimbing())
+	{
+		ClimbingLadder.Reset();
+		return;
+	}
+
+	// entering a custom mode cleared the base. A climber moves with what its ladder is attached to. Simulated proxies
+	// have no ladder: they take the base the server sent, which replication sends again only when it changes
+	if (const URafLadderComponent* const Ladder = ClimbingLadder.Get())
+	{
+		UpdateClimbBase(*Ladder);
+	}
+	else if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy)
+	{
+		const FBasedMovementInfo& ReplicatedBase = CharacterOwner->GetReplicatedBasedMovement();
+		FMovementBaseInterfaceData BaseData = MovementBaseUtility::GetMovementBaseDataFromPhysicsOwner(ReplicatedBase.MovementBaseInterfaceData.PhysicsObjectOwner.Get());
+		if (BaseData.IsValid())
+		{
+			SetBase(&BaseData, ReplicatedBase.BoneName);
+		}
+	}
+}
+
+void URafCharacterMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
+{
+	if (!IsClimbing() || !CharacterOwner)
+	{
+		Super::PhysCustom(DeltaTime, Iterations);
+		return;
+	}
+
+	// simulated proxies have no ladder and no input. They carry on with the replicated velocity between updates, as the
+	// engine's modes do
+	if (CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy)
+	{
+		const FVector Delta = Velocity * DeltaTime;
+		FHitResult Hit;
+		SafeMoveUpdatedComponent(Delta, UpdatedComponent->GetComponentQuat(), true, Hit);
+		if (Hit.IsValidBlockingHit())
+		{
+			SlideAlongSurface(Delta, 1.0f - Hit.Time, Hit.Normal, Hit, true);
+		}
+		return;
+	}
+
+	if (DeltaTime < MIN_TICK_TIME)
+	{
+		return;
+	}
+
+	// the ladder can go with its vehicle: fall, with whatever velocity the vehicle handed over
+	const URafLadderComponent* const Ladder = ClimbingLadder.Get();
+	if (!Ladder)
+	{
+		ContinueIn(MOVE_Falling, DeltaTime, Iterations);
+		return;
+	}
+
+	UpdateClimbBase(*Ladder);
+
+	if (CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::ClimbingOff))
+	{
+		PhysClimbingOff(*Ladder, DeltaTime);
+	}
+	else
+	{
+		PhysClimbing(*Ladder, DeltaTime, Iterations);
+	}
+}
+
+void URafCharacterMovementComponent::PhysClimbing(const URafLadderComponent& Ladder, float DeltaTime, int32 Iterations)
+{
+	using namespace RafCharacterMovementPrivate;
+
+	// where the feet are along the ladder, and whether the character is on its line yet or still moving onto it
+	const float HalfHeight = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector Up = Ladder.GetUpVector();
+	const FVector Location = UpdatedComponent->GetComponentLocation();
+	const FVector FromFoot = Location - Ladder.GetClimbLocation(0.0f, HalfHeight);
+	const float FeetHeight = FVector::DotProduct(FromFoot, Up);
+	const bool bOnLadder = (FromFoot - Up * FeetHeight).SizeSquared() <= FMath::Square(OnLadderTolerance);
+	const float Input = GetClimbInput();
+
+	// up past the top gets off onto the landing, and down at the foot onto the floor
+	if (bOnLadder && Input > 0.0f && FeetHeight >= Ladder.Height - LadderEndTolerance && CanClimbOffTop(Ladder))
+	{
+		SetMovementMode(MOVE_Custom, static_cast<uint8>(ERafCustomMovementMode::ClimbingOff));
+		StartNewPhysics(DeltaTime, Iterations + 1);
+		return;
+	}
+	if (bOnLadder && Input < 0.0f && FeetHeight <= LadderEndTolerance)
+	{
+		Velocity = FVector::ZeroVector;
+		ContinueIn(MOVE_Walking, DeltaTime, Iterations);
+		return;
+	}
+
+	// climbing waits until the character is on the ladder: one who got on from the landing at the top would otherwise
+	// climb down into it
+	const float TargetHeight = FMath::Clamp(FeetHeight + (bOnLadder ? Input * ClimbSpeed * DeltaTime : 0.0f), 0.0f, Ladder.Height);
+	const FVector ToTarget = Ladder.GetClimbLocation(TargetHeight, HalfHeight) - Location;
+	const FVector Delta = bOnLadder ? ToTarget : ToTarget.GetClampedToMaxSize(ClimbOnSpeed * DeltaTime);
+
+	FHitResult Hit;
+	SafeMoveUpdatedComponent(Delta, UpdatedComponent->GetComponentQuat(), true, Hit);
+	if (Hit.IsValidBlockingHit())
+	{
+		// climbing down onto a floor above the foot gets off there
+		if (bOnLadder && Input < 0.0f && IsWalkable(Hit))
+		{
+			Velocity = FVector::ZeroVector;
+			ContinueIn(MOVE_Walking, DeltaTime * (1.0f - Hit.Time), Iterations);
+			return;
+		}
+		SlideAlongSurface(Delta, 1.0f - Hit.Time, Hit.Normal, Hit, true);
+	}
+
+	// for animation, and for simulated proxies, which carry on with it between updates
+	Velocity = (UpdatedComponent->GetComponentLocation() - Location) / DeltaTime;
+}
+
+void URafCharacterMovementComponent::PhysClimbingOff(const URafLadderComponent& Ladder, float DeltaTime)
+{
+	using namespace RafCharacterMovementPrivate;
+
+	// straight up until the feet clear the landing's edge, then across onto it. A glide, never a jump to the spot (the
+	// user's call), worked out from the ladder each move, so it follows a moving vehicle and a replay takes the same path
+	const FVector Location = UpdatedComponent->GetComponentLocation();
+	const FVector Exit = Ladder.GetTopExitLocation(CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	const FVector Up = Ladder.GetUpVector();
+	const float Rise = FVector::DotProduct(Exit - Location, Up);
+	const FVector ToGo = Rise > ClimbOffArriveTolerance ? Up * Rise : Exit - Location;
+	const FVector Delta = ToGo.GetClampedToMaxSize(ClimbOffSpeed * DeltaTime);
+
+	FHitResult Hit;
+	SafeMoveUpdatedComponent(Delta, UpdatedComponent->GetComponentQuat(), true, Hit);
+	if (Hit.IsValidBlockingHit())
+	{
+		SlideAlongSurface(Delta, 1.0f - Hit.Time, Hit.Normal, Hit, true);
+	}
+
+	const FVector NewLocation = UpdatedComponent->GetComponentLocation();
+	Velocity = (NewLocation - Location) / DeltaTime;
+
+	// on the landing: walk from here
+	if (FVector::DistSquared(NewLocation, Exit) <= FMath::Square(ClimbOffArriveTolerance))
+	{
+		Velocity = FVector::ZeroVector;
+		SetMovementMode(MOVE_Walking);
+	}
+}
+
+float URafCharacterMovementComponent::GetClimbInput() const
+{
+	const float MaxAccel = GetMaxAcceleration();
+	return MaxAccel > UE_KINDA_SMALL_NUMBER ? FMath::Clamp(FVector::DotProduct(Acceleration, -GetGravityDirection()) / MaxAccel, -1.0f, 1.0f) : 0.0f;
+}
+
+bool URafCharacterMovementComponent::CanClimbOffTop(const URafLadderComponent& Ladder) const
+{
+	const FVector Exit = Ladder.GetTopExitLocation(CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	return !OverlapTest(Exit, UpdatedComponent->GetComponentQuat(), UpdatedComponent->GetCollisionObjectType(), GetPawnCapsuleCollisionShape(SHRINK_None), CharacterOwner);
+}
+
+void URafCharacterMovementComponent::ContinueIn(EMovementMode Mode, float DeltaTime, int32 Iterations)
+{
+	// the climbing input means nothing off the ladder, and on a moving base the server's copy of it leans a little
+	// sideways, since the hull's turn differs between machines: kept, it would make the rest of the move differ
+	Acceleration = FVector::ZeroVector;
+	SetMovementMode(Mode);
+	StartNewPhysics(DeltaTime, Iterations + 1);
+}
+
+void URafCharacterMovementComponent::UpdateClimbBase(const URafLadderComponent& Ladder)
+{
+	// SetBase swaps a vehicle's part for its hull, so compare with what it would set, or this sets it every move
+	UPrimitiveComponent* const LadderBase = Ladder.GetClimbBase();
+	const ARafVehicle* const Vehicle = ARafVehicle::FindVehicleOf(LadderBase);
+	const UObject* const ExpectedBase = Vehicle && Vehicle->GetHull() ? Vehicle->GetHull() : LadderBase;
+
+	if (GetMovementBaseObject() != ExpectedBase)
+	{
+		FMovementBaseInterfaceData BaseData = LadderBase ? FMovementBaseInterfaceData(LadderBase) : FMovementBaseInterfaceData();
+		SetBase(&BaseData);
 	}
 }
 
@@ -74,6 +481,10 @@ void URafCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick T
 	if (RafCharacterMovementPrivate::CVarDebugVehicles.GetValueOnGameThread())
 	{
 		DrawRidingDebug();
+	}
+	if (URafLadderComponent::IsDebugDrawEnabled())
+	{
+		DrawClimbingDebug();
 	}
 #endif
 }
@@ -239,6 +650,41 @@ void URafCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 {
 	Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
 
+	// ladders, inside the move, so the server and the owning client get on and let go in the same one. Simulated proxies
+	// take the replicated mode
+	if (CharacterOwner && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy)
+	{
+		// Jump lets go with a push away from the ladder. Here, because the move clears the press before its physics runs;
+		// the velocity before the mode, since falling adds the base's velocity for a character that rides nothing. The
+		// climbing input goes, as in ContinueIn
+		if (IsClimbing() && CharacterOwner->bPressedJump)
+		{
+			const URafLadderComponent* const Ladder = ClimbingLadder.Get();
+			Velocity = Ladder ? Ladder->GetForwardVector() * ClimbLetGoSpeed : FVector::ZeroVector;
+			Acceleration = FVector::ZeroVector;
+			SetMovementMode(MOVE_Falling);
+		}
+
+		// getting on, in the move after the press. The server takes the ladder from the client's copy of this move
+		URafLadderComponent* const Ladder = ClimbRequest.Get();
+		ClimbRequest.Reset();
+		if (Ladder)
+		{
+			if (CanGetOn(*Ladder))
+			{
+				// the ladder before the mode, whose change bases the climber on what the ladder is attached to. Climbing
+				// moves set the velocity, so getting on starts from rest
+				ClimbingLadder = Ladder;
+				Velocity = FVector::ZeroVector;
+				SetMovementMode(MOVE_Custom, static_cast<uint8>(ERafCustomMovementMode::Climbing));
+			}
+			else if (CharacterOwner->HasAuthority())
+			{
+				UE_LOG(LogRaf, Log, TEXT("Climbing: %s can't get on %s (movement mode %s)"), *CharacterOwner->GetName(), *Ladder->GetName(), *GetMovementName());
+			}
+		}
+	}
+
 	// the engine starts a walking or falling character swimming only when its capsule enters a placed water volume, and
 	// Raf's water has no shape. Inside the move, so the server and the owning client switch on the same one. Simulated
 	// proxies take the replicated mode
@@ -254,6 +700,13 @@ void URafCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 
 FRotator URafCharacterMovementComponent::ComputeOrientToMovementRotation(const FRotator& CurrentRotation, float DeltaTime, FRotator& DeltaRotation) const
 {
+	// a climber faces the ladder, upright
+	if (const URafLadderComponent* const Ladder = GetClimbingLadder())
+	{
+		const FVector Facing = ProjectToGravityFloor(-Ladder->GetForwardVector());
+		return Facing.SizeSquared() < UE_KINDA_SMALL_NUMBER ? CurrentRotation : Facing.Rotation();
+	}
+
 	// a swimmer stays upright, and acceleration straight up or down has no heading: the engine would turn it to face +X
 	if (IsSwimming() && Acceleration.SizeSquared() >= UE_KINDA_SMALL_NUMBER)
 	{
@@ -273,6 +726,31 @@ void URafCharacterMovementComponent::CaptureOwnSettings()
 	bOwnStayBasedInAir = bStayBasedInAir;
 	OwnStayBasedInAirHeight = StayBasedInAirHeight;
 	bCapturedOwnSettings = true;
+}
+
+void URafCharacterMovementComponent::DrawClimbingDebug() const
+{
+#if ENABLE_DRAW_DEBUG
+	const ACharacter* const Character = CharacterOwner;
+	if (!Character || !IsClimbing())
+	{
+		return;
+	}
+
+	// each window labels climbers from its own state: simulated proxies have no ladder, only the mode
+	const URafLadderComponent* const Ladder = GetClimbingLadder();
+	const FVector Location = Character->GetActorLocation();
+	const float HalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const TCHAR* const Mode = CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::ClimbingOff) ? TEXT("getting off") : TEXT("climbing");
+	const FString Label = FString::Printf(TEXT("%s: %s, ladder %s"), RafCharacterMovementPrivate::GetRoleName(Character->GetLocalRole()), Mode, *GetNameSafe(Ladder));
+
+	// above raf.Vehicles.Debug's and raf.Water.Debug's labels, so all three can be on
+	DrawDebugString(GetWorld(), Location + FVector(0.0, 0.0, HalfHeight + 80.0), Label, nullptr, FColor::Orange, 0.0f, true);
+	if (Ladder)
+	{
+		DrawDebugLine(GetWorld(), Location, Ladder->GetComponentLocation(), FColor::Orange, false, -1.0f, 0, 1.0f);
+	}
+#endif
 }
 
 void URafCharacterMovementComponent::DrawRidingDebug() const

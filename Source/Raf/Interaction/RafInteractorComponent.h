@@ -36,7 +36,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRafInteractionFocusChangedSignature
  *  keeps track of the focused interactable, and broadcasts OnFocusChanged for the HUD prompt.
  *  Interact() sends the focused interactable to the server, which checks reach and availability
  *  before calling IRafInteractable::Interact. Interactables change replicated state, and every
- *  machine reacts to it.
+ *  machine reacts to it. An interactable whose InteractLocally returns true handles the press on
+ *  the local player's machine instead.
  *
  *  The component replicates so it can send server RPCs. It only ticks while a local player controls the pawn.
  */

@@ -1,0 +1,18 @@
+---
+paths:
+  - "Source/Raf/Climbing/**"
+  - "Source/Raf/RafCharacterMovementComponent.*"
+  - "Source/Raf/RafCharacter.*"
+  - "Source/Raf/Interaction/RafInteractable.h"
+  - "Source/Raf/Interaction/RafInteractorComponent.*"
+  - "Source/Raf/Vehicles/RafGreyboxVehicle.*"
+---
+
+# Climbing
+
+- **The user's calls (2026-12-02):** getting on a ladder is an interaction. Forward climbs up and back climbs down, wherever the camera looks; sideways does nothing. Players get off past the top, gliding onto the landing (never jumping there), at the foot onto the floor, or with Jump, which pushes them a little away. A climber sees no ladder prompt or outline at all. The test ladder is built into `ARafGreyboxVehicle` in C++, up to a shelf.
+- **A ladder** is a `URafLadderComponent` (an interactable) at the ladder's foot, X out toward the climber and Z up, usually under an `InteractionVolume` box over rungs with no collision. Its actor replicates, so the server and clients can name it.
+- **Climbing** is `MOVE_Custom` with `ERafCustomMovementMode::Climbing`, then `ClimbingOff` onto the landing, in `URafCharacterMovementComponent`. Each move works its path out from the ladder's current place, never toward a fixed world point, so it follows a vehicle. No root motion sources, which aim at world points, and no `MOVE_Flying`, which drops the base.
+- **Everything is predicted:** the press calls the ladder's `InteractLocally`, the next move gets on and carries the ladder in its move data, the server gets on in the same move after checking reach, and corrections carry the server's ladder back. Ladder state changes only inside moves (`UpdateCharacterStateBeforeMovement`, the `Phys` functions), never from an RPC.
+- **Animation:** `ABP_Unarmed` turns foot IK off in custom movement modes (`FootIKAlpha`), or its traces pull a climber's body down to the floor near the foot. A new custom mode that keeps feet on the ground would need its own rule there.
+- **Engine behaviour to keep in mind:** entering a custom mode clears the base, so climbing sets it again (and `SetBase` swaps vehicle parts for the hull, so compare with the hull). The move clears the jump press before its physics, so Jump is handled in `UpdateCharacterStateBeforeMovement`. Simulated proxies run `PhysCustom` too (through `MoveSmooth`), without a ladder, so they move by the replicated velocity, which climbing moves set to the real motion.
