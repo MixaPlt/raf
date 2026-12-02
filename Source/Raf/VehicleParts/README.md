@@ -46,7 +46,7 @@ BP_DuctedThruster (ARafVehicleAttachment, Content/VehicleParts)
    └─ ThrustDirection Arrow, editor only
 ```
 
-The models' sources are in `SourceArt/VehicleParts/`.
+The ducted thruster's meshes and materials are in `Content/VehicleParts/DuctedThruster/`, and the models' sources in `SourceArt/VehicleParts/`.
 
 - **An attachment is an actor (the user's call),** a Blueprint based on `RafVehicleAttachment`, holding its parts, meshes and switch. Each attachment type gets one Blueprint, which any vehicle can mount.
 - **A mount is a Child Actor component** under the vehicle's hull. Set its Child Actor Class to the attachment and tick **Set Owner**.

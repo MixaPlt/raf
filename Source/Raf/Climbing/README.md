@@ -78,6 +78,8 @@ Climbers play the idle animation for now. `ABP_Unarmed`'s `UpdateSwimming` sets 
 3. Move the Raf Ladder to the ladder's foot, X pointing out toward the climber, and set **Height** to the landing's height above the foot.
 4. In PIE, turn on `raf.Climbing.Debug` and check that the green capsule stands on the landing.
 
+For a leaning ladder, pitch the Raf Ladder so Z runs up the ladder (`BP_ResearchSub`'s leans back 11.3°). At a landing the green capsule then sits lower, by about `TopExitDistance` × sin(lean), so raise **Height** until it clears the landing.
+
 Aboard a vehicle, the box and meshes need the presets in the Vehicles README; the box's `InteractionVolume` is query-only, so it doesn't weld into the hull. A ladder in an attachment mounted with a Child Actor component works the same way.
 
 ## Testing
@@ -89,6 +91,8 @@ Aboard a vehicle, the box and meshes need the presets in the Vehicles README; th
 4. **Jump:** get on, climb halfway and press Jump: it drops off, pushed away from the ladder.
 5. **Aboard a moving vehicle:** start an engine (see the VehicleParts README) and repeat 1 to 4 in both windows. Climbers stay on the ladder while the vehicle moves and turns, in their own window and in the other.
 6. **Late joiner:** with the host on the ladder, a client that joins sees it there.
+
+`BP_ResearchSub` (in `Lvl_WorldGenTest`) has a leaning ladder up through its hatch: climbing out of the top leaves the climber swimming above the hatch, and a swimmer there gets on with Interact and climbs down into the cabin.
 
 With `NetEmulation.PktLag 100` and `p.NetShowCorrections 1`, getting on and off should draw no corrections.
 

@@ -198,7 +198,7 @@ Nothing new is saved. A player restored in water swims, so `URafSaveSubsystem` n
 
 Give each submarine segment and each room an air volume:
 1. Add a **Raf Air Volume** component under the vehicle's hull, or the structure's root.
-2. Under it, add a Box, Sphere or Capsule Collision component that fills the inside, and set its Collision Presets to `AirVolume`. For other shapes, use a static mesh with simple collision, the `AirVolume` preset and Hidden in Game ticked.
+2. Under it, add a Box, Sphere or Capsule Collision component that fills the inside, and set its Collision Presets to `AirVolume`. For other shapes, use a static mesh with simple collision, the `AirVolume` preset and **Visible** unticked, so it doesn't flicker against the walls in the editor.
 
 In a level with a world generator, a segment or room without one is full of water.
 
@@ -208,7 +208,7 @@ Flooding will rely on these rules, so they hold from the first volume:
 3. **Neighbouring volumes' shapes touch or overlap** where players pass between them. A gap is water.
 4. **A shape counts only under a Raf Air Volume.** The preset alone does nothing.
 5. **Name the component for its space** (`AirVolume` in a single room, `AirVolume_Bridge` in a submarine). Its name will key its saved state, so from the day volumes save anything, a rename loses that state.
-6. **A static mesh shape** needs simple collision and Hidden in Game.
+6. **A static mesh shape** needs simple collision and **Visible** unticked.
 
 A new pawn swims like players if it derives from `ARafCharacter`. Otherwise it needs `URafCharacterMovementComponent`, swapped in as for riding (`Source/Raf/Vehicles/README.md`), and what `ARafCharacter` adds: Braking Deceleration Swimming, `DoMove` and `DoSwimVertical`.
 

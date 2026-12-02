@@ -31,6 +31,7 @@ The `blender` server is MCP for Blender (`uvx blender-mcp`), driving the user's 
 - **Scale:** model in metres at real size with the scene's unit scale at 1.0, and keep the FBX exporter's default scale: 1 m arrives as 100 cm.
 - **Axes:** Blender's +X arrives as Unreal's +X (forward) and +Y as -Y, so face a mesh's front along +X.
 - **Pivot:** Blender's world origin becomes the mesh's pivot, since Unreal bakes object transforms into the mesh.
+- **Normals:** Unreal draws only the front of a face, and Blender's viewport shows both, so an inside-out part looks fine until import. Reverse the faces of a part mirrored in a script, and before export check that every closed part has a positive signed volume.
 - **Moving parts** (rotor, hatch, lever) turn about their pivot: put the axis or hinge at the origin, and keep the model's other meshes on that origin so they sit at zero offset in the Blueprint.
 - **Collision:** convex hulls named `UCX_SM_<Name>_00`, `_01`… in the same export become simple collision. Vehicle hulls need it (Vehicles rules), and so do attachment meshes, which players stand on: character movement sweeps against simple collision. Whether a moving part blocks players is the user's call.
-- **Import** through Unreal MCP into `Content/<System>/`; AGENTS.md's asset rules apply.
+- **Import** through Unreal MCP into the model's folder, `Content/<System>/<Model>/`; AGENTS.md's asset rules apply.

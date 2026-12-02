@@ -67,7 +67,7 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 
 ## Assets and Unreal MCP
 
-- **Names and places:** the usual prefixes (`BP_`, `WBP_`, `IA_`, `M_`, `SM_`) in `Content/<System>/`; input actions go in `Content/Input/Actions/`.
+- **Names and places:** the usual prefixes (`BP_`, `WBP_`, `IA_`, `M_`, `SM_`) in `Content/<System>/`; a model's meshes and materials go in a folder named after it beside its Blueprint (`Content/Vehicles/ResearchSub/`), and input actions in `Content/Input/Actions/`.
 - **No content paths in C++:** C++ bases are `UCLASS(abstract)`, and Blueprint subclasses set the assets (the rules files name the few exceptions).
 - **Levels:** the game starts on `/Game/Online/Lvl_MainMenu`; Host opens Game Map, `/Game/World/Lvl_WorldGenTest` (the user's call), where the editor starts too. The global game mode is `BP_ThirdPersonGameMode`.
 - **Unreal MCP** (`unreal-mcp`) works only while the editor runs its server. If it isn't connected, say so and give the user editor steps; don't ask them to start it for questions the code answers. How to call its tools: `.claude/skills/raf-unreal-mcp/SKILL.md`.
