@@ -59,6 +59,10 @@ The hull simulates on every machine, and the server's physics state (location, r
 - **The vehicle's own forces run on every machine.** Parts push each machine's copy of the hull from their replicated state (`Source/Raf/VehicleParts/README.md`), and the test motion's self-righting runs everywhere too. Between updates, a client's hull moves as the server's does, so there's little to correct. Forces that only the server applies, like the test motion's drift and delayed gravity, reach clients only through correction, a little late.
 - **Finer replicated movement.** Rotation replicates as 16-bit components, and location and velocities to one decimal. The engine's defaults step rotation by 1.4°, which is about 12 cm at 5 m from the center, and round angular velocity to whole degrees per second.
 
+**A joining client** loads the vehicle where the level places it. The server sends the hull's state to every new connection, moving or asleep, and the client steers its hull there within about a second. That's also how a world loaded from a save reaches clients.
+
+**`p.Resim.RewindBeforeAdvance=0`** (`[ConsoleVariables]` in `Config/DefaultEngine.ini`) is required while Physics Prediction is off. With 5.8's default of 1, clients take in received states only in the rewind callback, which Physics Prediction creates. Without it they never apply them: hulls agree only as far as the forces every machine runs, and a joining client keeps the vehicle at its level-placed transform.
+
 Epic recommends one replication mode for all physics objects that interact; item drops still use Default. Physics Prediction (Project Settings) and async physics are off, though Epic recommends them for the best Predictive Interpolation results.
 
 **Riders under latency.** The server checks a rider's position relative to the hull, so a client's hull lagging the server's costs nothing while riding. Boarding or leaving a moving vehicle is the exception: positions switch between world and hull space, the client's copy of the hull is about one round trip of movement away from the server's, and the server corrects the client by about hull speed × round trip (30 cm at 3 m/s and 100 ms). Only that client sees it, on its own character. PIE without network emulation has no lag and hides it.
@@ -119,7 +123,10 @@ For multiplayer, play as Listen Server with 2 players and compare the vehicle in
 - `raf.Vehicles.Debug 1` shows above each character, from that window's state, its net role, the vehicle it rides, its movement base, and how far it stays based in the air. For riders it adds an arrow for the velocity a jump-off would take (half a second of travel) and a point at the hull's center of mass.
 - `p.Chaos.DebugDraw.Enabled 1` with `p.Net.DebugDraw.ShowRepMode 1` marks where clients receive states: yellow for Predictive Interpolation, green for the old Default mode.
 - `np2.PredictiveInterpolation.DrawDebugTargets 1` draws the received targets large and the extrapolated ones small.
+- `p.Resim.RewindBeforeAdvance` in a window's console prints 0 if the config reached it.
 - For corrections, add lag (Editor Preferences > Level Editor > Play > Multiplayer Options > Enable Network Emulation, or `NetEmulation.PktLag 50` in each window) and `p.NetShowCorrections 1`, which draws a capsule where the server corrected a character.
+
+**Joining late.** Drive the vehicle away from where the level places it and stop the engines. Make the client leave and come back (`raf.Debug.ExecOn 1 disconnect`, then `raf.Debug.ExecOn 1 open 127.0.0.1:17777`): the client sees the vehicle where the host has it, within about a centimeter. Start an engine and both stay together. Then stop PIE and play again, so the world loads from its save: the client sees the vehicle at its saved place, not the level's.
 
 ## Not done yet
 

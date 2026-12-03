@@ -370,6 +370,7 @@ raf.Debug.ExecOn 0 raf.World.TestMegastructureState
 | --- | --- |
 | `p.Chaos.DebugDraw.Enabled 1` with `p.Net.DebugDraw.ShowRepMode 1` | Marks where clients receive a vehicle's physics states: yellow for Predictive Interpolation, green for the old Default mode. See `Source/Raf/Vehicles/README.md`. |
 | `np2.PredictiveInterpolation.DrawDebugTargets 1` | Draws the received physics targets large and the extrapolated ones small. |
+| `p.Resim.RewindBeforeAdvance` | Prints 0 when `Config/DefaultEngine.ini`'s setting is in effect; at 1, clients never apply a vehicle's replicated physics state. See `Source/Raf/Vehicles/README.md`. |
 | `p.NetShowCorrections 1` | Draws a capsule wherever the server corrected a character, and logs it to `LogNetPlayerMovement`. Use it with network emulation (`NetEmulation.PktLag 50`), since PIE has no lag otherwise. |
 | `ModelContextProtocol.StartServer` | Starts the Unreal MCP server in the editor, when Auto Start Server is off. |
 
