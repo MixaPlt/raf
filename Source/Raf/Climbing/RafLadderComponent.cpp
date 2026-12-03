@@ -2,35 +2,18 @@
 #include "RafCharacterMovementComponent.h"
 #include "RafInteractorComponent.h"
 #include "Components/PrimitiveComponent.h"
-#include "DrawDebugHelpers.h"
 #include "GameFramework/Character.h"
-#include "HAL/IConsoleManager.h"
-
-namespace RafLadderPrivate
-{
-	TAutoConsoleVariable<bool> CVarDebugClimbing(
-		TEXT("raf.Climbing.Debug"),
-		false,
-		TEXT("Draws, from this machine's state, each ladder's climbing line and top exit, and each climber's ladder and movement mode."));
-
-	/** Capsule the ladder drawing assumes: the player character's */
-	constexpr float DebugCapsuleHalfHeight = 96.0f;
-	constexpr float DebugCapsuleRadius = 42.0f;
-}
 
 URafLadderComponent::URafLadderComponent()
 {
 	PromptText = NSLOCTEXT("RafClimbing", "ClimbLadder", "climb ladder");
-
-#if ENABLE_DRAW_DEBUG
-	// only for raf.Climbing.Debug
-	PrimaryComponentTick.bCanEverTick = true;
-#endif
 }
 
-FVector URafLadderComponent::GetClimbLocation(float FeetHeight, float CapsuleHalfHeight) const
+FVector URafLadderComponent::GetClimbLocation(float FeetHeight, float CapsuleHalfHeight, float CapsuleRadius) const
 {
-	return GetComponentLocation() + GetForwardVector() * StandOffDistance + GetUpVector() * (FeetHeight + CapsuleHalfHeight);
+	// the capsule hangs just off the wall the ladder is on, so a climber of any width fits without scraping it
+	constexpr float Clearance = 3.0f;
+	return GetComponentLocation() + GetForwardVector() * (CapsuleRadius + Clearance) + GetUpVector() * (FeetHeight + CapsuleHalfHeight);
 }
 
 FVector URafLadderComponent::GetTopExitLocation(float CapsuleHalfHeight) const
@@ -50,11 +33,6 @@ UPrimitiveComponent* URafLadderComponent::GetClimbBase() const
 		}
 	}
 	return nullptr;
-}
-
-bool URafLadderComponent::IsDebugDrawEnabled()
-{
-	return RafLadderPrivate::CVarDebugClimbing.GetValueOnGameThread();
 }
 
 URafCharacterMovementComponent* URafLadderComponent::GetClimberMovement(const URafInteractorComponent* Interactor)
@@ -88,26 +66,4 @@ bool URafLadderComponent::InteractLocally_Implementation(URafInteractorComponent
 
 	Movement->RequestClimb(this);
 	return true;
-}
-
-void URafLadderComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
-{
-	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-
-#if ENABLE_DRAW_DEBUG
-	if (!IsDebugDrawEnabled())
-	{
-		return;
-	}
-
-	using namespace RafLadderPrivate;
-	const UWorld* const World = GetWorld();
-	const FVector Foot = GetComponentLocation();
-
-	// the ladder, the line climbers' capsule centers follow, and where they stand after getting off at the top
-	DrawDebugLine(World, Foot, Foot + GetUpVector() * Height, FColor::Orange, false, -1.0f, 0, 2.0f);
-	DrawDebugDirectionalArrow(World, Foot, Foot + GetForwardVector() * StandOffDistance, 10.0f, FColor::Orange, false, -1.0f, 0, 1.0f);
-	DrawDebugLine(World, GetClimbLocation(0.0f, DebugCapsuleHalfHeight), GetClimbLocation(Height, DebugCapsuleHalfHeight), FColor::Yellow, false, -1.0f, 0, 1.0f);
-	DrawDebugCapsule(World, GetTopExitLocation(DebugCapsuleHalfHeight), DebugCapsuleHalfHeight, DebugCapsuleRadius, FQuat::Identity, FColor::Green);
-#endif
 }

@@ -99,7 +99,7 @@ BP_ResearchSub (ARafVehicle)
 │  │  └─ LampRightLight
 │  ├─ Ladder         SM_ResearchSub_Ladder: cabin floor up to the hatch, NoCollision so it never blocks the hatch
 │  │  └─ LadderVolume  Box over the ladder, InteractionVolume
-│  │     └─ LadderClimb  Raf Ladder from the ladder's foot to its top, leaning back 11.3°
+│  │     └─ LadderClimb  Raf Ladder from the ladder's foot to its top, leaning back 11.3°, 6 cm toward the wall so climbers clear the hatch
 │  ├─ CabinAir       Raf Air Volume
 │  │  └─ CabinAirShape SM_ResearchSub_Air: convex cabin and window dome, AirVolume, Visible off
 │  ├─ LeftEngine     Child Actor: BP_DuctedThruster on the left pylon, Set Owner on
@@ -109,7 +109,7 @@ BP_ResearchSub (ARafVehicle)
 └─ Save
 ```
 
-The cabin is 2 m wide at the floor, 2.4 m at the waist, 2.1 m tall and 3 m long, with a glass dome at the front (`M_Sub_Glass`, translucent) and a hatch in the roof. The hatch opening is 1.08 m across for a 70 cm character capsule; the collar sits 1 cm inside the hull's hole so the two surfaces never overlap. Parts that may break or move later (the window, the lamps) are their own meshes on the sub's origin, or on their own pivot for the reused lamp; the rest is baked into the shell. The lamps glow through `M_Sub_Lamp`'s `Glow` parameter. Players climb the ladder out through the hatch (`Source/Raf/Climbing/README.md`) and stop just above the collar, in the water, where they swim. Its Raf Ladder runs straight from the foot to the top and ignores the bend. The climber's capsule clears the slanted back wall and the hatch's edges by about 2 cm, so after moving the ladder or the hatch, check the climb with `raf.Climbing.Debug`. `Lvl_WorldGenTest` has a sub next to the greybox.
+The cabin is 2 m wide at the floor, 2.4 m at the waist, 2.1 m tall and 3 m long, with a glass dome at the front (`M_Sub_Glass`, translucent) and a hatch in the roof. The hatch opening is 1.08 m across for a 70 cm character capsule; the collar sits 1 cm inside the hull's hole so the two surfaces never overlap. Parts that may break or move later (the window, the lamps) are their own meshes on the sub's origin, or on their own pivot for the reused lamp; the rest is baked into the shell. The lamps glow through `M_Sub_Lamp`'s `Glow` parameter. Players climb the ladder out through the hatch (`Source/Raf/Climbing/README.md`) and stop just above the collar, in the water, where they swim. Its Raf Ladder runs straight from the foot to the top and ignores the bend. The climber's capsule clears the slanted back wall and the hatch's edges by about 2 cm, so after moving the ladder or the hatch, check the climb in PIE. `Lvl_WorldGenTest` has a sub next to the greybox.
 
 Riding needs a C++ character class: `ARafCharacter` (and so `BP_ThirdPersonCharacter`) has everything. Another character class has to derive from it, or swap in `URafCharacterMovementComponent` with `SetDefaultSubobjectClass` in its constructor (a Blueprint can't change the movement component's class) and copy `ARafCharacter`'s `BaseChange`, `IsBasedOnActor` and `PreReplication` overrides. A `RafVehiclePassengerComponent` tells gameplay which vehicle it rides.
 

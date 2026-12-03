@@ -172,6 +172,11 @@ bool URafCharacterMovementComponent::IsClimbing() const
 		&& (CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::Climbing) || CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::ClimbingOff));
 }
 
+ERafCustomMovementMode URafCharacterMovementComponent::GetRafCustomMovementMode() const
+{
+	return MovementMode == MOVE_Custom ? static_cast<ERafCustomMovementMode>(CustomMovementMode) : ERafCustomMovementMode::None;
+}
+
 URafLadderComponent* URafCharacterMovementComponent::GetClimbingLadder() const
 {
 	return IsClimbing() ? ClimbingLadder.Get() : nullptr;
@@ -326,9 +331,10 @@ void URafCharacterMovementComponent::PhysClimbing(const URafLadderComponent& Lad
 
 	// where the feet are along the ladder, and whether the character is on its line yet or still moving onto it
 	const float HalfHeight = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const float Radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
 	const FVector Up = Ladder.GetUpVector();
 	const FVector Location = UpdatedComponent->GetComponentLocation();
-	const FVector FromFoot = Location - Ladder.GetClimbLocation(0.0f, HalfHeight);
+	const FVector FromFoot = Location - Ladder.GetClimbLocation(0.0f, HalfHeight, Radius);
 	const float FeetHeight = FVector::DotProduct(FromFoot, Up);
 	const bool bOnLadder = (FromFoot - Up * FeetHeight).SizeSquared() <= FMath::Square(OnLadderTolerance);
 	const float Input = GetClimbInput();
@@ -350,7 +356,7 @@ void URafCharacterMovementComponent::PhysClimbing(const URafLadderComponent& Lad
 	// climbing waits until the character is on the ladder: one who got on from the landing at the top would otherwise
 	// climb down into it
 	const float TargetHeight = FMath::Clamp(FeetHeight + (bOnLadder ? Input * ClimbSpeed * DeltaTime : 0.0f), 0.0f, Ladder.Height);
-	const FVector ToTarget = Ladder.GetClimbLocation(TargetHeight, HalfHeight) - Location;
+	const FVector ToTarget = Ladder.GetClimbLocation(TargetHeight, HalfHeight, Radius) - Location;
 	const FVector Delta = bOnLadder ? ToTarget : ToTarget.GetClampedToMaxSize(ClimbOnSpeed * DeltaTime);
 
 	FHitResult Hit;
@@ -375,30 +381,51 @@ void URafCharacterMovementComponent::PhysClimbingOff(const URafLadderComponent& 
 {
 	using namespace RafCharacterMovementPrivate;
 
-	// straight up until the feet clear the landing's edge, then across onto it. A glide, never a jump to the spot (the
-	// user's call), worked out from the ladder each move, so it follows a moving vehicle and a replay takes the same path
+	// moves only while the player pushes, so they never lose control (the user's call): forward goes straight up until
+	// the feet clear the landing's edge, then across onto it; back returns to the ladder. A glide, never a jump to the
+	// spot, worked out from the ladder each move, so it follows a moving vehicle and a replay takes the same path
+	const float HalfHeight = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const float Radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
 	const FVector Location = UpdatedComponent->GetComponentLocation();
-	const FVector Exit = Ladder.GetTopExitLocation(CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
-	const FVector Up = Ladder.GetUpVector();
-	const float Rise = FVector::DotProduct(Exit - Location, Up);
-	const FVector ToGo = Rise > ClimbOffArriveTolerance ? Up * Rise : Exit - Location;
-	const FVector Delta = ToGo.GetClampedToMaxSize(ClimbOffSpeed * DeltaTime);
-
-	FHitResult Hit;
-	SafeMoveUpdatedComponent(Delta, UpdatedComponent->GetComponentQuat(), true, Hit);
-	if (Hit.IsValidBlockingHit())
+	const FVector Exit = Ladder.GetTopExitLocation(HalfHeight);
+	const FVector Back = Ladder.GetClimbLocation(Ladder.Height, HalfHeight, Radius);
+	const float Input = GetClimbInput();
+	FVector ToGo = FVector::ZeroVector;
+	if (Input > 0.0f)
 	{
-		SlideAlongSurface(Delta, 1.0f - Hit.Time, Hit.Normal, Hit, true);
+		const FVector Up = Ladder.GetUpVector();
+		const float Rise = FVector::DotProduct(Exit - Location, Up);
+		ToGo = Rise > ClimbOffArriveTolerance ? Up * Rise : Exit - Location;
+	}
+	else if (Input < 0.0f)
+	{
+		ToGo = Back - Location;
+	}
+	const FVector Delta = ToGo.GetClampedToMaxSize(FMath::Abs(Input) * ClimbOffSpeed * DeltaTime);
+
+	if (!Delta.IsNearlyZero())
+	{
+		FHitResult Hit;
+		SafeMoveUpdatedComponent(Delta, UpdatedComponent->GetComponentQuat(), true, Hit);
+		if (Hit.IsValidBlockingHit())
+		{
+			SlideAlongSurface(Delta, 1.0f - Hit.Time, Hit.Normal, Hit, true);
+		}
 	}
 
 	const FVector NewLocation = UpdatedComponent->GetComponentLocation();
 	Velocity = (NewLocation - Location) / DeltaTime;
 
-	// on the landing: walk from here
-	if (FVector::DistSquared(NewLocation, Exit) <= FMath::Square(ClimbOffArriveTolerance))
+	// on the landing: walk from here. Back on the ladder: climb it
+	if (Input > 0.0f && FVector::DistSquared(NewLocation, Exit) <= FMath::Square(ClimbOffArriveTolerance))
 	{
 		Velocity = FVector::ZeroVector;
 		SetMovementMode(MOVE_Walking);
+	}
+	else if (Input < 0.0f && FVector::DistSquared(NewLocation, Back) <= FMath::Square(ClimbOffArriveTolerance))
+	{
+		Velocity = FVector::ZeroVector;
+		SetMovementMode(MOVE_Custom, static_cast<uint8>(ERafCustomMovementMode::Climbing));
 	}
 }
 
@@ -481,10 +508,6 @@ void URafCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick T
 	if (RafCharacterMovementPrivate::CVarDebugVehicles.GetValueOnGameThread())
 	{
 		DrawRidingDebug();
-	}
-	if (URafLadderComponent::IsDebugDrawEnabled())
-	{
-		DrawClimbingDebug();
 	}
 #endif
 }
@@ -726,31 +749,6 @@ void URafCharacterMovementComponent::CaptureOwnSettings()
 	bOwnStayBasedInAir = bStayBasedInAir;
 	OwnStayBasedInAirHeight = StayBasedInAirHeight;
 	bCapturedOwnSettings = true;
-}
-
-void URafCharacterMovementComponent::DrawClimbingDebug() const
-{
-#if ENABLE_DRAW_DEBUG
-	const ACharacter* const Character = CharacterOwner;
-	if (!Character || !IsClimbing())
-	{
-		return;
-	}
-
-	// each window labels climbers from its own state: simulated proxies have no ladder, only the mode
-	const URafLadderComponent* const Ladder = GetClimbingLadder();
-	const FVector Location = Character->GetActorLocation();
-	const float HalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	const TCHAR* const Mode = CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::ClimbingOff) ? TEXT("getting off") : TEXT("climbing");
-	const FString Label = FString::Printf(TEXT("%s: %s, ladder %s"), RafCharacterMovementPrivate::GetRoleName(Character->GetLocalRole()), Mode, *GetNameSafe(Ladder));
-
-	// above raf.Vehicles.Debug's and raf.Water.Debug's labels, so all three can be on
-	DrawDebugString(GetWorld(), Location + FVector(0.0, 0.0, HalfHeight + 80.0), Label, nullptr, FColor::Orange, 0.0f, true);
-	if (Ladder)
-	{
-		DrawDebugLine(GetWorld(), Location, Ladder->GetComponentLocation(), FColor::Orange, false, -1.0f, 0, 1.0f);
-	}
-#endif
 }
 
 void URafCharacterMovementComponent::DrawRidingDebug() const

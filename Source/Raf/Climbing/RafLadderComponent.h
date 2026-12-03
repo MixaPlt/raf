@@ -13,7 +13,6 @@ class URafCharacterMovementComponent;
  *  Put it at the ladder's foot, with X pointing out toward the climber and Z up the ladder, under what players aim at:
  *  rungs are thin, so usually a box with the InteractionVolume preset over the ladder. Climbers move with the first
  *  primitive it's attached under, so a ladder on a vehicle carries them along. Its actor must replicate.
- *  raf.Climbing.Debug draws each ladder and its climbers.
  */
 UCLASS(ClassGroup=(Raf), Blueprintable, meta=(BlueprintSpawnableComponent))
 class URafLadderComponent : public URafInteractableComponent
@@ -26,28 +25,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Ladder", meta=(ClampMin="0", Units="cm"))
 	float Height = 300.0f;
 
-	/** How far out along X a climber's capsule center hangs */
+	/** How far past the ladder, against X, a climber who gets off at the top starts walking on the landing */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Ladder", meta=(ClampMin="0", Units="cm"))
-	float StandOffDistance = 45.0f;
-
-	/** How far past the ladder, against X, a climber who gets off at the top stands on the landing */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Ladder", meta=(ClampMin="0", Units="cm"))
-	float TopExitDistance = 60.0f;
+	float TopExitDistance = 15.0f;
 
 	/** Constructor */
 	URafLadderComponent();
 
-	/** Returns where a climber's capsule center is with its feet FeetHeight up the ladder */
-	FVector GetClimbLocation(float FeetHeight, float CapsuleHalfHeight) const;
+	/** Returns where a climber's capsule center is with its feet FeetHeight up the ladder: just clear of it along X */
+	FVector GetClimbLocation(float FeetHeight, float CapsuleHalfHeight, float CapsuleRadius) const;
 
 	/** Returns where the capsule center of a climber who gets off at the top ends up: just above the landing */
 	FVector GetTopExitLocation(float CapsuleHalfHeight) const;
 
 	/** Returns the primitive climbers move with: the first one the ladder is attached under, or null */
 	UPrimitiveComponent* GetClimbBase() const;
-
-	/** Returns whether raf.Climbing.Debug is on */
-	static bool IsDebugDrawEnabled();
 
 	//~ Begin IRafInteractable
 	/** True while the interactor's character could get on: walking, falling or swimming */
@@ -57,9 +49,6 @@ public:
 	/** Gets the interactor's character on in its next move, which the server repeats */
 	virtual bool InteractLocally_Implementation(URafInteractorComponent* Interactor) override;
 	//~ End IRafInteractable
-
-	/** Draws the ladder for raf.Climbing.Debug */
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
 

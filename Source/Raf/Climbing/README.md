@@ -6,31 +6,35 @@ Players climb ladders: they look at one and press Interact to get on, climb with
 
 - **Getting on** is an interaction: look at the ladder and press Interact (2026-12-02).
 - **Controls:** forward climbs up and back climbs down, wherever the camera looks; sideways does nothing (2026-12-02).
-- **Getting off:** past the top, the character glides onto the landing, never jumps there; at the foot it steps off and walks; Jump lets go anywhere, with a small push away from the ladder (2026-12-02).
+- **Getting off:** past the top, the character glides onto the landing, never jumps there; at the foot it steps off and walks; Jump lets go anywhere, with a small push away from the ladder (2026-12-02). At the top, the glide moves only while the player pushes forward, and back returns to the ladder: players never lose control (2026-12-03).
 - **No prompt while climbing:** ladders show nothing to a climber, not even a greyed-out prompt or an outline (2026-12-02).
 - **Test ladder:** built into `ARafGreyboxVehicle` in C++, up to a shelf inside the room, so it's tested aboard a moving vehicle (2026-12-02).
+- **Animation:** Mixamo's Climbing Ladder, played by the climb: a climber that stops holds its pose, and climbing down plays it backward. Climbing is about twice as fast as the clip's own pace (2026-12-02).
+- **Top exit:** the climb plays up to the landing, then no walk step plays while the character gets off (2026-12-03). No clip for getting on for now (2026-12-02).
+- **No debug drawing** (2026-12-03).
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `RafLadderComponent` | `URafLadderComponent` (Raf Ladder): an interactable that marks a ladder's foot, height, how far out climbers hang and where they step off at the top. `raf.Climbing.Debug`. |
+| `RafLadderComponent` | `URafLadderComponent` (Raf Ladder): an interactable that marks a ladder's foot, height and where climbers step off at the top. |
 
 Elsewhere, in `Source/Raf`:
 
 | File | What it does for climbing |
 |---|---|
-| `RafCharacterMovementComponent` | The climbing modes, their tunables, and the move data that carries ladders between client and server. |
+| `RafCharacterMovementComponent` | The climbing modes, their tunables, and the move data that carries ladders between client and server. `GetRafCustomMovementMode` tells the animation Blueprint which mode it's in. |
 | `RafCharacter` | `DoMove` turns forward and back into up and down while climbing. |
 | `Interaction/RafInteractable`, `Interaction/RafInteractorComponent` | `InteractLocally`, which lets the ladder handle the press on the player's machine, and the empty prompt that hides ladders from climbers. |
 | `Vehicles/RafGreyboxVehicle` | The test ladder: a shelf in the front left corner with a ladder up its back face. |
-| `ABP_Unarmed` (`Content/Characters/Mannequins/Anims/Unarmed`) | Turns foot IK off while climbing (see Animation). |
+| `ABP_Unarmed` (`Content/Characters/Mannequins/Anims/Unarmed`) | Plays the climb clip, and turns foot IK off while climbing (see Animation). |
+| `MM_Ladder_Climb` (`Content/Characters/Mannequins/Anims/Climb`) | The climb clip, retargeted from Mixamo's Climbing Ladder (see Animation). |
 
 ## How it works
 
 ### The ladder
 
-A Raf Ladder sits at the ladder's foot: X points out toward the climber, Z up the ladder. A climber's capsule center hangs `StandOffDistance` out along X while its feet move from the foot up to `Height`, the landing. At the top it steps off `TopExitDistance` past the ladder, against X.
+A Raf Ladder sits at the ladder's foot: X points out toward the climber, Z up the ladder. A climber's capsule hangs just clear of the ladder along X, its radius plus 3 cm, so any width fits, while its feet move from the foot up to `Height`, the landing. At the top it steps off `TopExitDistance` past the ladder, against X.
 
 It's an interactable, so it covers what it's attached to (see the Interaction README). Rungs are hard to aim at, so it usually goes under a box with the `InteractionVolume` preset over the whole ladder, and the rungs have no collision.
 
@@ -39,7 +43,7 @@ It's an interactable, so it covers what it's attached to (see the Interaction RE
 Climbing is `MOVE_Custom` in `URafCharacterMovementComponent`: `ERafCustomMovementMode::Climbing` on the ladder, then `ClimbingOff` while getting off at the top. `IsClimbing` covers both.
 - **Getting on** works from the floor, from the landing at the top, falling or swimming. The character moves onto the ladder at `ClimbOnSpeed` before it climbs, so one who got on at the top doesn't climb down into the landing.
 - **Climbing** moves along the ladder at `ClimbSpeed`. The climber faces the ladder.
-- **At the top,** climbing up gets off, if the capsule fits on the landing: a closed hatch keeps the climber on the ladder. `ClimbingOff` moves it at `ClimbOffSpeed` straight up until its feet clear the landing's edge, then across, and it walks from there. It carries on without input.
+- **At the top,** climbing up gets off, if the capsule fits on the landing: a closed hatch keeps the climber on the ladder. `ClimbingOff` moves it only while the player pushes, at `ClimbOffSpeed`: forward goes straight up until its feet clear the landing's edge, then across to `TopExitDistance` past the ladder, just onto the landing, where it walks with no speed of its own; back returns to the ladder and climbs down. With no input it stays where it is.
 - **At the foot,** climbing down walks, as does climbing down onto a floor.
 - **Jump** lets go anywhere, falling with `ClimbLetGoSpeed` away from the ladder.
 - **No prompt:** while the character climbs, every ladder returns an empty prompt, which hides it.
@@ -65,32 +69,41 @@ A late joiner sees climbers through the same replication. The ladder's actor mus
 
 ### Animation
 
-Climbers play the idle animation for now. `ABP_Unarmed`'s `UpdateSwimming` sets `FootIKAlpha` to 0 while swimming or in any custom movement mode, which turns off the foot IK Control Rig. Otherwise, near the foot of a ladder its traces find the floor and pull the body down to it while the capsule and camera climb.
+`ABP_Unarmed` plays `MM_Ladder_Climb` while `GetRafCustomMovementMode` is `Climbing`:
+- **Driven by the climb.** `UpdateClimbing`, called after `UpdateSwimming`, moves `ClimbPhase` (one clip cycle, 0 to 1) by the climber's vertical speed over the clip's rise per cycle (`ClimbCycleOffset.Z`). So hands and feet don't slide at any speed, the pose holds when the climber stops, and it runs backward going down. Each ladder starts at 0.
+- **In place.** The clip climbs, as the mocap did. A Transform (Modify) Bone on `pelvis` adds `ClimbPelvisOffset`: `ClimbStartOffset` moves the clip's start onto the capsule, and `ClimbCycleOffset` takes the rise back out as the phase goes on, so the loop is seamless.
+- **Branch:** a Blend Poses by bool on `IsClimbing` after the swim one, before the montage slot, blends in 0.2 s each way.
+- **Top exit:** in `ClimbingOff`, `UpdateClimbing` clears `ShouldMove`, so no walk step plays while getting off, even with forward held. The climb blend resets the other branch when it hands back (Reset Child on Activate), so locomotion starts from idle, not from the walk it froze in.
+- **Foot IK** is off in custom movement modes: `UpdateSwimming` sets `FootIKAlpha` to 0. Otherwise, near the foot of a ladder its traces find the floor and pull the body down to it while the capsule and camera climb.
+- **Nothing new replicates.** Other players' copies read the replicated movement mode and velocity.
+
+The clip is Mixamo's Climbing Ladder (Y Bot, FBX, 30 fps, With Skin), 0.77 s. It was imported turned 180° (Import Rotation yaw 180), since the mocap faces away from its ladder, then retargeted to `SKM_Quinn_Simple` through auto-generated IK Rigs like the swim clips, with the retargeter's Root Motion op off so the pelvis keeps the motion, and root locked. The Mixamo sources aren't kept. `ClimbStartOffset` and `ClimbCycleOffset` were measured from the clip on `SKM_Quinn_Simple`, so a new clip or mesh needs them measured again. Feet land on rungs half a cycle apart, 23.6 cm.
 
 ### Debugging
 
-`raf.Climbing.Debug 1` draws every ladder: the ladder itself and an arrow out of it (orange), the line climbers' capsule centers follow (yellow) and where they stand after getting off at the top (a green capsule). Above each climber it writes this machine's role, the movement mode and the ladder; simulated proxies show no ladder. The server logs a `LogRaf` line for each request it turns down.
+The server logs a `LogRaf` line for each request it turns down.
 
 ## Making a ladder
 
-1. In an actor with Replicates on (a vehicle, an attachment, a room), add the ladder's mesh with no collision.
+1. In an actor with Replicates on (a vehicle, an attachment, a room), add the ladder's mesh with no collision. Rungs 23.6 cm apart from the foot up take climbers' feet.
 2. Add a box with the `InteractionVolume` preset over the ladder, and a **Raf Ladder** under it.
 3. Move the Raf Ladder to the ladder's foot, X pointing out toward the climber, and set **Height** to the landing's height above the foot.
-4. In PIE, turn on `raf.Climbing.Debug` and check that the green capsule stands on the landing.
+4. In PIE, climb it and check that the character steps off onto the landing.
 
-For a leaning ladder, pitch the Raf Ladder so Z runs up the ladder (`BP_ResearchSub`'s leans back 11.3°). At a landing the green capsule then sits lower, by about `TopExitDistance` × sin(lean), so raise **Height** until it clears the landing.
+For a leaning ladder, pitch the Raf Ladder so Z runs up the ladder (`BP_ResearchSub`'s leans back 11.3°). Climbers then get off lower at a landing, by about `TopExitDistance` × sin(lean), so raise **Height** until they clear it.
 
 Aboard a vehicle, the box and meshes need the presets in the Vehicles README; the box's `InteractionVolume` is query-only, so it doesn't weld into the hull. A ladder in an attachment mounted with a Child Actor component works the same way.
 
 ## Testing
 
-`BP_GreyboxVehicle` has a 1.5 m shelf in its front left corner with a ladder up its back face. In PIE with Net Mode "Play As Listen Server" and 2 players, in a fresh or saved world, with `raf.Climbing.Debug 1` in both windows:
+`BP_GreyboxVehicle` has a 1.5 m shelf in its front left corner with a ladder up its back face. In PIE with Net Mode "Play As Listen Server" and 2 players, in a fresh or saved world:
 1. **Getting on:** walk to the ladder and look at it: the prompt says "climb ladder". Press Interact. The client's character gets on at once, without a pause, as the host's does. Both windows show it on the ladder.
-2. **Climbing:** hold forward: it climbs, and glides onto the shelf at the top in about half a second. No prompt shows while it climbs. The other window sees it climb smoothly.
-3. **From the top:** on the shelf, look at the ladder, press Interact and hold back right away: it moves onto the ladder, climbs down, and walks off at the floor.
-4. **Jump:** get on, climb halfway and press Jump: it drops off, pushed away from the ladder.
-5. **Aboard a moving vehicle:** start an engine (see the VehicleParts README) and repeat 1 to 4 in both windows. Climbers stay on the ladder while the vehicle moves and turns, in their own window and in the other.
-6. **Late joiner:** with the host on the ladder, a client that joins sees it there.
+2. **Climbing:** hold forward: it climbs, feet stepping onto the rungs, and at the top steps onto the shelf's edge, with no walk step. Let go of forward on the way over: it stops; back returns it to the ladder. No prompt shows while it climbs. The other window sees it climb smoothly, with the same animation.
+3. **Stopping:** let go of forward halfway: the pose holds. Hold back: the animation runs backward.
+4. **From the top:** on the shelf, look at the ladder, press Interact and hold back right away: it moves onto the ladder, climbs down, and walks off at the floor.
+5. **Jump:** get on, climb halfway and press Jump: it drops off, pushed away from the ladder.
+6. **Aboard a moving vehicle:** start an engine (see the VehicleParts README) and repeat 1 to 5 in both windows. Climbers stay on the ladder while the vehicle moves and turns, in their own window and in the other, and the animation only plays while they climb.
+7. **Late joiner:** with the host on the ladder, a client that joins sees it there.
 
 `BP_ResearchSub` (in `Lvl_WorldGenTest`) has a leaning ladder up through its hatch: climbing out of the top leaves the climber swimming above the hatch, and a swimmer there gets on with Interact and climbs down into the cabin.
 
@@ -98,6 +111,7 @@ With `NetEmulation.PktLag 100` and `p.NetShowCorrections 1`, getting on and off 
 
 ## Not done yet
 
-- **Animations.** Climbers play the idle animation. The plan: Mixamo's Climbing Ladder and Climbing To Top, retargeted like the swim clips, picked in the animation Blueprint by `IsClimbing` and the custom mode.
+- **Hands and feet on rungs** without IK. Feet land on 23.6 cm rungs when the climb starts from the floor, not from the top or a jump; hands hold about 5 cm short of the rungs, and reach above a short ladder's top.
+- **Clips for getting on and off.** Getting on and the top exit glide. Mixamo's Start Climbing Ladder and Climbing To Top would fit.
 - **Saving a climber:** a player saved on a ladder comes back off it, where they were, and drops to the floor.
 - **Ladders in generated structures** that exist on each machine separately, which the server can't name to clients.

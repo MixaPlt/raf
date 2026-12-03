@@ -87,15 +87,15 @@ public:
 
 	/** How fast a climber moves up and down a ladder */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Climbing", meta=(ClampMin="0", Units="cm/s"))
-	float ClimbSpeed = 200.0f;
+	float ClimbSpeed = 120.0f;
 
 	/** How fast a character who got on a ladder moves onto it, from the floor or from the landing at the top */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Climbing", meta=(ClampMin="0", Units="cm/s"))
 	float ClimbOnSpeed = 400.0f;
 
-	/** How fast a climber gets off at the top: up past the landing's edge, then onto it */
+	/** How fast a climber pushing forward at the top gets off: up past the landing's edge, then onto it */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Climbing", meta=(ClampMin="0", Units="cm/s"))
-	float ClimbOffSpeed = 200.0f;
+	float ClimbOffSpeed = 400.0f;
 
 	/** Speed away from the ladder of a climber who lets go with Jump */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Climbing", meta=(ClampMin="0", Units="cm/s"))
@@ -107,6 +107,10 @@ public:
 	/** Returns whether the character is on a ladder, getting off at the top included */
 	UFUNCTION(BlueprintPure, Category="Climbing")
 	bool IsClimbing() const;
+
+	/** Returns Raf's custom movement mode, or None outside MOVE_Custom. The animation Blueprint plays the climb clip only in Climbing. */
+	UFUNCTION(BlueprintPure, Category="Character Movement")
+	ERafCustomMovementMode GetRafCustomMovementMode() const;
 
 	/** Returns the ladder the character climbs, or null */
 	UFUNCTION(BlueprintPure, Category="Climbing")
@@ -159,7 +163,7 @@ private:
 	/** Moves a climber along its ladder, and gets it off at the ends. Jump is UpdateCharacterStateBeforeMovement's. */
 	void PhysClimbing(const URafLadderComponent& Ladder, float DeltaTime, int32 Iterations);
 
-	/** Moves a climber who gets off at the top onto the landing, then lets it walk */
+	/** At the top, while the player pushes: forward moves onto the landing and walks there, back returns to the ladder */
 	void PhysClimbingOff(const URafLadderComponent& Ladder, float DeltaTime);
 
 	/** Returns the climbing input: forward up (1) to back down (-1). ARafCharacter turns forward and back into up and down. */
@@ -173,9 +177,6 @@ private:
 
 	/** Bases a climber on what its ladder is attached to, so it moves with it */
 	void UpdateClimbBase(const URafLadderComponent& Ladder);
-
-	/** Draws the character's ladder and movement mode for raf.Climbing.Debug */
-	void DrawClimbingDebug() const;
 
 	/** Remembers the character's own stay-based-in-air settings, which apply while it rides nothing */
 	void CaptureOwnSettings();

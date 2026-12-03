@@ -146,7 +146,7 @@ In `Lvl_WorldGenTest`, players swim everywhere outside the greybox vehicle and t
 
 **Animation,** in `ABP_Unarmed`:
 - **Variables:** `UpdateSwimming`, called at the end of the update event, sets `IsSwimming` from the movement component, `SwimSpeed` (the full 3D velocity) and `SwimPitch`, the velocity's angle above level, eased with `SwimPitchInterpSpeed` (5) and 0 below 20 cm/s.
-- **Branch:** a Blend Poses by bool on `IsSwimming` after Main States, before the montage slot, blends in 0.25 s each way. Swimming plays `BS_Swim` by `SwimSpeed` at Play Rate 1.12, so jump, fall and land don't play in water. Main States doesn't tick while swimming and picks up where it was.
+- **Branch:** a Blend Poses by bool on `IsSwimming` after Main States, before the climbing one (see the Climbing README) and the montage slot, blends in 0.25 s each way. Swimming plays `BS_Swim` by `SwimSpeed` at Play Rate 1.12, so jump, fall and land don't play in water. Main States doesn't tick while swimming and picks up where it was.
 - **Tilt and height:** a Transform (Modify) Bone on `pelvis`, additive in component space, rotates the body by `SwimPitch` (`SwimBodyRotation`) and lifts it by `SwimHeightOffset` (25 cm, `SwimBodyOffset`), both scaled by speed over Max Swim Speed. So hovering is upright, and the forward clip, whose pelvis is about 30 cm lower, sits on the capsule.
 - **Foot IK** is off while swimming, and in Raf's custom movement modes (climbing, `Source/Raf/Climbing`): `FootIKAlpha` drives the Control Rig node's Alpha.
 - **Nothing new replicates.** Other players' copies read the replicated movement mode and velocity.

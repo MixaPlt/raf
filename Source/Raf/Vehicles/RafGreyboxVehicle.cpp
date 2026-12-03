@@ -81,20 +81,23 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	const float ShelfY = -Width * 0.5f + ShelfSize * 0.5f;
 	AddPiece(TEXT("Shelf"), Cube, FVector(ShelfBackX + ShelfSize * 0.5f, ShelfY, FloorZ + ShelfHeight * 0.5f), FVector(ShelfSize, ShelfSize, ShelfHeight));
 
-	// rails and rungs are only for show: climbers pass through them
+	// rails and rungs are only for show: climbers pass through them. The rails go on a meter above the shelf, as on real
+	// ladders. Rungs are half the climb clip's rise per cycle apart, so a climber's feet land on them from the floor up
 	constexpr float RailThickness = 5.0f;
 	constexpr float LadderWidth = 50.0f;
-	constexpr int32 RungCount = 5;
+	constexpr float RailHeight = ShelfHeight + 100.0f;
+	constexpr float RungSpacing = 23.6f;
 	const float RailX = ShelfBackX - RailThickness * 0.5f;
 	auto AddLadderPiece = [&](FName Name, const FVector& Center, const FVector& Size)
 	{
 		AddPiece(Name, Cube, Center, Size)->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
 	};
-	AddLadderPiece(TEXT("LadderRailLeft"), FVector(RailX, ShelfY - LadderWidth * 0.5f, FloorZ + ShelfHeight * 0.5f), FVector(RailThickness, RailThickness, ShelfHeight));
-	AddLadderPiece(TEXT("LadderRailRight"), FVector(RailX, ShelfY + LadderWidth * 0.5f, FloorZ + ShelfHeight * 0.5f), FVector(RailThickness, RailThickness, ShelfHeight));
-	for (int32 Rung = 0; Rung < RungCount; ++Rung)
+	AddLadderPiece(TEXT("LadderRailLeft"), FVector(RailX, ShelfY - LadderWidth * 0.5f, FloorZ + RailHeight * 0.5f), FVector(RailThickness, RailThickness, RailHeight));
+	AddLadderPiece(TEXT("LadderRailRight"), FVector(RailX, ShelfY + LadderWidth * 0.5f, FloorZ + RailHeight * 0.5f), FVector(RailThickness, RailThickness, RailHeight));
+	for (int32 Rung = 0; (Rung + 1) * RungSpacing < ShelfHeight; ++Rung)
 	{
-		const float RungZ = FloorZ + ShelfHeight * (Rung + 1) / RungCount - RailThickness;
+		// each rung's top is a whole number of steps above the floor
+		const float RungZ = FloorZ + (Rung + 1) * RungSpacing - RailThickness * 0.5f;
 		AddLadderPiece(*FString::Printf(TEXT("LadderRung%d"), Rung), FVector(RailX, ShelfY, RungZ), FVector(RailThickness, LadderWidth, RailThickness));
 	}
 
