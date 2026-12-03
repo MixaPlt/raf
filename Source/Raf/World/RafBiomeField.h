@@ -7,7 +7,7 @@ class URafBiomeDefinition;
 class URafBiomeLibrary;
 class URafSurfaceDefinition;
 
-/** What the terrain is painted with: its surfaces, or one of the debug views that raf.Biomes.View picks */
+/** What the terrain is painted with: its surfaces, or one of the debug views that raf.World.BiomeView picks */
 enum class ERafBiomeView : uint8
 {
 	/** The surfaces in their own colors */

@@ -11,7 +11,7 @@ class URafSurfaceDefinition;
 
 /**
  *  Answers which depth zone, biome and surface a place has, for gameplay such as scanning samples or a depth gauge,
- *  and draws raf.Biomes.Debug. The world generator hands it the terrain and the compiled biomes once it knows the seed.
+ *  and draws raf.World.DebugBiomes. The world generator hands it the terrain and the compiled biomes once it knows the seed.
  *  The answers depend only on the seed and the biome library, so every machine gives the same ones, and the server can
  *  check what a client claims about a place.
  */
@@ -25,7 +25,7 @@ public:
 	/** Returns the biome subsystem of WorldContext's world, or null */
 	static URafBiomeSubsystem* Get(const UObject* WorldContext);
 
-	/** Returns the view raf.Biomes.View asks for. Always the surfaces in shipping builds. */
+	/** Returns the view raf.World.BiomeView asks for. Always the surfaces in shipping builds. */
 	static ERafBiomeView GetRequestedView();
 
 	/** Called by the world generator once it has the terrain and biomes, and with nulls when it stops. InCellSize is the terrain's cell size. */
@@ -69,7 +69,7 @@ protected:
 
 private:
 
-	/** Shows the depth, zone, map values, biomes and surfaces at the local players' views, for raf.Biomes.Debug */
+	/** Shows the depth, zone, map values, biomes and surfaces at the local players' views, for raf.World.DebugBiomes */
 	void DrawDebug() const;
 
 	/** Terrain of the world; null until the generator has a seed */

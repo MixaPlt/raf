@@ -56,7 +56,7 @@ Assets:
 1. **The point is inside one or more air volumes:** the volumes decide. Today a volume always says air. Once volumes flood, each says air above its own water surface, and air wins where volumes overlap.
 2. **The point is inside none:** water if the world is underwater, air otherwise. The world generator marks its world underwater while it plays, so `Lvl_WorldGenTest` is water outside its air volumes and `Lvl_ThirdPerson` is dry.
 
-There's no sea surface, so the Biomes' sea level doesn't matter here: above it is water too.
+There's no sea surface, so the biomes' sea level (`Source/Raf/World/Biomes.md`) doesn't matter here: above it is water too.
 
 **Why air is the thing that's declared.** The world has no top, no bottom and no surface, so water is the default and needs no shape. Air exists only in built spaces. Those are already authored objects that move, replicate and save: vehicles and megastructures. Putting the knowledge on them means it travels with them for free.
 
@@ -255,7 +255,7 @@ Air volumes aren't only for swimming. This table lists who is expected to ask, s
 | Save: waiting for ground | `IsInWater` | The restored pawn's location | Server, once per restored player |
 | Debug view | Both questions, and the list of volumes | Every character | Each machine, while the variable is on |
 | Breath and oxygen | `IsInWater` for the head; `FindAirVolumeAt` for the air a player breathes | The eyes | Server, with the meter replicated on the player |
-| Underwater look and sound (Biomes phase 3) | `IsInWater` | The camera | Local machine, every frame |
+| Underwater look and sound (the biomes' phase 3, water by depth) | `IsInWater` | The camera | Local machine, every frame |
 | Flooding | The list of volumes and each one's level | | Server, in the subsystem's tick |
 | Inside or outside a vehicle | `FindAirVolumeAt`, then `ARafVehicle::FindVehicleOf` | The pawn | Any machine |
 | HUD: the segment a player is in, and its state | `FindAirVolumeAt` | The pawn | Local machine |

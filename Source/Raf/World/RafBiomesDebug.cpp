@@ -20,15 +20,15 @@ namespace RafBiomesDebug
 	void Rebuild(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
 		ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
-		const FString Message = FString::Printf(TEXT("%s raf.Biomes.Rebuild: %s"), MachineTag(World),
+		const FString Message = FString::Printf(TEXT("%s raf.World.RebuildBiomes: %s"), MachineTag(World),
 			Generator ? *Generator->RebuildBiomes() : TEXT("this world has no world generator."));
 		Ar.Log(Message);
 		UE_LOG(LogRaf, Log, TEXT("%s"), *Message);
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice RebuildCommand(
-		TEXT("raf.Biomes.Rebuild"),
-		TEXT("raf.Biomes.Rebuild: compiles the world generator's Biome Library again and repaints this machine's terrain, so edits to biome, surface and library assets show without restarting PIE. Each PIE window has its own terrain; use raf.Debug.ExecOn for the others."),
+		TEXT("raf.World.RebuildBiomes"),
+		TEXT("raf.World.RebuildBiomes: compiles the world generator's Biome Library again and repaints this machine's terrain, so edits to biome, surface and library assets show without restarting PIE. Each PIE window has its own terrain; use raf.Debug.ExecOn for the others."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&Rebuild));
 }
 

@@ -1,6 +1,6 @@
 # Biomes
 
-The ocean's biomes: depth zones that hold everywhere, biomes that two world maps pick within each zone, biomes of their own in caves, and the surfaces that cover the seafloor. Every machine works them out from the world seed and the biome library, so nothing about them replicates. These are the user's design decisions:
+The ocean's biomes: depth zones that hold everywhere, biomes that two world maps pick within each zone, biomes of their own in caves, and the surfaces that cover the seafloor. They're part of the world's generation (`README.md`). Every machine works them out from the world seed and the biome library, so nothing about them replicates. These are the user's design decisions:
 - the world is underwater, and biomes change with depth as well as across the world
 - depth zones (shallows, twilight, midnight and abyss, for example) hold everywhere, and within a zone horizontal maps pick one of its biomes
 - caves have biomes of their own
@@ -17,12 +17,12 @@ The work is in phases. Phase 1, built: the biome data, painting the terrain with
 | `RafBiomeDefinition` | `URafBiomeDefinition` (`DA_Biome_*`) and `FRafSurfaceRule`: where a biome sits on the maps, and the surface rules that cover its ground. |
 | `RafSurfaceDefinition` | `URafSurfaceDefinition` (`DA_Surface_*`): a surface's name, color and roughness. |
 | `RafBiomeField` | `FRafBiomeField`, the library compiled for one seed into plain data: the zones, biomes and surfaces at any point, and the surface table the terrain material reads. Safe on any thread. |
-| `RafBiomeSubsystem` | `URafBiomeSubsystem`, a world subsystem that answers gameplay's questions about a place and draws `raf.Biomes.Debug`. |
-| `RafBiomesDebug` | The `raf.Biomes.Rebuild` command. Not in shipping builds. |
+| `RafBiomeSubsystem` | `URafBiomeSubsystem`, a world subsystem that answers gameplay's questions about a place and draws `raf.World.DebugBiomes`. |
+| `RafBiomesDebug` | The `raf.World.RebuildBiomes` command. Not in shipping builds. |
 | `RafTerrainSurfaces` | `FRafTerrainSurfaces`, which the world generator holds: the library compiled for the world's seed, the surface table, the terrain material instance that reads it, and the paint view and version. |
 | `RafTerrainPainter` | `RafTerrainPainter::PaintChunk`, which paints a terrain chunk's mesh with its biomes' surfaces, using the same corners and formulas as `FRafBiomeField::MakePoint`. |
 
-The world generator's `FRafTerrainChunks` (in `Source/Raf/World`) paints each chunk as it's built and repaints them all when the biomes or the view change. The noise is the terrain's own, in `World/RafTerrainNoise.h`.
+The world generator's `FRafTerrainChunks` paints each chunk as it's built and repaints them all when the biomes or the view change. The noise is the terrain's own, in `RafTerrainNoise.h`.
 
 ## How it works
 
@@ -54,7 +54,7 @@ Each biome stacks surfaces like layers of paint: its **Base Surface** first, the
 
 Every limit fades over its blend, half on each side of its edge. A place's surfaces are its biomes' stacks, weighted by how much of the place each biome covers.
 
-The rules run in C++, not in the terrain material, so `GetSurfaceAt` gives gameplay the surface that's drawn there, except near a border between surfaces or a slope limit. There the two can differ: the paint runs the rules at vertices, about 4 m apart, with the field's smooth normals, and blends them across each triangle, while `GetSurfaceAt` runs them at the exact point with the normal it's given. The cost is that a changed rule shows only after `raf.Biomes.Rebuild` or a new PIE run.
+The rules run in C++, not in the terrain material, so `GetSurfaceAt` gives gameplay the surface that's drawn there, except near a border between surfaces or a slope limit. There the two can differ: the paint runs the rules at vertices, about 4 m apart, with the field's smooth normals, and blends them across each triangle, while `GetSurfaceAt` runs them at the exact point with the normal it's given. The cost is that a changed rule shows only after `raf.World.RebuildBiomes` or a new PIE run.
 
 ### Painting chunks
 
@@ -64,14 +64,14 @@ The rules run in C++, not in the terrain material, so `GetSurfaceAt` gives gamep
 
 A vertex's ground height and ground shape come from the corners of the terrain's cell grid around it, the way `FRafBiomeField::MakePoint` works them out for gameplay's queries. A vertex on a face that two chunks share uses the same corners in both, so the paint matches across chunk borders. `PaintChunk` and `MakePoint` must keep using the same corners and formulas, or gameplay's queries and the paint get different ground heights and shapes.
 
-Far chunks, past the generator's Detail Radius (see `Source/Raf/World/README.md`), have cells twice as big, and their paint follows from that:
+Far chunks, past the generator's Detail Radius (see `README.md`), have cells twice as big, and their paint follows from that:
 - **Finer paint.** They split each triangle into four before painting, so their vertices are about as far apart as a near chunk's. Painted at their own 8 m cells, patches smaller than about 16 m showed as bigger blotches than on near chunks.
 - **Coarser corners.** Their ground heights and shapes come from their own 8 m cell grid, which keeps the cave paint off their seafloor. So their paint can differ a little from what gameplay's queries report, which use the near cells. Nothing in gameplay asks about far chunks.
 - **Skirts.** A skirt's lower corners hang a cell into the rock, where they'd count as cave walls, so they're painted like the corners they hang from.
 
 A vertex shares its UV and color elements between the triangles that blend the same columns. The render buffers have three vertices per triangle anyway, so painting adds no vertices.
 
-Repainting rewrites UV1, UV2 and the colors only, so the generator rebuilds the chunk's render proxy but never its collision. It repaints every chunk when `raf.Biomes.View` changes or `raf.Biomes.Rebuild` runs, and a chunk that was building meanwhile is repainted when it's added.
+Repainting rewrites UV1, UV2 and the colors only, so the generator rebuilds the chunk's render proxy but never its collision. It repaints every chunk when `raf.World.BiomeView` changes or `raf.World.RebuildBiomes` runs, and a chunk that was building meanwhile is repainted when it's added.
 
 ### The surface table and the terrain material
 
@@ -98,7 +98,7 @@ A material without a `SurfaceTable` parameter still works but can't show the sur
 
 ### Debug views
 
-`raf.Biomes.View` repaints the chunks with debug columns instead of surfaces: 1 a color per surface, 2 per biome, 3 per depth zone, 4 caves. The material doesn't change, since it only shows the table's colors. `raf.Biomes.Debug` lists the colors' names on screen.
+`raf.World.BiomeView` repaints the chunks with debug columns instead of surfaces: 1 a color per surface, 2 per biome, 3 per depth zone, 4 caves. The material doesn't change, since it only shows the table's colors. `raf.World.DebugBiomes` lists the colors' names on screen.
 
 ### Gameplay's questions
 
@@ -128,17 +128,17 @@ Assets go in `Content/Biomes`.
 - **Caves:** every zone's caves are crystal caves or lava tubes.
 - **Map Size:** 500 m, small enough that several biomes fit within the 250 m generation radius. A real world will want it larger.
 
-**Tuning during PIE.** Biome assets aren't copied for PIE, so edits to them reach the running game. Edit a surface, biome or the library while PIE runs, then run `raf.Biomes.Rebuild` in each window (`raf.Debug.ExecOn 0 raf.Biomes.Rebuild`, then instance 1). The log names any problem with the library.
+**Tuning during PIE.** Biome assets aren't copied for PIE, so edits to them reach the running game. Edit a surface, biome or the library while PIE runs, then run `raf.World.RebuildBiomes` in each window (`raf.Debug.ExecOn 0 raf.World.RebuildBiomes`, then instance 1). The log names any problem with the library.
 
 ## Testing
 
 In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest`:
 - **Log.** Both machines log `biomes from DA_BiomeLibrary` with the same counts. Warnings name problems in the library.
-- **Debug views.** `raf.Biomes.View 3` paints the depth zones. Both windows show the same bands at the same places, the borders wavy rather than flat. `2` paints biomes, `4` caves (blue seafloor, orange caves), `1` surfaces, and `0` goes back. Magenta is ground no biome covers.
-- **At a place.** `raf.Biomes.Debug 1` shows, at your view: the depth, zone, map values and biome, then where the view meets the terrain: the slope, ground shape, biome and surfaces, with a yellow mark. Two windows looking at the same place show the same values.
+- **Debug views.** `raf.World.BiomeView 3` paints the depth zones. Both windows show the same bands at the same places, the borders wavy rather than flat. `2` paints biomes, `4` caves (blue seafloor, orange caves), `1` surfaces, and `0` goes back. Magenta is ground no biome covers.
+- **At a place.** `raf.World.DebugBiomes 1` shows, at your view: the depth, zone, map values and biome, then where the view meets the terrain: the slope, ground shape, biome and surfaces, with a yellow mark. Two windows looking at the same place show the same values.
 - **Identical paint.** `raf.World.ChunkHash X Y` in both windows (`raf.Debug.ExecOn 0 …`, then 1) logs equal hashes and equal paint hashes.
 - **Aboard a moving `BP_GreyboxVehicle`.** The terrain's surfaces stay where they are as the vehicle moves over them, in both windows.
-- **Tuning.** Change a surface's Color during PIE and run `raf.Biomes.Rebuild` in each window: the surface changes color without the terrain flickering or anyone falling through.
+- **Tuning.** Change a surface's Color during PIE and run `raf.World.RebuildBiomes` in each window: the surface changes color without the terrain flickering or anyone falling through.
 - **Speed.** The log line `the terrain around the players is ready` gives the time per chunk on a worker thread. Painting adds to it; it was about 4 ms without biomes.
 
 ## Not done yet
@@ -148,7 +148,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
   - an editor button that builds the arrays
   - triplanar projection, height blending, and large-scale variation against tiling
   - the table's rows 1 to 3 for each surface's tile size, slice and blend settings
-- **Water by depth** (phase 3): visibility, color, absorption and remaining sunlight per zone and biome, applied from each player's camera. It starts from the level's underwater lighting (`Source/Raf/World/README.md`, Setting it up: Fog and Lighting): no sun, a uniform Sky Light whose color and intensity set the ambient, and fog with its own color. Those are the values it would vary by zone and biome, and remaining sunlight in the shallows would be a new light it drives.
+- **Water by depth** (phase 3): visibility, color, absorption and remaining sunlight per zone and biome, applied from each player's camera. It starts from the level's underwater lighting (`README.md`, Setting it up: Fog and Lighting): no sun, a uniform Sky Light whose color and intensity set the ambient, and fog with its own color. Those are the values it would vary by zone and biome, and remaining sunlight in the shallows would be a new light it drives.
 - **Later:** scattered rocks, kelp, coral and vents (PCG), research targets per biome, terrain shape per biome, ambient sound.
 - **Speed.** Painting works out the maps and rules at every vertex. If chunk builds get slow, work the maps out on the cell grid and blend them instead.
 - **Saved worlds** keep only their seed, so changing the library repaints them.

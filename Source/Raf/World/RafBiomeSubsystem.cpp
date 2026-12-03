@@ -16,17 +16,17 @@ namespace RafBiomes
 {
 #if !UE_BUILD_SHIPPING
 	TAutoConsoleVariable<bool> CVarDebugBiomes(
-		TEXT("raf.Biomes.Debug"),
+		TEXT("raf.World.DebugBiomes"),
 		false,
 		TEXT("Shows the depth, depth zone, map values and biomes at the local player's view on screen, and the biomes and surfaces where the view meets the terrain."));
 
 	TAutoConsoleVariable<int32> CVarView(
-		TEXT("raf.Biomes.View"),
+		TEXT("raf.World.BiomeView"),
 		0,
 		TEXT("Paints the terrain with a debug view: 0 the surfaces, 1 a color per surface, 2 per biome, 3 per depth zone, 4 caves (blue seafloor, orange caves). Magenta is ground no biome covers."));
 #endif
 
-	/** How far raf.Biomes.Debug looks for terrain along the view */
+	/** How far raf.World.DebugBiomes looks for terrain along the view */
 	constexpr double DebugTraceLength = 20000.0;
 
 	/** Returns "[host]" or "[client]", so the screen shows which PIE window reported */

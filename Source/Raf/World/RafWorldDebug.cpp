@@ -573,7 +573,7 @@ namespace RafWorldDebug
 			Location = Pawn->GetActorLocation();
 		}
 
-		// painted with the surfaces whatever raf.Biomes.View shows, so the paint hash compares the same thing on every machine
+		// painted with the surfaces whatever raf.World.BiomeView shows, so the paint hash compares the same thing on every machine
 		const ERafTerrainLod Lod = bFar ? ERafTerrainLod::Far : ERafTerrainLod::Near;
 		const FRafTerrainGrid& Grid = Generator->GetGrid();
 		const FIntVector Chunk = Grid.GetChunkAt(Location, Lod);
@@ -881,7 +881,7 @@ namespace RafWorldDebug
 			return;
 		}
 
-		// painted with the surfaces whatever raf.Biomes.View shows, as raf.World.ChunkHash does, so the paint hashes compare the same thing
+		// painted with the surfaces whatever raf.World.BiomeView shows, as raf.World.ChunkHash does, so the paint hashes compare the same thing
 		const FRafTerrainChunkLayout Layouts[2] = { Grid.GetLayout(ERafTerrainLod::Near), Grid.GetLayout(ERafTerrainLod::Far) };
 		const double StartTime = FPlatformTime::Seconds();
 		ParallelFor(Chunks.Num(), [&Chunks, &Field, &Biomes, &Layouts](int32 Index)
@@ -937,7 +937,7 @@ namespace RafWorldDebug
 
 		// The chunks this machine already has were built by streaming, so their meshes must match these fresh builds. A
 		// mismatch means the result depends on how or when a chunk is built. Their paint isn't compared: it shows whatever
-		// raf.Biomes.View asks for, and its hash isn't kept.
+		// raf.World.BiomeView asks for, and its hash isn't kept.
 		int32 ComparedCount = 0;
 		TArray<FString> Mismatches;
 		if (bWorldTerrain)

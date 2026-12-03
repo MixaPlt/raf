@@ -1,6 +1,6 @@
 # Plan: biomes as a layer
 
-The user asked on 2026-12-03 for the biomes to be one of the generation layers, not a system of their own. Planned, not built. Revised the same day after a review.
+The user asked on 2026-12-03 for the biomes to be one of the generation layers, not a system of their own. Revised the same day after a review. Step 1 is built; step 2 is planned.
 
 What a layer means here: the biomes join generation the way the ground does. The recipe holds them, the field hands them out, and the terrain chunk's Paint stage writes them onto the mesh. They keep no pieces, since every value is worked out per point, so `raf.World.Layers` and `raf.World.Verify` have nothing of theirs to list.
 
@@ -11,7 +11,7 @@ What's wrong today:
 - **The ground-corner math exists twice,** in `RafTerrainPainter::PaintChunk` and `FRafBiomeField::MakePoint`, kept in step by hand.
 
 Two steps, one PR each:
-1. **Move into World,** with no change in behavior.
+1. **Move into World,** with no change in behavior. Built.
    - The 15 source files of `Source/Raf/Biomes` move to `Source/Raf/World`, in a commit of renames only, and `Raf/Biomes` leaves `PublicIncludePaths`.
    - The Biomes README moves beside them as `Source/Raf/World/Biomes.md`, and the World README links it from Files and Layers.
    - `.claude/rules/Biomes.md` merges into `World.md`, whose `paths` lose their three Biomes entries. In `AGENTS.md` the Biomes line merges into World's, which keeps "anything that depends on depth or biome".
@@ -35,12 +35,13 @@ Verifying each step:
 - The `RafEditor` build, with the editor closed.
 - The hash baselines, headless, before and after: all five areas, so the README's command with the third and fourth added. For step 1 that and the build are all; the log's `biomes from DA_BiomeLibrary` line shows the assets loaded.
 - Step 2, while developing: with the old `MakePoint` kept beside the new one, a temporary check that both give the same bits at every vertex the five areas paint. It goes before the commit.
-- Step 2, Play As Listen Server with 2 players in `Lvl_WorldGenTest`: both log the same terrain recipe and biome hash, the `raf.Biomes.View` views match, and `raf.Biomes.Debug 1` shows the same values at the same place. After a surface's color edit, `raf.Biomes.Rebuild` on each machine shows it, `raf.World.Verify` passes, and `raf.World.HashArea` still finds this machine's chunks matching fresh builds. The paint stays put aboard a moving `BP_GreyboxVehicle`.
+- Step 2, Play As Listen Server with 2 players in `Lvl_WorldGenTest`: both log the same terrain recipe and biome hash, the `raf.World.BiomeView` views match, and `raf.World.DebugBiomes 1` shows the same values at the same place. After a surface's color edit, `raf.World.RebuildBiomes` on each machine shows it, `raf.World.Verify` passes, and `raf.World.HashArea` still finds this machine's chunks matching fresh builds. The paint stays put aboard a moving `BP_GreyboxVehicle`.
 
-Still for the user to decide:
-- **The Biomes README:** its own file in World, as above, or merged into the World README, which is 71 KB already.
-- **Console names:** rename to `raf.World.BiomeView`, `raf.World.DebugBiomes` and `raf.World.RebuildBiomes` in step 1, as a commit of its own, or keep `raf.Biomes.*`.
-- **`Content/Biomes`:** leave it, or move it to `Content/World/Biomes` through Unreal MCP as a third step.
+The user decided on 2026-12-03:
+- **Console names:** renamed to `raf.World.BiomeView`, `raf.World.DebugBiomes` and `raf.World.RebuildBiomes` in step 1, as a commit of its own.
+- **`Content/Biomes`:** moves to `Content/World/Biomes` through Unreal MCP as a third step, after step 2.
+
+Still for the user to decide: **the Biomes README,** its own file in World as step 1 left it, or merged into the World README, which is 71 KB already.
 
 Not in the plan:
 - **Biome data in pieces:** the maps worked out on a grid, for the painter (the Biomes README's Speed), resources, scatter or a map to read at their own distance. It changes the paint hashes, so it waits until something needs it, and then it's a layer of its own in `GetLayers`.

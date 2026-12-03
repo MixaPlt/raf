@@ -35,7 +35,7 @@ class URafSaveComponent;
  *  - FRafTerrainChunks keeps the chunks, builds them on worker threads (RafTerrainMesher) and swaps near and far ones.
  *  - RafTerrainChunkComponent turns finished chunks into Static components with names every machine agrees on.
  *  - FRafTerrainSurfaces compiles the Biome Library and gives the terrain material the surface table. See
- *    Source/Raf/Biomes/README.md.
+ *    Source/Raf/World/Biomes.md.
  *  - On the server, it spawns the megastructures that the field's megastructure plan puts near players
  *    (ARafMegastructure), and keeps their state for the world save, through its Raf Save. A loaded world gets back
  *    every megastructure it had spawned (OnRafLoaded).
@@ -175,7 +175,7 @@ public:
 
 	/**
 	 *  Compiles the Biome Library again and repaints every chunk on this machine, so edits to biome assets show during
-	 *  play. Returns what it did, for raf.Biomes.Rebuild.
+	 *  play. Returns what it did, for raf.World.RebuildBiomes.
 	 */
 	FString RebuildBiomes();
 

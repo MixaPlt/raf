@@ -36,7 +36,7 @@ struct FRafTerrainSurfaces
 	/** Drops the compiled biomes, for when the world generator stops */
 	void Reset();
 
-	/** Picks up the view raf.Biomes.View asks for, and returns whether that changed what chunks are painted with */
+	/** Picks up the view raf.World.BiomeView asks for, and returns whether that changed what chunks are painted with */
 	bool UpdateView();
 
 	/** Returns the compiled biomes, or null without a Biome Library or before Build */

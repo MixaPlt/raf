@@ -4,19 +4,16 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 
 ## Using them
 
-- **Open the console** with the backtick key (`` ` ``) in a PIE window or a development build. Shipping builds have no console, and the commands and the Biomes, Inventory, Save and Water variables are compiled out of them.
-- **Variables** (`raf.<System>.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugMegastructures`, `raf.Biomes.View` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
+- **Open the console** with the backtick key (`` ` ``) in a PIE window or a development build. Shipping builds have no console, and the commands, `raf.World.DebugBiomes`, `raf.World.BiomeView`, and the Inventory, Save and Water variables are compiled out of them.
+- **Variables** (`raf.<System>.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugMegastructures`, `raf.World.DebugBiomes`, `raf.World.BiomeView` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
 - **Each PIE window's console acts for that window's player** and that window's world. So a command that reads "this machine" shows what that window's machine has, and one that says "host only" must run in the listen server's window.
 - **Drive every window from one console** with `raf.Debug.ExecOn <PIE instance> <command>`: instance 0 is the listen server's window, 1 the first client's, and so on.
-- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures`, `GoToMegastructure` and `TestMegastructureState`, `raf.Biomes.Rebuild`, `raf.Save.Info`, `raf.Water.List`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (the editor log, which each computer's file in `DevMachines/` locates, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
+- **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures`, `GoToMegastructure`, `TestMegastructureState` and `RebuildBiomes`, `raf.Save.Info`, `raf.Water.List`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (the editor log, which each computer's file in `DevMachines/` locates, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
 
 ## Quick reference
 
 | Name | Kind | Runs on | What it does |
 | --- | --- | --- | --- |
-| `raf.Biomes.Debug` | Variable | Local player | Shows the depth, zone, biomes and surfaces at the view. |
-| `raf.Biomes.View <0-4>` | Variable | Any | Paints the terrain with surfaces, or debug colors per surface, biome, zone or cave. |
-| `raf.Biomes.Rebuild` | Command | Any | Compiles the biome library again and repaints the terrain. |
 | `raf.Debug.ExecOn <instance> <command>` | Command | Editor | Runs a command as another PIE window's player. |
 | `raf.Debug.Noclip [player] [speed]` | Command | Host | Turns a player into a spectator that flies through everything, or back. |
 | `raf.Interaction.Debug` | Variable | Local player | Draws the interaction trace. |
@@ -46,6 +43,8 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.World.DebugCaves` | Variable | Any | Draws points just inside the cave walls around the local player. |
 | `raf.World.DebugCaveGraph` | Variable | Any | Draws the exact cave graph around the local player, where the caves look it up (1) or bent back into the world (2). |
 | `raf.World.DebugMegastructures` | Variable | Any | Draws the pockets the megastructure plan carves for rooms around the local player. |
+| `raf.World.DebugBiomes` | Variable | Local player | Shows the depth, zone, biomes and surfaces at the view. |
+| `raf.World.BiomeView <0-4>` | Variable | Any | Paints the terrain with surfaces, or debug colors per surface, biome, zone or cave. |
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
 | `raf.World.ChunkHash [X Y [Z]]` | Command | Any | Builds a chunk and logs its mesh, shading and paint hashes. |
 | `raf.World.HashArea [Radius [X Y [Z]]] [seed=<Seed>] [chunk=<cm>]` | Command | Any | Builds every chunk around a point and logs mesh, shading and paint hashes of them all, with build times. |
@@ -55,6 +54,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.World.Megastructures [Radius]` | Command | Any | Logs the rooms the megastructure plan puts near the local player. |
 | `raf.World.GoToMegastructure [player index]` | Command | Host | Moves a player into the nearest planned room, spawning it first. |
 | `raf.World.TestMegastructureState` | Command | Host | Checks that a megastructure's state comes back the way the world generator saves it. |
+| `raf.World.RebuildBiomes` | Command | Any | Compiles the biome library again and repaints the terrain. |
 
 ## General
 
@@ -82,32 +82,6 @@ raf.Debug.Noclip 1
 - **The character** waits hidden where the player left it, with no collision and no movement, and keeps its inventory. Collision doesn't replicate, so other clients still have it there: walking into that spot can stutter while the server lets them through. It doesn't ride a moving vehicle.
 - **How it works.** It uses the engine's spectating state on `ARafPlayerController` (`BeginNoclip`, `EndNoclip`). The spectator exists only on the player's own machine, which reports its view to the server four times a second. The server keeps terrain collision around that view, so there's ground where the character comes back. `NoclipSpeed` replicates to the player, and their machine spawns the spectator once both it and the loss of the character have arrived.
 - **Saving and leaving.** The world save stores a player in noclip from the character they left: where it waits, and its inventory. A player who leaves while in noclip is saved the same way, and their character is removed with them.
-
-## Biomes
-
-Source: `Source/Raf/Biomes/RafBiomeSubsystem.cpp` and `RafBiomesDebug.cpp`. See `Source/Raf/Biomes/README.md`. All three need a world generator with a Biome Library.
-
-### `raf.Biomes.Debug` (0/1)
-
-Shows, for the window's own player: the depth below sea level at the view, the depth zone, the Temperature and Richness map values, how far inside a cave the view is, and the biomes there. Where the view meets the terrain (within 200 m, through any vehicle around it), it adds the slope, the ground shape, the biomes and the surfaces, and marks the spot in yellow. With a debug view on, it lists the view's colors, each name in its color.
-
-### `raf.Biomes.View <0-4>`
-
-Repaints the terrain this machine has: 0 (the default) with the surfaces, 1 a debug color per surface, 2 per biome, 3 per depth zone, 4 caves (blue seafloor, orange caves). Magenta is ground that no biome covers. Single-process PIE windows share console variables, so every window switches.
-
-```
-raf.Biomes.View 3
-raf.Biomes.View 0
-```
-
-### `raf.Biomes.Rebuild`
-
-Compiles the world generator's Biome Library again and repaints this machine's terrain, without touching its collision, so edits to surface, biome and library assets made during PIE show at once. `LogRaf` gets any warnings about the library. Each window has its own terrain:
-
-```
-raf.Debug.ExecOn 0 raf.Biomes.Rebuild
-raf.Debug.ExecOn 1 raf.Biomes.Rebuild
-```
 
 ## Interaction
 
@@ -257,7 +231,7 @@ Logs the same to `LogRaf`, from this machine's state: whether the world outside 
 
 ## World
 
-Source: `Source/Raf/World/RafWorldGenerator.cpp` and `RafWorldDebug.cpp`. See `Source/Raf/World/README.md`.
+Source: `Source/Raf/World/RafWorldGenerator.cpp` and `RafWorldDebug.cpp`, and `RafBiomeSubsystem.cpp` and `RafBiomesDebug.cpp` for the biome ones, which need a world generator with a Biome Library. See `Source/Raf/World/README.md` and `Biomes.md`.
 
 ### `raf.World.Debug` (0/1)
 
@@ -275,13 +249,26 @@ Draws the exact cave graph (the cave graph layer, see the World README's Layers)
 
 Draws the pockets the megastructure plan carves for rooms (see the World README's Megastructures) within 4 km of this window's view, through the rock: green where this machine has the room, magenta where it doesn't yet, and grey where a room gave way to a closer neighbour's and carves nothing. A line on screen gives how many rooms there are, how many this machine has, and how far away the nearest is, in which region. The rooms are found again each time the view moves 100 m. Both machines draw the same boxes, since the plan comes from the seed; the server spawns rooms within Megastructure Spawn Radius of players, and clients get them through replication.
 
+### `raf.World.DebugBiomes` (0/1)
+
+Shows, for the window's own player: the depth below sea level at the view, the depth zone, the Temperature and Richness map values, how far inside a cave the view is, and the biomes there. Where the view meets the terrain (within 200 m, through any vehicle around it), it adds the slope, the ground shape, the biomes and the surfaces, and marks the spot in yellow. With a debug view on, it lists the view's colors, each name in its color.
+
+### `raf.World.BiomeView <0-4>`
+
+Repaints the terrain this machine has: 0 (the default) with the surfaces, 1 a debug color per surface, 2 per biome, 3 per depth zone, 4 caves (blue seafloor, orange caves). Magenta is ground that no biome covers. Single-process PIE windows share console variables, so every window switches.
+
+```
+raf.World.BiomeView 3
+raf.World.BiomeView 0
+```
+
 ### `raf.World.Seed <seed>`
 
 The seed the server uses for the next new world, instead of the world generator's Fixed Seed or a random one. 0 (the default) means no override. A saved world keeps its own seed, and PIE continues the map's saved world by default, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_<map>`. Set it before starting PIE.
 
 ### `raf.World.ChunkHash [X Y [Z]] [far]`
 
-Builds the terrain chunk at world position X, Y, Z from scratch and logs its coordinates, seed, vertex and triangle counts, mesh hash (vertex positions and triangles), shading hash (normals and UV0) and build time. Without a position it uses the local pawn's; without Z, it takes the chunk the ground passes through at X, Y, since most chunks are empty. With `far` last, it builds the far chunk there instead, with its skirts and finer paint. With a Biome Library it also paints the chunk with its surfaces, whatever `raf.Biomes.View` shows, and logs the paint hash. Run it with the same position on the host and a client: equal hashes mean both machines build, shade and paint the same terrain there. Give a Z below the ground to check a cave chunk. Compare only builds of one kind: on Windows (MSVC) the editor compiles with precise floating point and Game targets, such as packaged games, with fast, so their hashes can differ; on the Mac both are precise.
+Builds the terrain chunk at world position X, Y, Z from scratch and logs its coordinates, seed, vertex and triangle counts, mesh hash (vertex positions and triangles), shading hash (normals and UV0) and build time. Without a position it uses the local pawn's; without Z, it takes the chunk the ground passes through at X, Y, since most chunks are empty. With `far` last, it builds the far chunk there instead, with its skirts and finer paint. With a Biome Library it also paints the chunk with its surfaces, whatever `raf.World.BiomeView` shows, and logs the paint hash. Run it with the same position on the host and a client: equal hashes mean both machines build, shade and paint the same terrain there. Give a Z below the ground to check a cave chunk. Compare only builds of one kind: on Windows (MSVC) the editor compiles with precise floating point and Game targets, such as packaged games, with fast, so their hashes can differ; on the Mac both are precise.
 
 ```
 raf.Debug.ExecOn 0 raf.World.ChunkHash 1000 2000
@@ -296,7 +283,7 @@ raf.Debug.ExecOn 1 raf.World.ChunkHash 1000 2000 -20000 far
 
 Builds every near and every far terrain chunk within Radius (in cm, 20000 by default) of a point from scratch, on worker threads, and logs three hashes of them all: the meshes (vertex positions to a tenth of a millimeter, and triangles), the shading (the vertex normals, which steer the paint, and the normals the triangles are lit with, both to a ten-thousandth, and UV0 to a tenth of a millimeter) and the paint (8-bit weights and surface columns). Without a position it uses the local pawn's, or the view's without a pawn; without Z, the ground's at X, Y. Without `seed=` it uses the world's seed; with another seed it builds that seed's terrain and biomes from the generator's settings. With `chunk=`, near chunks are that many cm wide (800 to 12800, the range of the generator's Chunk Size, rounded down to whole cells) instead of the generator's Chunk Size, as in a level whose generator sets that, so hashes recorded at another chunk size can be compared; the chunks this machine plays with are then a different size and aren't compared. The game waits while it builds: with `Lvl_WorldGenTest`'s 64 m chunks, a 500 m radius takes in about 3,000 chunks and about a second on the Mac's 16 cores, and with `chunk=12800` about 470; half the Chunk Size means about eight times the chunks. It refuses more than 4,096 chunks, a negative radius, a radius or position beyond 10¹² cm, a `chunk=` outside 800–12800 cm, and an argument it doesn't understand. Results and refusals go to `LogRaf`, once on every console.
 
-The log line also gives the chunk counts, the terrain recipe's hash (see `raf.World.Layers`; a changed setting changes it, so it tells a changed setting from a changed result), the chunk and cell sizes, whether Flat Shading is on (it changes the shading hash but not the recipe), the biome library, the platform and build, and the build times on worker threads. With the world's seed, it compares the meshes of the chunks this machine already has with their fresh builds; a mismatch logs a warning, and means a chunk's result depends on how or when it was built, unless the code changed after the chunk was built, as with a Live Coding patch. Their shading and paint aren't compared: those hashes aren't kept for streamed chunks, and their paint shows whatever `raf.Biomes.View` asks for. The fresh builds are painted with the surfaces whatever the view. It always builds on a terrain field of its own, even for the world's seed, so it shares no layer caches with streaming and the comparison above compares two separate builds; if the generator's settings changed since play started, it says so and skips the comparison. Then it does what `raf.World.Verify` does, for that field: its layers kept what the builds worked out, from several threads at once, and every piece they kept must match a fresh build. Every chunk's hashes and counts go to `Saved/WorldHashes/HashArea_<time>_<machine>_seed<seed>.txt`, after one summary line, with lines ending in `\n` on every platform, so two runs of one build compare with a plain diff to find the chunks that differ.
+The log line also gives the chunk counts, the terrain recipe's hash (see `raf.World.Layers`; a changed setting changes it, so it tells a changed setting from a changed result), the chunk and cell sizes, whether Flat Shading is on (it changes the shading hash but not the recipe), the biome library, the platform and build, and the build times on worker threads. With the world's seed, it compares the meshes of the chunks this machine already has with their fresh builds; a mismatch logs a warning, and means a chunk's result depends on how or when it was built, unless the code changed after the chunk was built, as with a Live Coding patch. Their shading and paint aren't compared: those hashes aren't kept for streamed chunks, and their paint shows whatever `raf.World.BiomeView` asks for. The fresh builds are painted with the surfaces whatever the view. It always builds on a terrain field of its own, even for the world's seed, so it shares no layer caches with streaming and the comparison above compares two separate builds; if the generator's settings changed since play started, it says so and skips the comparison. Then it does what `raf.World.Verify` does, for that field: its layers kept what the builds worked out, from several threads at once, and every piece they kept must match a fresh build. Every chunk's hashes and counts go to `Saved/WorldHashes/HashArea_<time>_<machine>_seed<seed>.txt`, after one summary line, with lines ending in `\n` on every platform, so two runs of one build compare with a plain diff to find the chunks that differ.
 
 Use it before and after a change to the terrain code: equal hashes mean the change left the terrain's shape, shading and paint as they were. The World README's Testing section has the baselines and a way to run it without opening the editor. Run it with the same position on the host and a client to check that both build the same terrain. As with `raf.World.ChunkHash`, compare only builds of one kind.
 
@@ -353,6 +340,15 @@ Its line lists the objects saved by key, such as `DoorToggle`, `Root.DoorToggle`
 
 ```
 raf.Debug.ExecOn 0 raf.World.TestMegastructureState
+```
+
+### `raf.World.RebuildBiomes`
+
+Compiles the world generator's Biome Library again and repaints this machine's terrain, without touching its collision, so edits to surface, biome and library assets made during PIE show at once. `LogRaf` gets any warnings about the library. Each window has its own terrain:
+
+```
+raf.Debug.ExecOn 0 raf.World.RebuildBiomes
+raf.Debug.ExecOn 1 raf.World.RebuildBiomes
 ```
 
 ## Engine commands used in testing

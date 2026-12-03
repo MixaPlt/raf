@@ -268,7 +268,7 @@ void ARafWorldGenerator::Tick(float DeltaSeconds)
 
 	if (Field.IsValid())
 	{
-		// raf.Biomes.View repaints the chunks this machine has, and new ones are painted with it too
+		// raf.World.BiomeView repaints the chunks this machine has, and new ones are painted with it too
 		if (Surfaces.UpdateView())
 		{
 			RepaintChunks();
