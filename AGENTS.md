@@ -14,7 +14,7 @@ Raf is a co-op game about underwater research: players crew a physics-driven sub
 - **New C++ defaults don't reach overrides:** Blueprints, placed actors and saved worlds keep their values. Name the ones to check.
 - **Hands off** engine files and the generated `Binaries/`, `Intermediate/`, `Saved/` and `DerivedDataCache/`; reading them is fine. Assets change only through Unreal MCP.
 - **Docs change with the code:** the system's README and rules file (its `paths` included) in the same change; this file only for a new system or a general rule.
-- **Worktrees.** Each session works in its own git worktree under `.claude/worktrees/`. The main checkout is the open editor's, so never switch branches or reset there. Unreal MCP and PIE act on it, not on your worktree, so ask the user which branch gets asset edits. Never use a bare `git stash` (every worktree shares one stash list), and commit only your own changes.
+- **Worktrees.** Each session works in its own git worktree under `.claude/worktrees/`. The main checkout is the open editor's, so never switch branches or reset there. Unreal MCP and PIE act on it, not on your worktree, so ask the user which branch gets asset edits. The Run button right of the message box (`.claude/skills/raf-run/`) builds and opens an editor on the session's own checkout; Unreal MCP stays with the editor that opened first. Never use a bare `git stash` (every worktree shares one stash list), and commit only your own changes.
 
 ## Code layout
 

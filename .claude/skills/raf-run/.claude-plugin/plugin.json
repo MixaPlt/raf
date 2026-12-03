@@ -1,0 +1,6 @@
+{
+  "name": "raf-run",
+  "version": "0.1.0",
+  "description": "Run button beside the message box: builds RafEditor for the session's worktree and opens the editor on it",
+  "types": "./types/index.d.ts"
+}
