@@ -23,6 +23,8 @@ Players look at something and press a key to use it: doors, levers, ladders (`So
 | Server | Otherwise, pressing Interact sends `ServerInteract(Interactable)`, a reliable server RPC; a greyed-out prompt sends nothing. The server checks that the interactable is within `InteractionDistance + ServerDistanceTolerance` of the pawn's eyes and that `CanInteract` is true, then calls `Interact`. |
 | Every machine | `Interact` changes replicated state, and each machine shows it, for example through `URafToggleInteractableComponent::OnToggled`. |
 
+`SetFocusOverride` keeps an interactor's focus on one interactable whatever the player looks at. A vehicle seat does that for its occupant, so Interact stands up (`Source/Raf/Vehicles/README.md`).
+
 The trace starts at the eyes, not the camera (the user's call), so in this third-person view it aims about 60 cm above the screen center. Don't change it to screen-center aim without asking the user. If they want it changed, override `GetTraceStartAndDirection`.
 
 Blueprint classes can implement `IRafInteractable` too, and casting one of them to it fails. So code that calls an interactable goes through the `Execute_` functions, such as `IRafInteractable::Execute_CanInteract`, and checks for one with `Implements<URafInteractable>()` (`URafInteractionLibrary::IsInteractable`) instead of casting.

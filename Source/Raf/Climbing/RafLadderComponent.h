@@ -38,9 +38,6 @@ public:
 	/** Returns where the capsule center of a climber who gets off at the top ends up: just above the landing */
 	FVector GetTopExitLocation(float CapsuleHalfHeight) const;
 
-	/** Returns the primitive climbers move with: the first one the ladder is attached under, or null */
-	UPrimitiveComponent* GetClimbBase() const;
-
 	//~ Begin IRafInteractable
 	/** True while the interactor's character could get on: walking, falling or swimming */
 	virtual bool CanInteract_Implementation(URafInteractorComponent* Interactor) const override;

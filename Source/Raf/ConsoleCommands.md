@@ -218,7 +218,7 @@ Source: `Source/Raf/RafCharacterMovementComponent.cpp`. See "Riding" in `Source/
 
 ### `raf.Vehicles.Debug` (0/1)
 
-Shows above each character, from this machine's state: its net role (authority, autonomous or simulated), the vehicle it rides, its movement base, and how far below it a floor of the vehicle keeps it based in the air. For riders it also draws an arrow from the feet for the velocity a jump-off would take (half a second of travel) and a point at the hull's center of mass. Compare the windows to see what the host, the owning client and the other clients each work out.
+Shows above each character, from this machine's state: its net role (authority, autonomous or simulated), the vehicle it rides, its movement base, how far below it a floor of the vehicle keeps it based in the air, and the seat it's in. For riders it also draws an arrow from the feet for the velocity a jump-off would take (half a second of travel) and a point at the hull's center of mass. Compare the windows to see what the host, the owning client and the other clients each work out.
 
 ## Vehicle parts
 
@@ -241,7 +241,7 @@ raf.Debug.ExecOn 0 raf.VehicleParts.Damage LeftEngine.Thruster -100
 
 ### `raf.VehicleParts.List`
 
-Lists every vehicle's parts (ID, class, owner, on/off, health, thrust), its controls with their output values, and its links, as this machine sees them. Replies in the console only.
+Lists every vehicle's parts (ID, class, owner, on/off, health, thrust), its controls with their output values, and its links with their scale, as this machine sees them. Only the server has a control's values. Replies in the console only.
 
 ## Water
 

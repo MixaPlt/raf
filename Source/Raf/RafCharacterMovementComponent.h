@@ -7,6 +7,7 @@
 
 class ARafVehicle;
 class URafLadderComponent;
+class URafVehicleSeatComponent;
 
 /** Raf's custom movement modes: the CustomMovementMode of MOVE_Custom */
 UENUM(BlueprintType)
@@ -19,7 +20,10 @@ enum class ERafCustomMovementMode : uint8
 	Climbing,
 
 	/** Getting off a ladder at the top: up past the landing's edge, then onto it */
-	ClimbingOff
+	ClimbingOff,
+
+	/** In a vehicle seat (URafVehicleSeatComponent), held at it */
+	Seated
 };
 
 /** A move sent to the server that also carries the ladder the player asked to get on, so the server gets on in the same move */
@@ -77,6 +81,10 @@ struct FRafCharacterMoveResponseDataContainer : public FCharacterMoveResponseDat
  *  landing at the top. Getting on, climbing and getting off are all predicted moves: the move after the press carries
  *  the ladder to the server, and a correction carries it back. A climber is based on what its ladder is attached to,
  *  so it rides a vehicle's ladder. Source/Raf/Climbing/README.md has the details.
+ *
+ *  A character in a vehicle seat is in MOVE_Custom too, ERafCustomMovementMode::Seated: each move holds it at the seat,
+ *  based on what the seat is attached to. The server decides who sits (URafVehicleSeatUserComponent), and moves enter
+ *  and leave the mode from that.
  */
 UCLASS()
 class URafCharacterMovementComponent : public UCharacterMovementComponent
@@ -101,6 +109,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Climbing", meta=(ClampMin="0", Units="cm/s"))
 	float ClimbLetGoSpeed = 200.0f;
 
+	/** How fast a character who took a seat moves to it */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Character Movement: Seats", meta=(ClampMin="0", Units="cm/s"))
+	float SeatMoveSpeed = 400.0f;
+
 	/** Constructor. Sets up the move data that carries ladders between client and server. */
 	URafCharacterMovementComponent(const FObjectInitializer& ObjectInitializer);
 
@@ -121,6 +133,13 @@ public:
 
 	/** Local player's machine: gets on Ladder in the next move, which carries it to the server */
 	void RequestClimb(URafLadderComponent* Ladder);
+
+	/** Returns whether the character is held at a vehicle seat */
+	UFUNCTION(BlueprintPure, Category="Seat")
+	bool IsSeated() const;
+
+	/** Server and owning client: the seat the next move sits in, or null to stand up. URafVehicleSeatUserComponent calls it. */
+	void SetSeat(URafVehicleSeatComponent* NewSeat);
 
 	/** Returns the vehicle whose riding settings are applied, or null */
 	ARafVehicle* GetRidingVehicle() const;
@@ -175,8 +194,11 @@ private:
 	/** Switches to Mode and carries on with the rest of the move in it, without the climbing input */
 	void ContinueIn(EMovementMode Mode, float DeltaTime, int32 Iterations);
 
-	/** Bases a climber on what its ladder is attached to, so it moves with it */
-	void UpdateClimbBase(const URafLadderComponent& Ladder);
+	/** Bases the character on the first primitive Component (its ladder or seat) is attached under, or on its vehicle's hull, so it moves with it */
+	void UpdateBaseTo(const USceneComponent& Component);
+
+	/** Moves a seated character to its seat and holds it there */
+	void PhysSeated(const URafVehicleSeatComponent& InSeat, float DeltaTime);
 
 	/** Remembers the character's own stay-based-in-air settings, which apply while it rides nothing */
 	void CaptureOwnSettings();
@@ -189,6 +211,9 @@ private:
 
 	/** The ladder the character climbs, on the server and the owning client. Simulated proxies have none. */
 	TWeakObjectPtr<URafLadderComponent> ClimbingLadder;
+
+	/** The seat the character is in, on the server and the owning client. Simulated proxies have none. */
+	TWeakObjectPtr<URafVehicleSeatComponent> Seat;
 
 	/** Moves sent to the server, with the ladder requests in them */
 	FRafCharacterNetworkMoveDataContainer RafMoveDataContainer;

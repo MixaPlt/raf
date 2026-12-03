@@ -2,6 +2,7 @@
 #include "RafAirVolumeComponent.h"
 #include "RafLadderComponent.h"
 #include "RafToggleInteractableComponent.h"
+#include "RafVehicleSeatComponent.h"
 #include "RafVehicleTestMotionComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -114,6 +115,22 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	Ladder->SetupAttachment(LadderVolume);
 	Ladder->SetRelativeLocationAndRotation(FVector(10.0f, 0.0f, -ShelfHeight * 0.5f), FRotator(0.0f, 180.0f, 0.0f));
 	Ladder->Height = ShelfHeight;
+
+	// a helm console in the middle of the front wall, with the helmsman's place behind it
+	constexpr float ConsoleDepth = 60.0f;
+	constexpr float ConsoleWidth = 160.0f;
+	constexpr float ConsoleHeight = 100.0f;
+	constexpr float HelmDistance = 60.0f;
+	const FVector ConsoleSize(ConsoleDepth, ConsoleWidth, ConsoleHeight);
+	UStaticMeshComponent* const Console = AddPiece(TEXT("HelmConsole"), Cube, FVector(Length * 0.5f - ConsoleDepth * 0.5f, 0.0f, FloorZ + ConsoleHeight * 0.5f), ConsoleSize);
+
+	// on the floor behind the console, facing the front. The console is scaled, so the offset is divided by its scale
+	Helm = CreateDefaultSubobject<URafVehicleSeatComponent>(TEXT("Helm"));
+	Helm->SetupAttachment(Console);
+	Helm->SetRelativeLocation(FVector(-ConsoleDepth * 0.5f - HelmDistance, 0.0f, -ConsoleHeight * 0.5f) / (ConsoleSize / 100.0f));
+	Helm->ControlId = TEXT("Helm");
+	Helm->PromptText = NSLOCTEXT("RafGreyboxVehicle", "TakeHelm", "take the helm");
+	Helm->PromptWhenSeated = NSLOCTEXT("RafGreyboxVehicle", "LeaveHelm", "leave the helm");
 
 	// light the room from the ceiling
 	InteriorLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("InteriorLight"));

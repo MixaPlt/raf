@@ -100,7 +100,9 @@ void URafVehiclePartsComponent::GetControls(TArray<IRafVehicleControl*>& OutCont
 		TInlineComponentArray<UActorComponent*> Components(Actor);
 		for (UActorComponent* const Component : Components)
 		{
-			if (IRafVehicleControl* const Control = Cast<IRafVehicleControl>(Component))
+			// a control without an ID, such as a plain seat, controls nothing
+			IRafVehicleControl* const Control = Cast<IRafVehicleControl>(Component);
+			if (Control && !Control->GetControlId().IsNone())
 			{
 				OutControls.Add(Control);
 			}
@@ -183,7 +185,7 @@ void URafVehiclePartsComponent::UpdateParts(float DeltaTime, const TArray<URafVe
 			float Value = 0.0f;
 			if (Control && Part && Control->GetOutputValue(Link.Output, Value))
 			{
-				Part->AddInputValue(Link.Input, Value);
+				Part->AddInputValue(Link.Input, Value * Link.Scale);
 			}
 		}
 	}

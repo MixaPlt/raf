@@ -11,6 +11,7 @@ class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
 class URafVehiclePassengerComponent;
+class URafVehicleSeatUserComponent;
 class URafInteractorComponent;
 class URafInventoryComponent;
 class URafInventoryUserComponent;
@@ -38,6 +39,10 @@ class ARafCharacter : public ACharacter
 	/** Tells gameplay which vehicle the character rides. The movement component, URafCharacterMovementComponent, makes it ride. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<URafVehiclePassengerComponent> VehiclePassenger;
+
+	/** Takes vehicle seats, and sends the seat the player's input while seated */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<URafVehicleSeatUserComponent> VehicleSeatUser;
 
 	/** Finds interactables the character looks at and interacts with them */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
@@ -140,7 +145,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoJumpEnd();
 
-	/** Moves a swimmer straight up (Up 1) or down (Up -1), from either controls or UI interfaces. Does nothing on foot. */
+	/** Moves a swimmer straight up (Up 1) or down (Up -1), from either controls or UI interfaces. In a seat, it's the seat's up and down. Does nothing on foot. */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoSwimVertical(float Up);
 

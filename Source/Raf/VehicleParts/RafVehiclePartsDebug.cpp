@@ -114,7 +114,7 @@ namespace RafVehiclePartsDebug
 
 			for (const FRafVehicleLink& Link : Parts->Links)
 			{
-				Ar.Logf(TEXT("  link %s.%s -> %s.%s"), *Link.Control.ToString(), *Link.Output.ToString(), *Link.Part.ToString(), *Link.Input.ToString());
+				Ar.Logf(TEXT("  link %s.%s -> %s.%s x%g"), *Link.Control.ToString(), *Link.Output.ToString(), *Link.Part.ToString(), *Link.Input.ToString(), Link.Scale);
 			}
 		}
 

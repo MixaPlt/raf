@@ -86,6 +86,11 @@ void URafInteractorComponent::ServerInteract_Implementation(UObject* Interactabl
 	InteractWith(Interactable);
 }
 
+void URafInteractorComponent::SetFocusOverride(UObject* Interactable)
+{
+	FocusOverride = Interactable;
+}
+
 bool URafInteractorComponent::InteractWith(UObject* Interactable)
 {
 	const AActor* const Owner = GetOwner();
@@ -184,6 +189,12 @@ void URafInteractorComponent::UpdateFocus()
 	if (!World || !Owner || !GetTraceStartAndDirection(Start, Direction))
 	{
 		SetFocus(nullptr, FRafInteractionPrompt(), false);
+		return;
+	}
+
+	if (UObject* const Override = FocusOverride.Get())
+	{
+		SetFocus(Override, IRafInteractable::Execute_GetInteractionPrompt(Override, this), IRafInteractable::Execute_CanInteract(Override, this));
 		return;
 	}
 

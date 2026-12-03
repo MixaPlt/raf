@@ -23,18 +23,6 @@ FVector URafLadderComponent::GetTopExitLocation(float CapsuleHalfHeight) const
 	return GetComponentLocation() - GetForwardVector() * TopExitDistance + GetUpVector() * (Height + CapsuleHalfHeight + Clearance);
 }
 
-UPrimitiveComponent* URafLadderComponent::GetClimbBase() const
-{
-	for (USceneComponent* Parent = GetAttachParent(); Parent; Parent = Parent->GetAttachParent())
-	{
-		if (UPrimitiveComponent* const Primitive = Cast<UPrimitiveComponent>(Parent))
-		{
-			return Primitive;
-		}
-	}
-	return nullptr;
-}
-
 URafCharacterMovementComponent* URafLadderComponent::GetClimberMovement(const URafInteractorComponent* Interactor)
 {
 	const ACharacter* const Character = Interactor ? Cast<ACharacter>(Interactor->GetOwner()) : nullptr;

@@ -9,8 +9,10 @@ Physics-driven vehicles that characters can ride inside or on top of. Example: a
 | `RafVehicle` | Abstract base actor: a simulated `Hull` (the root, a static mesh whose simple collision is the physics shape), `Parts`, which runs the vehicle's parts such as thrusters (`Source/Raf/VehicleParts/README.md`), and `Save`, which saves it with the world (see "Saving"). Sets up how the hull replicates (see "Networking"), and lets its riders go if it's destroyed during play (see "Riding"). Subclass it in Blueprint to make a vehicle. |
 | `RafVehiclePassengerComponent` | Lives on characters (already on `ARafCharacter`). Tells gameplay which vehicle the character rides: `GetVehicle` and `OnVehicleChanged`. |
 | `Source/Raf/RafCharacterMovementComponent` | Not in this folder: Raf's character movement, which makes characters ride vehicles (see "Riding"). `ARafCharacter` uses it. |
+| `RafVehicleSeatComponent` | A seat or helm: an interactable one character takes and leaves with Interact. With a `Control Id` its outputs follow the occupant's movement keys (see "Seats"). |
+| `RafVehicleSeatUserComponent` | Lives on characters (already on `ARafCharacter`). Holds the replicated seat the character is in, and sends the owning player's input to the server while seated. |
 | `RafVehicleTestMotionComponent` | Debug driver: pushes the vehicle back and forth and swings its yaw, with optional self-righting and delayed gravity. The self-righting runs on every machine; the drift and delayed gravity only on the server. |
-| `RafGreyboxVehicle` | Test vehicle: a floating room built from engine cubes, with a sliding door at the back, a ceiling light, an air volume (`Source/Raf/Water`) and a test motion component. The door is the interaction system's test interactable: players open and close it with Interact. A shelf in the front left corner has the test ladder (`Source/Raf/Climbing`). Its hull is a box (`UBoxComponent`) swapped in from C++, with gravity off and water-like drag, and the test motion drifts it back and forth and keeps it upright. `BP_GreyboxVehicle` (`Content/Vehicles`) is the one to place, and the current prototype of the submarine: it mounts four `BP_Thruster` attachments, two pushing forward and two vertical, each with its own switch, and turns the test motion's drifting off. |
+| `RafGreyboxVehicle` | Test vehicle: a floating room built from engine cubes, with a sliding door at the back, a ceiling light, an air volume (`Source/Raf/Water`) and a test motion component. The door is the interaction system's test interactable: players open and close it with Interact. A shelf in the front left corner has the test ladder (`Source/Raf/Climbing`), and a console on the front wall the test helm (`Helm`, see "Seats"). Its hull is a box (`UBoxComponent`) swapped in from C++, with gravity off and water-like drag, and the test motion drifts it back and forth and keeps it upright. `BP_GreyboxVehicle` (`Content/Vehicles`) is the one to place, and the current prototype of the submarine: it mounts four `BP_Thruster` attachments, two pushing forward and two vertical, each with its own switch, links the helm to its engines, and turns the test motion's drifting off. |
 
 ## How it works
 
@@ -49,6 +51,23 @@ Riding follows the movement base, and predicted movement already carries the bas
 
 Character movement already follows physics-simulated bases after the physics step, in the movement component's own post-physics tick, so don't move character ticks to `TG_PostPhysics`.
 
+### Seats
+
+A Raf Vehicle Seat (`URafVehicleSeatComponent`) is a place one character takes with Interact and leaves with Interact (the user's call). The character stays the player's pawn, so the HUD, inventory and save carry on as before. Epic's vehicles are possessed instead, which fits one driver per pawn, not a crew walking around inside.
+
+- **Helm or plain seat.** With a `Control Id` (`Helm`) the seat is a remote control (`IRafVehicleControl`) with the outputs `Forward`, `Right` and `Up`, each -1 to 1. The vehicle's links decide what they drive, so every vehicle maps them its own way (`Source/Raf/VehicleParts/README.md`). Without a `Control Id` it's a plain seat.
+- **Controls (the user's call):** while seated, Move forward and back is `Forward`, left and right is `Right`, and Jump and Crouch are `Up`, held, not sticky. `ARafCharacter::DoMove` and `DoSwimVertical` route them, so no new input actions or mapping contexts. The camera stays as it is. Nothing arrives while a menu blocks the pawn's input, which reads as zero.
+- **Sitting is a movement mode,** `ERafCustomMovementMode::Seated`: each move takes the character to the seat at `SeatMoveSpeed` and holds it there, facing the seat's X, based on the hull. So it keeps riding, and nothing is attached. It plays the idle animation for now.
+- **Standing up:** the occupant's interaction focus stays on its seat, with the prompt "stand up", whatever it looks at. Standing up falls, which lands on the floor at once.
+
+| Where | What happens |
+|---|---|
+| Server | `Interact` on the seat calls `URafVehicleSeatUserComponent::SetSeat`, which sets the seat's `Occupant` and the character's `Seat`, both replicated. It frees the seat when the occupant leaves the game, stops being controlled (noclip) or the seat goes away. `ServerSetSeatInput` sets the seat's outputs, which the links read. |
+| Owning client | Gathers the routed input each frame and sends it, in steps of 0.1, in a reliable RPC when it changes. Its moves enter and leave `Seated` from the replicated seat. |
+| Every machine | Simulated proxies get the mode, base and position through the character's replication, so a late joiner sees a seated character at its seat. |
+
+Sitting isn't predicted, so a client sits down about one round trip after the press.
+
 ### Networking
 
 The hull simulates on every machine, and the server's physics state (location, rotation and velocities) replicates to clients. `RafVehicle` sets up three things that keep clients' hulls smooth:
@@ -82,7 +101,8 @@ Players riding a vehicle are saved relative to it, so a player who returns after
    For art that uses complex collision as simple, duplicate the mesh, set the copy's Collision Complexity back to the project default, generate convex collision, and use the copy as a hidden hull.
 3. Add visual meshes under `Hull` and set them to **Movable**. Meshes characters should collide with get `VehiclePassenger`; the rest get `NoCollision`. Meshes set to "Use Complex Collision As Simple" work well as passenger collision but can't be the physics hull. Characters ride anything they stand on where there's air, so riding needs nothing else.
 4. Give each segment a **Raf Air Volume** under `Hull`, with a Box Collision under it that fills the inside, set to the `AirVolume` preset (`Source/Raf/Water/README.md`). In a level with a world generator, a segment without one is full of water.
-5. To move it, mount attachments such as `BP_Thruster` with Child Actor components (`Source/Raf/VehicleParts/README.md`). For a quick test without attachments, add the **Raf Vehicle Test Motion** component.
+5. For a helm, add a mesh or `InteractionVolume` box players aim at, and under it a **Raf Vehicle Seat** where the character's feet go, X the way it faces. Set its **Control Id**, and add links from it in the vehicle's `Parts` component.
+6. To move it, mount attachments such as `BP_Thruster` with Child Actor components (`Source/Raf/VehicleParts/README.md`). For a quick test without attachments, add the **Raf Vehicle Test Motion** component.
 
 ### The research submarine
 
@@ -115,9 +135,11 @@ Riding needs a C++ character class: `ARafCharacter` (and so `BP_ThirdPersonChara
 
 ## Testing
 
-Place **BP_GreyboxVehicle** (`Content/Vehicles`) slightly above the floor and play; `Lvl_ThirdPerson` and `Lvl_WorldGenTest` have one. The Output Log shows `LogRaf` lines when characters start or stop riding. It sits still until a player starts one of its engines (`Source/Raf/VehicleParts/README.md`). To make it drift back and forth on its own, tick `Motion Enabled` on its Test Motion component, or place the C++ **Raf Greybox Vehicle**, which has no engines and drifts by default. For a fall test, set `Enable Gravity After` on the Test Motion component.
+Place **BP_GreyboxVehicle** (`Content/Vehicles`) slightly above the floor and play; `Lvl_ThirdPerson` and `Lvl_WorldGenTest` have one. The Output Log shows `LogRaf` lines when characters start or stop riding. It sits still until a player starts its engines and steers from the helm (`Source/Raf/VehicleParts/README.md`). To make it drift back and forth on its own, tick `Motion Enabled` on its Test Motion component, or place the C++ **Raf Greybox Vehicle**, which has no engines and drifts by default. For a fall test, set `Enable Gravity After` on the Test Motion component.
 
 The door starts open. Look at it and press E to close it; `Source/Raf/Interaction/README.md` lists the input and HUD assets this needs. To start with it closed, untick **Is On** on the placed vehicle's DoorToggle component.
+
+The helm: look at the console on the front wall and press E ("take the helm"). Move forward and back drives the started engines, left and right turns with the side engines, and Jump and Crouch go up and down. E again leaves the helm ("leave the helm"), wherever you look. `LogRaf` shows who sat down and stood up. With 2 players, check that the other window shows the helmsman at the console, that a taken helm shows no prompt, and that the vehicle stops when the helmsman opens the menu, leaves the game or turns on `raf.Debug.Noclip`.
 
 For multiplayer, play as Listen Server with 2 players and compare the vehicle in both windows while its engines run. These debug views help:
 - `raf.Vehicles.Debug 1` shows above each character, from that window's state, its net role, the vehicle it rides, its movement base, and how far it stays based in the air. For riders it adds an arrow for the velocity a jump-off would take (half a second of travel) and a point at the hull's center of mass.
@@ -140,4 +162,5 @@ For multiplayer, play as Listen Server with 2 players and compare the vehicle in
 - **A crewmate below a character in the air ends its riding** until it lands (see "Stays based in the air"). The character keeps the vehicle's velocity, so this shows only while the vehicle accelerates or turns, and as the boarding and leaving corrections for a client under latency (see "Riders under latency"). `OnVehicleChanged` fires twice. With `ARafCharacter`'s jump (about 1.3 m) nobody clears a standing crewmate, so it takes higher ground, such as a ladder or a second deck. Fix it before gameplay keys state on riding (inside or outside, oxygen): `URafCharacterMovementComponent::UpdateBasedMovement` would replace the engine's in-air check with one that also keeps riders over crewmates who ride the vehicle, and moves a character based on a crewmate onto the hull once that crewmate isn't below it.
 - **A vehicle whose level is hidden but stays loaded** (a sublevel made invisible, or a data layer set to Loaded) comes back without collision: the stream-out handler turns it off, and nothing turns it back on. No map does that yet.
 - **Physics props, item drops, ragdolls and projectiles inside a vehicle** collide with the hull.
-- **AI navigation on vehicles**, **a helm**, and **passenger weight** affecting the vehicle.
+- **Seats:** a sitting animation; a seated player comes back from a save standing at the seat; a helm with keys of its own would add a mapping context while seated.
+- **AI navigation on vehicles** and **passenger weight** affecting the vehicle.

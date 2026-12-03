@@ -30,6 +30,10 @@ struct FRafVehicleLink
 	/** Which of the part's inputs, for example Throttle */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Link")
 	FName Input;
+
+	/** What the output's value is multiplied by on the way. -1 turns it around, so one output can drive two thrusters in opposite directions. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Link")
+	float Scale = 1.0f;
 };
 
 /**

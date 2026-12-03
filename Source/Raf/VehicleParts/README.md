@@ -17,7 +17,7 @@ It works for a listen server and its clients.
 | `RafPartSwitchComponent` | A part's own switch: an interactable that switches the part above it on and off directly. |
 | `RafPropellerComponent` | Propeller mesh that spins with the thruster above it. Cosmetic, on every machine. |
 | `RafVehiclePartsComponent` | Lives on every `ARafVehicle` as `Parts`. Finds the parts on the vehicle and its attachments, updates them on the server and applies their forces on every machine. Also holds the links for remote controls (`FRafVehicleLink`). |
-| `RafVehicleControl` | `IRafVehicleControl`: a remote control with outputs that links read. Control panels and helms will implement it in C++ components (see "Links"); nothing does yet. |
+| `RafVehicleControl` | `IRafVehicleControl`: a remote control with outputs that links read. Vehicle seats implement it (`Source/Raf/Vehicles/README.md`); control panels will, in C++ components (see "Links"). |
 | `RafVehiclePartsDebug.cpp` | Console commands `raf.VehicleParts.Damage` and `raf.VehicleParts.List`. Not in shipping builds. |
 
 ## How it works
@@ -110,11 +110,12 @@ The vehicle asks its parts for forces, and parts don't tick on their own. Every 
 
 `GetForce` uses only replicated state, or what every machine can work out, so each client pushes its own copy of the hull the way the server pushes the real one. Physics replication then has little left to correct (see "Networking" in `Source/Raf/Vehicles/README.md`). Attachments never push the vehicle themselves, and forces don't need welding.
 
-### Links (remote controls, later)
+### Links
 
-Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote control's output to a part's input by ID, for example `Helm.Throttle → LeftEngine.Thruster.Throttle`. That's how players will wire control panels and helms to parts (the user's call), so never wire a remote control to a part in code. Nothing implements `IRafVehicleControl` yet, so the links are empty.
+Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote control's output to a part's input by ID, for example `Helm.Forward → LeftEngine.Thruster.Throttle`. That's how players will wire control panels and helms to parts (the user's call), so never wire a remote control to a part in code. A vehicle seat with a `Control Id` is the first control: its outputs `Forward`, `Right` and `Up` follow the occupant's input.
 - A remote control is a C++ component that implements `IRafVehicleControl` (Blueprints can't implement it), on the vehicle or on an actor attached to it. The `Parts` component looks for controls only there, so links to a control anywhere else only log that the vehicle doesn't have it.
 - An input with no link reads its default.
+- A link's `Scale` multiplies the value on the way: -1 turns it around, so `Helm.Right` can drive the left and right engines in opposite directions.
 - Values from several links into one input add up, clamped to the input's range.
 - On its first tick, the server warns about duplicate IDs and about links to unknown controls, outputs, parts or inputs.
 
@@ -156,9 +157,9 @@ Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, 
 
 ## Testing
 
-`BP_GreyboxVehicle` (`Content/Vehicles`) mounts four `BP_Thruster` attachments inside its room near the back corners, on Child Actor components: `LeftEngine` and `RightEngine` push forward, `UpEngine` pushes up on the left and `UpEngine1` pushes down on the right. `LeftSideEngine` and `RightSideEngine` mount a `BP_DuctedThruster` each outside the side walls, mount cylinder against the wall, pushing forward. Its test motion component only keeps it level, so only the engines move it.
-- **Engines:** look at an engine and the prompt reads "start engine". Either forward engine alone pushes the vehicle forward and turns it; both together push it straight. A vertical engine lifts or sinks the vehicle and tips it while it runs; the self-righting levels it again.
-- **Propellers:** a side engine's propeller spins up over a second when started and down when stopped, on every machine. To see it reverse, set `Default Throttle` to -1 on `BP_DuctedThruster`'s Thruster.
+`BP_GreyboxVehicle` (`Content/Vehicles`) mounts four `BP_Thruster` attachments inside its room near the back corners, on Child Actor components: `LeftEngine` and `RightEngine` push forward, `UpEngine` pushes up on the left and `UpEngine1` pushes down on the right. `LeftSideEngine` and `RightSideEngine` mount a `BP_DuctedThruster` each outside the side walls, mount cylinder against the wall, pushing forward. Its test motion component only keeps it level, so only the engines move it. Its links carry the helm's outputs to every engine's `Throttle`: `Forward` to the four that push forward, `Right` to the side engines (the right one with `Scale` -1), and `Up` to `UpEngine` and, with `Scale` -1, `UpEngine1`. So a started engine idles until someone steers from the helm (`Source/Raf/Vehicles/README.md`).
+- **Engines:** look at an engine and the prompt reads "start engine". Start them, take the helm and hold forward: either forward engine alone pushes the vehicle forward and turns it; both together push it straight. Up and down run one vertical engine each, which tips the vehicle while it runs; the self-righting levels it again. Only the side engines reverse, so backward and turning use them.
+- **Propellers:** a side engine's propeller spins up over a second when started and down when stopped, on every machine. To see it reverse, hold back at the helm.
 - **Debug drawing:** `raf.VehicleParts.Debug 1` draws, from that machine's state:
   - each part's ID, on/off state, health and thrust
   - an arrow showing which way each thruster pushes
@@ -169,7 +170,7 @@ Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, 
 ## Not done yet
 
 - **Welding attachments** into the vehicle's body (see "Welding (not yet)").
-- **Helms and control panels,** and **players rewiring links.**
+- **Control panels,** and **players rewiring links.**
 - **Fins and turrets,** and part outputs such as gauges.
 - **Repair by players,** and **collision damage.**
 - **Mounting attachments during play,** and **attachments breaking off.** Attachments are actors and the vehicle collects its parts every tick, so these mainly need the gameplay for spawning, attaching and detaching, following "Spawning attachments during play". Placing attachments anywhere also needs IDs that the server assigns and replicates.

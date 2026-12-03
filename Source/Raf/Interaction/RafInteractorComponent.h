@@ -82,6 +82,9 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Interaction")
 	bool InteractWith(UObject* Interactable);
 
+	/** Local player's machine: keeps the focus on Interactable whatever the player looks at, as a seat does for its occupant, until called with null */
+	void SetFocusOverride(UObject* Interactable);
+
 	/** Returns what the local player is looking at */
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	FRafInteractionFocus GetFocus() const { return Focus; }
@@ -121,6 +124,9 @@ private:
 
 	/** Changes the focus, calling EndFocus and BeginFocus and broadcasting when anything changed */
 	void SetFocus(UObject* NewInteractable, const FRafInteractionPrompt& NewPrompt, bool bNewCanInteract);
+
+	/** Interactable the focus is kept on, or null */
+	TWeakObjectPtr<UObject> FocusOverride;
 
 	/** Current focus, on the local player's machine */
 	UPROPERTY(Transient)

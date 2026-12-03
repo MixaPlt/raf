@@ -13,6 +13,7 @@
 #include "RafCharacterMovementComponent.h"
 #include "RafVehicle.h"
 #include "RafVehiclePassengerComponent.h"
+#include "RafVehicleSeatUserComponent.h"
 #include "RafInteractorComponent.h"
 #include "RafInventoryComponent.h"
 #include "RafInventoryUserComponent.h"
@@ -59,6 +60,9 @@ ARafCharacter::ARafCharacter(const FObjectInitializer& ObjectInitializer)
 
 	// Report which vehicle the character rides. Riding itself is the movement component's
 	VehiclePassenger = CreateDefaultSubobject<URafVehiclePassengerComponent>(TEXT("VehiclePassenger"));
+
+	// Let the character take vehicle seats and steer from them
+	VehicleSeatUser = CreateDefaultSubobject<URafVehicleSeatUserComponent>(TEXT("VehicleSeatUser"));
 
 	// Let the character interact with doors, levers and other interactables
 	Interactor = CreateDefaultSubobject<URafInteractorComponent>(TEXT("Interactor"));
@@ -214,6 +218,13 @@ void ARafCharacter::DoMove(float Right, float Forward)
 {
 	if (GetController() != nullptr)
 	{
+		// in a seat, the movement keys are the seat's
+		if (VehicleSeatUser->GetSeat())
+		{
+			VehicleSeatUser->AddSeatInput(FVector(Forward, Right, 0.0));
+			return;
+		}
+
 		// climbers go up with forward and down with back, wherever the camera looks; sideways does nothing (the user's call)
 		const URafCharacterMovementComponent* const RafMovement = Cast<URafCharacterMovementComponent>(GetCharacterMovement());
 		if (RafMovement && RafMovement->IsClimbing())
@@ -263,6 +274,12 @@ void ARafCharacter::DoJumpEnd()
 
 void ARafCharacter::DoSwimVertical(float Up)
 {
+	if (VehicleSeatUser->GetSeat())
+	{
+		VehicleSeatUser->AddSeatInput(FVector(0.0, 0.0, Up));
+		return;
+	}
+
 	// only swimmers move this way; on foot, walking and falling drop vertical input anyway
 	if (GetCharacterMovement()->IsSwimming())
 	{

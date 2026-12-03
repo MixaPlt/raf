@@ -4,6 +4,7 @@
 #include "RafInteractorComponent.h"
 #include "RafLadderComponent.h"
 #include "RafVehicle.h"
+#include "RafVehicleSeatComponent.h"
 #include "RafWaterSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -182,6 +183,16 @@ URafLadderComponent* URafCharacterMovementComponent::GetClimbingLadder() const
 	return IsClimbing() ? ClimbingLadder.Get() : nullptr;
 }
 
+bool URafCharacterMovementComponent::IsSeated() const
+{
+	return MovementMode == MOVE_Custom && CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::Seated);
+}
+
+void URafCharacterMovementComponent::SetSeat(URafVehicleSeatComponent* NewSeat)
+{
+	Seat = NewSeat;
+}
+
 bool URafCharacterMovementComponent::CanStartClimbing() const
 {
 	return IsMovingOnGround() || IsFalling() || IsSwimming();
@@ -258,14 +269,24 @@ void URafCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previou
 	if (!IsClimbing())
 	{
 		ClimbingLadder.Reset();
+	}
+	if (!IsClimbing() && !IsSeated())
+	{
 		return;
 	}
 
-	// entering a custom mode cleared the base. A climber moves with what its ladder is attached to. Simulated proxies
-	// have no ladder: they take the base the server sent, which replication sends again only when it changes
-	if (const URafLadderComponent* const Ladder = ClimbingLadder.Get())
+	// entering a custom mode cleared the base. A climber moves with what its ladder is attached to, and a seated
+	// character with what its seat is. Simulated proxies have no ladder or seat: they take the base the server sent,
+	// which replication sends again only when it changes
+	const URafLadderComponent* const Ladder = ClimbingLadder.Get();
+	const URafVehicleSeatComponent* const CurrentSeat = IsSeated() ? Seat.Get() : nullptr;
+	if (Ladder)
 	{
-		UpdateClimbBase(*Ladder);
+		UpdateBaseTo(*Ladder);
+	}
+	else if (CurrentSeat)
+	{
+		UpdateBaseTo(*CurrentSeat);
 	}
 	else if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy)
 	{
@@ -280,6 +301,26 @@ void URafCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previou
 
 void URafCharacterMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
 {
+	if (IsSeated() && CharacterOwner)
+	{
+		// simulated proxies stay where replication puts them, relative to the base
+		if (CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy || DeltaTime < MIN_TICK_TIME)
+		{
+			return;
+		}
+
+		// the seat can go with its vehicle: fall, with whatever velocity the vehicle handed over
+		if (const URafVehicleSeatComponent* const CurrentSeat = Seat.Get())
+		{
+			PhysSeated(*CurrentSeat, DeltaTime);
+		}
+		else
+		{
+			ContinueIn(MOVE_Falling, DeltaTime, Iterations);
+		}
+		return;
+	}
+
 	if (!IsClimbing() || !CharacterOwner)
 	{
 		Super::PhysCustom(DeltaTime, Iterations);
@@ -313,7 +354,7 @@ void URafCharacterMovementComponent::PhysCustom(float DeltaTime, int32 Iteration
 		return;
 	}
 
-	UpdateClimbBase(*Ladder);
+	UpdateBaseTo(*Ladder);
 
 	if (CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::ClimbingOff))
 	{
@@ -450,18 +491,38 @@ void URafCharacterMovementComponent::ContinueIn(EMovementMode Mode, float DeltaT
 	StartNewPhysics(DeltaTime, Iterations + 1);
 }
 
-void URafCharacterMovementComponent::UpdateClimbBase(const URafLadderComponent& Ladder)
+void URafCharacterMovementComponent::UpdateBaseTo(const USceneComponent& Component)
 {
+	// the first primitive the component is attached under
+	UPrimitiveComponent* Base = nullptr;
+	for (USceneComponent* Parent = Component.GetAttachParent(); Parent && !Base; Parent = Parent->GetAttachParent())
+	{
+		Base = Cast<UPrimitiveComponent>(Parent);
+	}
+
 	// SetBase swaps a vehicle's part for its hull, so compare with what it would set, or this sets it every move
-	UPrimitiveComponent* const LadderBase = Ladder.GetClimbBase();
-	const ARafVehicle* const Vehicle = ARafVehicle::FindVehicleOf(LadderBase);
-	const UObject* const ExpectedBase = Vehicle && Vehicle->GetHull() ? Vehicle->GetHull() : LadderBase;
+	const ARafVehicle* const Vehicle = ARafVehicle::FindVehicleOf(Base);
+	const UObject* const ExpectedBase = Vehicle && Vehicle->GetHull() ? Vehicle->GetHull() : Base;
 
 	if (GetMovementBaseObject() != ExpectedBase)
 	{
-		FMovementBaseInterfaceData BaseData = LadderBase ? FMovementBaseInterfaceData(LadderBase) : FMovementBaseInterfaceData();
+		FMovementBaseInterfaceData BaseData = Base ? FMovementBaseInterfaceData(Base) : FMovementBaseInterfaceData();
 		SetBase(&BaseData);
 	}
+}
+
+void URafCharacterMovementComponent::PhysSeated(const URafVehicleSeatComponent& InSeat, float DeltaTime)
+{
+	UpdateBaseTo(InSeat);
+
+	// worked out from the seat each move, so it follows a moving vehicle. No sweep: the way to the seat can pass through
+	// the helm or the chair
+	const FVector Target = InSeat.GetSeatLocation(CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	const FVector Delta = (Target - UpdatedComponent->GetComponentLocation()).GetClampedToMaxSize(SeatMoveSpeed * DeltaTime);
+	MoveUpdatedComponent(Delta, UpdatedComponent->GetComponentQuat(), false);
+
+	// at rest relative to the base, for animation and simulated proxies
+	Velocity = FVector::ZeroVector;
 }
 
 ARafVehicle* URafCharacterMovementComponent::GetRidingVehicle() const
@@ -677,6 +738,19 @@ void URafCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 	// take the replicated mode
 	if (CharacterOwner && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy)
 	{
+		// seats: the server decides who sits, and the moves follow. Standing up falls, which lands on the floor at once
+		const URafVehicleSeatComponent* const CurrentSeat = Seat.Get();
+		if (CurrentSeat && !IsSeated())
+		{
+			Velocity = FVector::ZeroVector;
+			Acceleration = FVector::ZeroVector;
+			SetMovementMode(MOVE_Custom, static_cast<uint8>(ERafCustomMovementMode::Seated));
+		}
+		else if (!CurrentSeat && IsSeated())
+		{
+			SetMovementMode(MOVE_Falling);
+		}
+
 		// Jump lets go with a push away from the ladder. Here, because the move clears the press before its physics runs;
 		// the velocity before the mode, since falling adds the base's velocity for a character that rides nothing. The
 		// climbing input goes, as in ContinueIn
@@ -730,6 +804,13 @@ FRotator URafCharacterMovementComponent::ComputeOrientToMovementRotation(const F
 		return Facing.SizeSquared() < UE_KINDA_SMALL_NUMBER ? CurrentRotation : Facing.Rotation();
 	}
 
+	// a seated character faces the way its seat does
+	if (const URafVehicleSeatComponent* const CurrentSeat = IsSeated() ? Seat.Get() : nullptr)
+	{
+		const FVector Facing = ProjectToGravityFloor(CurrentSeat->GetForwardVector());
+		return Facing.SizeSquared() < UE_KINDA_SMALL_NUMBER ? CurrentRotation : Facing.Rotation();
+	}
+
 	// a swimmer stays upright, and acceleration straight up or down has no heading: the engine would turn it to face +X
 	if (IsSwimming() && Acceleration.SizeSquared() >= UE_KINDA_SMALL_NUMBER)
 	{
@@ -769,7 +850,8 @@ void URafCharacterMovementComponent::DrawRidingDebug() const
 
 	const FString Riding = Vehicle ? FString::Printf(TEXT("rides %s"), *Vehicle->GetName()) : FString(TEXT("rides nothing"));
 	const FString StaysBased = bStayBasedInAir ? FString::Printf(TEXT(", stays based within %.0f cm"), StayBasedInAirHeight) : FString();
-	const FString Label = FString::Printf(TEXT("%s: %s, base %s%s"), GetRoleName(Character->GetLocalRole()), *Riding, *GetNameSafe(GetMovementBaseObject()), *StaysBased);
+	const FString Seated = IsSeated() ? FString::Printf(TEXT(", seat %s"), *GetNameSafe(Seat.Get())) : FString();
+	const FString Label = FString::Printf(TEXT("%s: %s, base %s%s%s"), GetRoleName(Character->GetLocalRole()), *Riding, *GetNameSafe(GetMovementBaseObject()), *StaysBased, *Seated);
 
 	// 0 draws for one frame; a negative duration would never expire
 	DrawDebugString(World, Location + FVector(0.0, 0.0, HalfHeight + 40.0), Label, nullptr, Vehicle ? FColor::Green : FColor::Silver, 0.0f, true);
