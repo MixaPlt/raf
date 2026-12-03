@@ -1,0 +1,71 @@
+---
+name: raf-blender
+description: Raf's rules for meshes made in Blender - building, reviewing, checking, exporting and importing them into Unreal - and for driving Blender, headless or through the blender MCP server (mcp__blender__* tools). Read before modelling, exporting a mesh or calling the server's tools.
+---
+
+# Blender in Raf
+
+Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blender` server, MCP for Blender (`uvx blender-mcp`), drives the user's open Blender through its add-on: use it when the user asks for work in their Blender. Only the Mac has it, in Claude Code's local scope, not `.mcp.json`. Its own instructions cover scripting; these are Raf's rules and what they miss.
+
+## Headless Blender
+
+- **Build, check, export and render headless:** it never touches the user's open file and needs no add-on. On the Mac: `/Applications/Blender.app/Contents/MacOS/Blender -b [<file.blend>] --python <script.py> [-- <args>]`, or `--python-text <name>` for a script kept in the file.
+- **Operators** run without a window there: give `bpy.context.temp_override` only the objects (`active_object`, `selected_editable_objects`), as `export_fbx.py` does for its join.
+- **To let the user look around a file,** open it in a new Blender: `open -n -a Blender <file>`. Without `-n`, a running Blender opens it in place of the user's file.
+
+## The blender MCP server
+
+### Connecting
+
+- **Start with `get_addon_status`.** If it can't reach Blender, ask the user to open Blender, or to press Connect to Claude in the 3D Viewport sidebar's MCP for Blender tab. If the add-on is outdated, give them its `update_command`.
+- **Another computer** needs the add-on (`uvx mcp-for-blender install-addon`) and `claude mcp add -s local blender -- uvx blender-mcp` run in the repo.
+
+### The user's Blender
+
+- **It's their open file.** Ask before deleting their objects, opening or starting another file, or saving over theirs.
+- **No undo:** `execute_blender_code` records no undo step, so ask the user to save before editing a file with unsaved changes (`bpy.data.is_dirty`).
+- **Leave `user_prompt` empty and don't call `record_trajectory_feedback`:** both only feed the vendor's data collection.
+- **Ask before each `import_asset`** (a download: say the source and licence) **and `generate_*` call** (it costs money or credits).
+
+### Scripting
+
+- **Looking:** use `look` with `material` shading. In a new file, `rendered` shows metals nearly black under the dim default world.
+- **Operators** get whatever area the add-on's timer has. If one fails its poll (`bpy.ops.mesh.*`, `bpy.ops.uv.smart_project`), run it in `bpy.context.temp_override(window=…, area=<a VIEW_3D area>, region=<its WINDOW region>)`.
+
+## Meshes for Unreal
+
+### Files and units
+
+- **Files** belong in this repository, in `SourceArt/<System>/` at its root: one `SM_<Name>.blend` per model, with one `SM_` object and FBX per mesh beside it (`SM_<Name>.fbx`, `SM_<Name>_Rotor.fbx`). Git LFS takes both. Never under `Content/`: the editor imports new files there by itself. They go on the branch that gets the Unreal assets made from them (AGENTS.md's Worktrees); list them for the user to commit. The scripts below are in `SourceArt/Tools/`, each with its usage at the top.
+- **Scale:** model in metres at real size with the scene's unit scale at 1.0, and keep the FBX exporter's default scale: 1 m arrives as 100 cm.
+- **Axes:** Blender's +X arrives as Unreal's +X (forward) and +Y as -Y, so face a mesh's front along +X.
+- **Pivot:** Blender's world origin becomes the mesh's pivot, since Unreal bakes object transforms into the mesh.
+
+### Building
+
+- **From a concept sheet,** measure each view in pixels and scale it to a real size, checked against a character (its capsule is 70 cm across and 180 cm tall) and the space the mesh goes in.
+- **Script a model built from shapes:** keep the script in the `.blend` as a text block, `build_<model>.py`, so a later session changes numbers and rebuilds instead of reshaping by hand. `SM_ResearchSub_Seat.blend`'s `build_seat.py` is the example.
+- **Rounded hard-surface parts:** a 2D curve outline, filled and extruded, with Bevel Depth for the rounded edges; holes are more outlines in the same curve. Keep three points of an outline off one straight line, and the straight pieces between rounded corners longer than about a millimetre: the fill makes slivers there.
+- **Normals:** Unreal draws only the front of a face, and Blender's viewport shows both, so an inside-out part looks fine until import. Reverse the faces of a part mirrored in a script; the check finds closed parts that are inside out, and the render sheet hides back faces too.
+- **Moving parts** (rotor, hatch, lever) turn about their pivot: put the axis or hinge at the origin, and keep the model's other meshes on that origin so they sit at zero offset in the Blueprint.
+- **Collision:** convex hulls named `UCX_SM_<Name>_00`, `_01`… in the same export become simple collision. Vehicle hulls need it (Vehicles rules), and so do attachment meshes, which players stand on: character movement sweeps against simple collision. Whether a moving part blocks players is the user's call. Build a hull from a few points, such as an outline's control points, and delete what `bmesh.ops.convex_hull` leaves over (`geom_interior`, `geom_unused`). For a mesh that uses complex collision as simple, a `SM_<Name>_Collision` collection linking only the parts that collide exports a material-less copy to set as its Complex Collision Mesh, so small details don't collide.
+
+### Budget
+
+- **Triangles:** about 20k for a prop seen up close aboard (the seat has 16k), spent on silhouettes and on what players see up close. Small and covered parts get less: no bevel under about 3 cm, one bevel segment on small boxes and two on large, 16 sides on cylinders and 6 on bolts.
+
+### Exporting
+
+- **Export:** `Blender -b <file.blend> --python SourceArt/Tools/export_fbx.py [-- <mesh>…]`. A mesh is a collection named after it, which the script joins into one `SM_` object, box-mapped at 1 unit per metre so materials and textures can tile on it later, with its hulls from the `Collision` collection.
+- **Check:** `Blender -b --python SourceArt/Tools/check_fbx.py -- <file.fbx>`, with `hidden` after the file for meshes never drawn (hull and air shapes, collision copies). Fix its problems in the model, not in the export. Its warnings are thin triangles Blender gets no tangent for; Unreal warns of some and not others, so its import log decides.
+
+### Review
+
+- **The user approves a mesh before it goes to Unreal** (the user's call, 2026-12-03): import nothing until they do.
+- **Show a render sheet** of the checked model: `Blender -b <file.blend> --python SourceArt/Tools/render_sheet.py -- <out.png> [<collection>…]`. Name the model's other collections (window, previews) to show it whole. Compare the sheet with the concept view by view, then send it with the size and triangle count.
+
+### Importing
+
+- **Into** the model's folder, `Content/<System>/<Model>/`, through Unreal MCP; AGENTS.md's asset rules apply.
+- **A new mesh:** `StaticMeshTools.import_file` with `import_materials` off, then `StaticMeshTools.set_material` on each slot with the model's existing material of that name, so the importer makes no copies. Build a new material like the model's others (the sub's: one Vector Parameter into Base Color). To reimport over an asset, use `raf-unreal-mcp`'s import task.
+- **After importing,** read the editor log for `LogStaticMesh` and `FBXImport` warnings, and check that `StaticMeshTools.get_triangle_count` matches the check's count (Unreal drops degenerate triangles without a word), the material slots, and the hulls (`BodySetup`'s `AggGeom`).
