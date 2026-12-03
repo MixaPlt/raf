@@ -41,7 +41,7 @@ struct FRafDepthZone
 /**
  *  Everything that decides a world's biomes: sea level, the depth zones and their biomes, the Temperature and Richness
  *  maps that pick a biome within a zone, caves, and the surfaces. ARafWorldGenerator's Biome Library points at one,
- *  Content/Biomes/DA_BiomeLibrary. Every machine builds the same biomes from it and the world seed, so like the
+ *  Content/World/Biomes/DA_BiomeLibrary. Every machine builds the same biomes from it and the world seed, so like the
  *  terrain settings it must be the same on every machine.
  */
 UCLASS(BlueprintType)

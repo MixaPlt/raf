@@ -93,7 +93,7 @@ struct FRafSurfaceRule
 
 /**
  *  One biome, such as a kelp forest or a vent field: where it sits on the world's Temperature and Richness maps, and
- *  the surfaces that cover its ground. Make one data asset per biome in Content/Biomes/Biomes and list it in the depth
+ *  the surfaces that cover its ground. Make one data asset per biome in Content/World/Biomes/Biomes and list it in the depth
  *  zones of the biome library where it occurs, as a seafloor biome or a cave biome.
  */
 UCLASS(BlueprintType)

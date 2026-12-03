@@ -6,7 +6,7 @@
 
 /**
  *  One kind of ground the terrain can be covered with, such as silt, sand or basalt. Make one data asset per surface
- *  in Content/Biomes/Surfaces, list it in the biome library's Surfaces, and lay it down with biomes' surface rules.
+ *  in Content/World/Biomes/Surfaces, list it in the biome library's Surfaces, and lay it down with biomes' surface rules.
  *
  *  For now a surface is a color and a roughness, the greybox look; textures come with the realistic terrain material.
  *  Gameplay can ask which surface covers a place with URafBiomeSubsystem::GetSurfaceAt.

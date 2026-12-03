@@ -85,7 +85,7 @@ The generator makes the surface table at play start: a float texture `FRafBiomeF
 5. a debug color per depth zone
 6. the cave view's two colors: seafloor (blue) and cave (orange)
 
-The terrain material, `M_Terrain` in `Content/Biomes`, reads it:
+The terrain material, `M_Terrain` in `Content/World/Biomes`, reads it:
 - The generator sets two parameters on its material instance: the texture `SurfaceTable` and the scalar `SurfaceTableWidth` (the number of columns). Like reflected names, these are an API between the C++ (`FRafTerrainSurfaces::SurfaceTableParameterName` and `SurfaceTableWidthParameterName`) and the asset.
 - For each of the four slots it takes the column (UV1's X and Y, then UV2's X and Y, rounded) and the weight (vertex color R, G, B, A). It samples row 0 at ((column + 0.5) / SurfaceTableWidth, 0.125) without filtering.
 - It blends the four samples by weight, divided by the weights' sum since 8-bit colors don't add up exactly. The result's RGB is the base color and its A the roughness.
@@ -114,11 +114,11 @@ Pass the full position, since depth matters. The answers are the same on every m
 
 ## Making content
 
-Assets go in `Content/Biomes`.
+Assets go in `Content/World/Biomes`.
 
-1. **Surfaces.** For each surface, make a Data Asset of class **Raf Surface Definition** in `Content/Biomes/Surfaces`, named `DA_Surface_<Name>`. Set its **Display Name**, **Color** (linear) and **Roughness**.
-2. **Biomes.** For each biome, make a **Raf Biome Definition** in `Content/Biomes/Biomes`, named `DA_Biome_<Name>`. Set where it sits on the maps (**Temperature**, **Richness**), its **Base Surface**, and any **Surface Rules**.
-3. **Library.** Make a **Raf Biome Library**, `Content/Biomes/DA_BiomeLibrary`. Set **Sea Level**, then add **Zones** from the surface down. Each zone gets a **Display Name**, **Top Depth**, **Border Wobble**, **Border Blend**, its seafloor **Biomes** and its **Cave Biomes**. List every surface in **Surfaces**: their order will be the order of the texture arrays.
+1. **Surfaces.** For each surface, make a Data Asset of class **Raf Surface Definition** in `Content/World/Biomes/Surfaces`, named `DA_Surface_<Name>`. Set its **Display Name**, **Color** (linear) and **Roughness**.
+2. **Biomes.** For each biome, make a **Raf Biome Definition** in `Content/World/Biomes/Biomes`, named `DA_Biome_<Name>`. Set where it sits on the maps (**Temperature**, **Richness**), its **Base Surface**, and any **Surface Rules**.
+3. **Library.** Make a **Raf Biome Library**, `Content/World/Biomes/DA_BiomeLibrary`. Set **Sea Level**, then add **Zones** from the surface down. Each zone gets a **Display Name**, **Top Depth**, **Border Wobble**, **Border Blend**, its seafloor **Biomes** and its **Cave Biomes**. List every surface in **Surfaces**: their order will be the order of the texture arrays.
 4. **World generator.** In `BP_WorldGenerator`, set **Biome Library** to `DA_BiomeLibrary` and **Terrain Material** to `M_Terrain`.
 
 **The greybox content** (placeholders to rename or replace):
