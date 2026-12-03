@@ -15,6 +15,7 @@ FRafTerrainField::FRafTerrainField(const FRafWorldRecipe& Recipe)
 	: Settings(Recipe.GetTerrain())
 	, Seed(Recipe.GetSeed())
 	, Caves(Settings, GetBaseSeed(Recipe.GetSeed()), [this](double X, double Y) { return GetGroundHeight(X, Y); })
+	, Biomes(Recipe.GetBiomes())
 {
 	using namespace RafTerrainNoise;
 	const uint64 BaseSeed = GetBaseSeed(Recipe.GetSeed());

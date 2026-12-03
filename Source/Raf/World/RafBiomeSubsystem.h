@@ -11,7 +11,7 @@ class URafSurfaceDefinition;
 
 /**
  *  Answers which depth zone, biome and surface a place has, for gameplay such as scanning samples or a depth gauge,
- *  and draws raf.World.DebugBiomes. The world generator hands it the terrain and the compiled biomes once it knows the seed.
+ *  and draws raf.World.DebugBiomes. The world generator hands it the terrain field, with its biomes, once it knows the seed.
  *  The answers depend only on the seed and the biome library, so every machine gives the same ones, and the server can
  *  check what a client claims about a place.
  */
@@ -28,8 +28,11 @@ public:
 	/** Returns the view raf.World.BiomeView asks for. Always the surfaces in shipping builds. */
 	static ERafBiomeView GetRequestedView();
 
-	/** Called by the world generator once it has the terrain and biomes, and with nulls when it stops. InCellSize is the terrain's cell size. */
-	void SetFields(TSharedPtr<const FRafTerrainField> InTerrain, TSharedPtr<const FRafBiomeField> InBiomes, const FRafBiomeAssets& InAssets, int32 InCellSize);
+	/**
+	 *  Called by the world generator with the terrain field, whose biomes answer the questions, and the assets they refer
+	 *  to, and with null when it stops. InCellSize is the terrain's cell size.
+	 */
+	void SetFields(TSharedPtr<const FRafTerrainField> InTerrain, const FRafBiomeAssets& InAssets, int32 InCellSize);
 
 	/** Returns the compiled biomes, or null when the world has none */
 	TSharedPtr<const FRafBiomeField> GetBiomeField() const { return Biomes; }

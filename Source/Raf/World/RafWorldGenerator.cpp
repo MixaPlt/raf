@@ -136,7 +136,7 @@ void ARafWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Surfaces.Reset();
 	if (URafBiomeSubsystem* const Biomes = URafBiomeSubsystem::Get(this))
 	{
-		Biomes->SetFields(nullptr, nullptr, FRafBiomeAssets(), 0);
+		Biomes->SetFields(nullptr, FRafBiomeAssets(), 0);
 	}
 	if (URafWaterSubsystem* const Water = URafWaterSubsystem::Get(this))
 	{
@@ -205,22 +205,24 @@ void ARafWorldGenerator::StartGenerating()
 		UE_LOG(LogRaf, Log, TEXT("%s: received world seed %d."), *GetName(), Seed);
 	}
 
-	Recipe = FRafWorldRecipe(Seed, Terrain, Grid);
+	FRafBiomeAssets BiomeAssets;
+	Recipe = FRafWorldRecipe(Seed, Terrain, Grid).WithBiomes(BiomeLibrary, BiomeAssets);
 	Field = MakeShared<const FRafTerrainField>(Recipe);
 	// only the seed replicates, so the log is where two machines' recipes can be compared
-	UE_LOG(LogRaf, Log, TEXT("%s %s: terrain recipe %08X (generator version %d)."), RafWorld::MachineTag(GetWorld()), *GetName(), Recipe.GetHash(), FRafWorldRecipe::GeneratorVersion);
-	BuildBiomes();
+	const FString BiomeText = Recipe.GetBiomes().IsValid() ? FString::Printf(TEXT("biome hash %08X"), Recipe.GetBiomeHash()) : FString(TEXT("no biomes"));
+	UE_LOG(LogRaf, Log, TEXT("%s %s: terrain recipe %08X, %s (generator version %d)."), RafWorld::MachineTag(GetWorld()), *GetName(), Recipe.GetHash(), *BiomeText, FRafWorldRecipe::GeneratorVersion);
+	UseBiomes(BiomeAssets);
 	StreamingCountdown = 0.0f;
 	GenerationStartTime = FPlatformTime::Seconds();
 	bReportedFirstArea = false;
 }
 
-void ARafWorldGenerator::BuildBiomes()
+void ARafWorldGenerator::UseBiomes(const FRafBiomeAssets& BiomeAssets)
 {
-	FRafBiomeAssets Assets;
-	Surfaces.Build(BiomeLibrary, Seed, TerrainMaterial, *this, Assets);
+	const FRafBiomeField* const BiomeField = Field->GetBiomes().Get();
+	Surfaces.Build(BiomeField, TerrainMaterial, *this);
 
-	if (const TSharedPtr<const FRafBiomeField> BiomeField = Surfaces.GetField())
+	if (BiomeField)
 	{
 		UE_LOG(LogRaf, Log, TEXT("%s %s: biomes from %s: %d depth zones, %d biomes, %d surfaces, sea level at %.0f m."),
 			RafWorld::MachineTag(GetWorld()), *GetName(), *BiomeLibrary->GetName(), BiomeField->GetNumZones(), BiomeField->GetNumBiomes(),
@@ -229,7 +231,7 @@ void ARafWorldGenerator::BuildBiomes()
 
 	if (URafBiomeSubsystem* const Biomes = URafBiomeSubsystem::Get(this))
 	{
-		Biomes->SetFields(Field, Surfaces.GetField(), Assets, Grid.CellSize);
+		Biomes->SetFields(Field, BiomeAssets, Grid.CellSize);
 	}
 }
 
@@ -244,14 +246,19 @@ FString ARafWorldGenerator::RebuildBiomes()
 		return FString::Printf(TEXT("%s has no Biome Library."), *GetName());
 	}
 
-	BuildBiomes();
+	// A new recipe and field with the playing terrain and grid, so the chunks stay. The new field's layer caches refill
+	// as they're read.
+	FRafBiomeAssets BiomeAssets;
+	Recipe = Recipe.WithBiomes(BiomeLibrary, BiomeAssets);
+	Field = MakeShared<const FRafTerrainField>(Recipe);
+	UseBiomes(BiomeAssets);
 	RepaintChunks();
-	return FString::Printf(TEXT("%s: compiled %s again and repainted the terrain. Warnings, if any, are in LogRaf."), *GetName(), *BiomeLibrary->GetName());
+	return FString::Printf(TEXT("%s: compiled %s again, biome hash %08X, and repainted the terrain. Warnings, if any, are in LogRaf."), *GetName(), *BiomeLibrary->GetName(), Recipe.GetBiomeHash());
 }
 
 void ARafWorldGenerator::RepaintChunks()
 {
-	if (!Field.IsValid() || !Surfaces.GetField().IsValid())
+	if (!Field.IsValid() || !Field->GetBiomes().IsValid())
 	{
 		return;
 	}
@@ -509,7 +516,6 @@ FRafTerrainChunkContext ARafWorldGenerator::GetChunkContext()
 	Context.Root = Root;
 	Context.Grid = Grid;
 	Context.Field = Field;
-	Context.Biomes = Surfaces.GetField();
 	Context.View = Surfaces.GetView();
 	Context.PaintVersion = Surfaces.GetVersion();
 	Context.Material = Surfaces.GetMaterial(TerrainMaterial);

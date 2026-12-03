@@ -6,14 +6,13 @@
 
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
-class URafBiomeLibrary;
 class UTexture2D;
 
 /**
- *  How the biomes reach the terrain: the Biome Library compiled for the world's seed, the surface table made from it,
- *  the instance of the terrain material that reads the table, and what chunks are painted with. ARafWorldGenerator
- *  holds one. The material reads the table through its parameters SurfaceTable and SurfaceTableWidth, which are an
- *  API between this code and the asset, like reflected names.
+ *  How the biomes reach the terrain material: the surface table made from the biomes the recipe compiled, the instance
+ *  of the terrain material that reads the table, and what chunks are painted with. ARafWorldGenerator holds one. The
+ *  material reads the table through its parameters SurfaceTable and SurfaceTableWidth, which are an API between this
+ *  code and the asset, like reflected names.
  */
 USTRUCT()
 struct FRafTerrainSurfaces
@@ -27,20 +26,17 @@ struct FRafTerrainSurfaces
 	static const FName SurfaceTableWidthParameterName;
 
 	/**
-	 *  Compiles Library for Seed, makes the surface table and an instance of TerrainMaterial that reads it, and sets
-	 *  OutAssets to the assets the compiled biomes refer to. Without a library there are no biomes. Either way, chunks
-	 *  painted before need painting again. Owner is the material instance's outer, and names the warnings.
+	 *  Makes the surface table from Biomes and an instance of TerrainMaterial that reads it. Without biomes there's
+	 *  nothing to make. Either way, chunks painted before need painting again. Owner is the material instance's outer,
+	 *  and names the warnings.
 	 */
-	void Build(const URafBiomeLibrary* Library, int32 Seed, UMaterialInterface* TerrainMaterial, UObject& Owner, FRafBiomeAssets& OutAssets);
+	void Build(const FRafBiomeField* Biomes, UMaterialInterface* TerrainMaterial, UObject& Owner);
 
-	/** Drops the compiled biomes, for when the world generator stops */
+	/** Forgets the biomes, for when the world generator stops */
 	void Reset();
 
 	/** Picks up the view raf.World.BiomeView asks for, and returns whether that changed what chunks are painted with */
 	bool UpdateView();
-
-	/** Returns the compiled biomes, or null without a Biome Library or before Build */
-	TSharedPtr<const FRafBiomeField> GetField() const { return Field; }
 
 	/** Returns what chunks are painted with: the surfaces, or a debug view */
 	ERafBiomeView GetView() const { return View; }
@@ -53,10 +49,10 @@ struct FRafTerrainSurfaces
 
 private:
 
-	/** The compiled biomes; null without a Biome Library */
-	TSharedPtr<const FRafBiomeField> Field;
+	/** Whether the last Build had biomes */
+	bool bHasBiomes = false;
 
-	/** The surface table the terrain material reads, made from Field */
+	/** The surface table the terrain material reads, made from the biomes */
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> SurfaceTable;
 

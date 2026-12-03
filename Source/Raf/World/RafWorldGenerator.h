@@ -34,8 +34,8 @@ class URafSaveComponent;
  *  - RafTerrainStreaming works out where this machine needs terrain and which chunks that takes.
  *  - FRafTerrainChunks keeps the chunks, builds them on worker threads (RafTerrainMesher) and swaps near and far ones.
  *  - RafTerrainChunkComponent turns finished chunks into Static components with names every machine agrees on.
- *  - FRafTerrainSurfaces compiles the Biome Library and gives the terrain material the surface table. See
- *    Source/Raf/World/Biomes.md.
+ *  - The recipe compiles the Biome Library, and FRafTerrainSurfaces gives the terrain material the surface table made
+ *    from it. See Source/Raf/World/Biomes.md.
  *  - On the server, it spawns the megastructures that the field's megastructure plan puts near players
  *    (ARafMegastructure), and keeps their state for the world save, through its Raf Save. A loaded world gets back
  *    every megastructure it had spawned (OnRafLoaded).
@@ -170,12 +170,10 @@ public:
 	/** Returns what the terrain is generated from, with a hash every machine should share. Empty until the seed is known. */
 	const FRafWorldRecipe& GetRecipe() const { return Recipe; }
 
-	/** Returns the compiled biomes, or null without a Biome Library or until the seed is known */
-	TSharedPtr<const FRafBiomeField> GetBiomeField() const { return Surfaces.GetField(); }
-
 	/**
-	 *  Compiles the Biome Library again and repaints every chunk on this machine, so edits to biome assets show during
-	 *  play. Returns what it did, for raf.World.RebuildBiomes.
+	 *  Compiles the Biome Library again into a new recipe and field, with the playing terrain and grid, and repaints
+	 *  every chunk on this machine, so edits to biome assets show during play. Returns what it did, for
+	 *  raf.World.RebuildBiomes.
 	 */
 	FString RebuildBiomes();
 
@@ -236,11 +234,11 @@ private:
 	void StartGenerating();
 
 	/**
-	 *  Compiles the Biome Library for the current seed, with the surface table and the terrain material instance, and
-	 *  hands the biomes to URafBiomeSubsystem. Chunks painted before are repainted when they're next added or by
-	 *  RepaintChunks.
+	 *  Makes the surface table and the terrain material instance from Field's biomes, and hands Field and BiomeAssets,
+	 *  the assets the biomes refer to, to URafBiomeSubsystem. Chunks painted before are repainted when they're next
+	 *  added or by RepaintChunks.
 	 */
-	void BuildBiomes();
+	void UseBiomes(const FRafBiomeAssets& BiomeAssets);
 
 	/** Repaints every chunk this machine has with the current biomes and view, without touching their collision */
 	void RepaintChunks();
@@ -266,13 +264,13 @@ private:
 	/** The terrain's shape for the current seed, with the layers generated from it; null until the seed is known */
 	TSharedPtr<const FRafTerrainField> Field;
 
-	/** What Field was built from: everything the terrain is generated from but the biomes */
+	/** What Field was built from: everything the terrain and its biomes are generated from */
 	FRafWorldRecipe Recipe;
 
 	/** How the world is cut into chunks, from the sizes checked at play start */
 	FRafTerrainGrid Grid;
 
-	/** The biomes for the current seed, the surface table and the terrain material instance */
+	/** The surface table made from Field's biomes, the terrain material instance that reads it, and the paint view */
 	UPROPERTY(Transient)
 	FRafTerrainSurfaces Surfaces;
 

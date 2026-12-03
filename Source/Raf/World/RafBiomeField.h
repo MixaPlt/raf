@@ -98,9 +98,16 @@ public:
 
 	/**
 	 *  Fills OutPoint for Position on Terrain. The ground height and ground shape come from the corners of the
-	 *  CellSize grid around Position, the same way chunks are painted.
+	 *  CellSize grid around Position (GetGroundCorners), as chunks are painted.
 	 */
 	void MakePoint(const FRafTerrainField& Terrain, int32 CellSize, const FVector& Position, const FVector3f& Normal, FRafBiomePoint& OutPoint) const;
+
+	/**
+	 *  Fills OutHeights and OutShapes with the ground heights and ground shapes of a block of the CellSize grid's
+	 *  corners on Terrain: CountX by CountY of them, row by row, the first at corner FirstX, FirstY. RafTerrainPainter
+	 *  and MakePoint both take their corners from it, so gameplay's queries agree with the paint.
+	 */
+	void GetGroundCorners(const FRafTerrainField& Terrain, int32 CellSize, int64 FirstX, int64 FirstY, int32 CountX, int32 CountY, TArrayView<double> OutHeights, TArrayView<double> OutShapes) const;
 
 	/** Returns the ground shape at a grid corner from its ground height and that of the corners Ground Shape Radius away */
 	static double GetGroundShape(double Center, double West, double East, double South, double North)

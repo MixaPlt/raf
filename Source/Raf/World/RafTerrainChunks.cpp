@@ -128,9 +128,9 @@ void FRafTerrainChunks::LaunchBuilds(const FRafTerrainChunkContext& Context, int
 		++BuildingCount;
 
 		Chunk.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION,
-			[TerrainField = Context.Field, Biomes = Context.Biomes, View = Context.View, Version = Context.PaintVersion, Key = Queued.Key, Layout = Context.Grid.GetLayout(Queued.Lod)]() -> TSharedPtr<FRafTerrainChunkMesh>
+			[TerrainField = Context.Field, View = Context.View, Version = Context.PaintVersion, Key = Queued.Key, Layout = Context.Grid.GetLayout(Queued.Lod)]() -> TSharedPtr<FRafTerrainChunkMesh>
 			{
-				const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = BuildChunk(*TerrainField, Biomes.Get(), View, Key, Layout);
+				const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = BuildChunk(*TerrainField, View, Key, Layout);
 				ChunkMesh->PaintVersion = Version;
 				return ChunkMesh;
 			},
@@ -207,10 +207,10 @@ bool FRafTerrainChunks::AddFinished(const FRafTerrainChunkContext& Context, bool
 				*Context.Owner->GetName(), bFar ? TEXT("far ") : TEXT(""), Key.X, Key.Y, Key.Z, ChunkMesh->RejectedTriangleCount);
 		}
 
-		if (Chunk->TriangleCount > 0 && Context.Biomes.IsValid() && ChunkMesh->PaintVersion != Context.PaintVersion)
+		if (Chunk->TriangleCount > 0 && Context.Field->GetBiomes().IsValid() && ChunkMesh->PaintVersion != Context.PaintVersion)
 		{
 			// the biomes or the view changed while the chunk was building
-			RafTerrainPainter::PaintChunk(*Context.Field, *Context.Biomes, Context.View, ChunkMesh->Origin, Context.Grid.GetLayout(Entry.Lod), ChunkMesh->Mesh);
+			RafTerrainPainter::PaintChunk(*Context.Field, Context.View, ChunkMesh->Origin, Context.Grid.GetLayout(Entry.Lod), ChunkMesh->Mesh);
 			ChunkMesh->PaintVersion = Context.PaintVersion;
 		}
 
@@ -249,7 +249,7 @@ bool FRafTerrainChunks::AddFinished(const FRafTerrainChunkContext& Context, bool
 
 int32 FRafTerrainChunks::Repaint(const FRafTerrainChunkContext& Context)
 {
-	if (!Context.Field.IsValid() || !Context.Biomes.IsValid())
+	if (!Context.Field.IsValid() || !Context.Field->GetBiomes().IsValid())
 	{
 		return 0;
 	}
@@ -278,11 +278,10 @@ int32 FRafTerrainChunks::Repaint(const FRafTerrainChunkContext& Context)
 	// Each chunk's paint depends only on its own mesh and the fields, so they're painted in parallel. Only the paint
 	// overlays change, so the render proxy is rebuilt but the collision isn't.
 	const TSharedRef<const FRafTerrainField> TerrainField = Context.Field.ToSharedRef();
-	const TSharedRef<const FRafBiomeField> Biomes = Context.Biomes.ToSharedRef();
 	const ERafBiomeView View = Context.View;
-	ParallelFor(Meshes.Num(), [&Meshes, &Origins, &MeshLayouts, &TerrainField, &Biomes, View](int32 Index)
+	ParallelFor(Meshes.Num(), [&Meshes, &Origins, &MeshLayouts, &TerrainField, View](int32 Index)
 	{
-		RafTerrainPainter::PaintChunk(*TerrainField, *Biomes, View, Origins[Index], *MeshLayouts[Index], *Meshes[Index]);
+		RafTerrainPainter::PaintChunk(*TerrainField, View, Origins[Index], *MeshLayouts[Index], *Meshes[Index]);
 	});
 
 	UMaterialInterface* const Material = Context.Material;
@@ -319,14 +318,11 @@ void FRafTerrainChunks::Clear()
 	BuildingCount = 0;
 }
 
-TSharedRef<FRafTerrainChunkMesh> FRafTerrainChunks::BuildChunk(const FRafTerrainField& Field, const FRafBiomeField* Biomes, ERafBiomeView View, const FIntVector& Key, const FRafTerrainChunkLayout& Layout)
+TSharedRef<FRafTerrainChunkMesh> FRafTerrainChunks::BuildChunk(const FRafTerrainField& Field, ERafBiomeView View, const FIntVector& Key, const FRafTerrainChunkLayout& Layout)
 {
 	const double StartTime = FPlatformTime::Seconds();
 	const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = RafTerrainMesher::BuildChunk(Field, Key, Layout);
-	if (Biomes)
-	{
-		ChunkMesh->PaintHash = RafTerrainPainter::PaintChunk(Field, *Biomes, View, ChunkMesh->Origin, Layout, ChunkMesh->Mesh);
-	}
+	ChunkMesh->PaintHash = RafTerrainPainter::PaintChunk(Field, View, ChunkMesh->Origin, Layout, ChunkMesh->Mesh);
 	ChunkMesh->BuildSeconds = FPlatformTime::Seconds() - StartTime;
 	return ChunkMesh;
 }

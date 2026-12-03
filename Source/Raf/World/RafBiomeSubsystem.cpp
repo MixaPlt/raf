@@ -79,10 +79,10 @@ bool URafBiomeSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) 
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
 }
 
-void URafBiomeSubsystem::SetFields(TSharedPtr<const FRafTerrainField> InTerrain, TSharedPtr<const FRafBiomeField> InBiomes, const FRafBiomeAssets& InAssets, int32 InCellSize)
+void URafBiomeSubsystem::SetFields(TSharedPtr<const FRafTerrainField> InTerrain, const FRafBiomeAssets& InAssets, int32 InCellSize)
 {
 	Terrain = MoveTemp(InTerrain);
-	Biomes = MoveTemp(InBiomes);
+	Biomes = Terrain.IsValid() ? Terrain->GetBiomes() : nullptr;
 	CellSize = FMath::Max(InCellSize, 1);
 
 	SurfaceAssets.Reset();

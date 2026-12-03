@@ -1,5 +1,4 @@
 #include "RafTerrainSurfaces.h"
-#include "RafBiomeLibrary.h"
 #include "RafBiomeSubsystem.h"
 #include "Raf.h"
 #include "Engine/Texture2D.h"
@@ -9,17 +8,15 @@
 const FName FRafTerrainSurfaces::SurfaceTableParameterName(TEXT("SurfaceTable"));
 const FName FRafTerrainSurfaces::SurfaceTableWidthParameterName(TEXT("SurfaceTableWidth"));
 
-void FRafTerrainSurfaces::Build(const URafBiomeLibrary* Library, int32 Seed, UMaterialInterface* TerrainMaterial, UObject& Owner, FRafBiomeAssets& OutAssets)
+void FRafTerrainSurfaces::Build(const FRafBiomeField* Biomes, UMaterialInterface* TerrainMaterial, UObject& Owner)
 {
-	Field.Reset();
+	bHasBiomes = Biomes != nullptr;
 
-	if (Library)
+	if (Biomes)
 	{
-		Field = MakeShared<const FRafBiomeField>(*Library, Seed, OutAssets);
-
 		// one float pixel per column and row, read point by point, never filtered or compressed
-		const int32 Width = Field->GetTableWidth();
-		const TArray<FLinearColor>& Pixels = Field->GetTable();
+		const int32 Width = Biomes->GetTableWidth();
+		const TArray<FLinearColor>& Pixels = Biomes->GetTable();
 		SurfaceTable = UTexture2D::CreateTransient(Width, FRafBiomeField::TableRows, PF_A32B32G32R32F);
 		if (SurfaceTable)
 		{
@@ -61,13 +58,13 @@ void FRafTerrainSurfaces::Build(const URafBiomeLibrary* Library, int32 Seed, UMa
 
 void FRafTerrainSurfaces::Reset()
 {
-	Field.Reset();
+	bHasBiomes = false;
 }
 
 bool FRafTerrainSurfaces::UpdateView()
 {
 	const ERafBiomeView RequestedView = URafBiomeSubsystem::GetRequestedView();
-	if (!Field.IsValid() || RequestedView == View)
+	if (!bHasBiomes || RequestedView == View)
 	{
 		return false;
 	}

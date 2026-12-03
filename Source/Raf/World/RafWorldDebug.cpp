@@ -577,10 +577,9 @@ namespace RafWorldDebug
 		const ERafTerrainLod Lod = bFar ? ERafTerrainLod::Far : ERafTerrainLod::Near;
 		const FRafTerrainGrid& Grid = Generator->GetGrid();
 		const FIntVector Chunk = Grid.GetChunkAt(Location, Lod);
-		const TSharedPtr<const FRafBiomeField> Biomes = Generator->GetBiomeField();
-		const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = FRafTerrainChunks::BuildChunk(*Field, Biomes.Get(), ERafBiomeView::Surfaces, Chunk, Grid.GetLayout(Lod));
+		const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = FRafTerrainChunks::BuildChunk(*Field, ERafBiomeView::Surfaces, Chunk, Grid.GetLayout(Lod));
 
-		const FString PaintText = Biomes.IsValid() ? FString::Printf(TEXT(", paint hash %08X"), ChunkMesh->PaintHash) : FString();
+		const FString PaintText = Field->GetBiomes().IsValid() ? FString::Printf(TEXT(", paint hash %08X"), ChunkMesh->PaintHash) : FString();
 		// Into LogRaf through the output device alone: a console's device passes what it gets on to the log, and under
 		// -ExecCmds the device is the log itself, so logging it separately as well would log it twice
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log,
@@ -783,24 +782,13 @@ namespace RafWorldDebug
 
 		// Always a field of its own, even for the world's seed, so these builds share no layer caches with streaming, and
 		// comparing them with the chunks this machine already has compares two separate builds
-		const FRafWorldRecipe Recipe(Seed, Generator->Terrain, Grid);
+		FRafBiomeAssets BiomeAssets;
+		const FRafWorldRecipe Recipe = FRafWorldRecipe(Seed, Generator->Terrain, Grid).WithBiomes(Generator->BiomeLibrary, BiomeAssets);
 		const TSharedRef<const FRafTerrainField> Field = MakeShared<const FRafTerrainField>(Recipe);
 		const TSharedPtr<const FRafTerrainField> WorldField = Generator->GetTerrainField();
 		const bool bWorldSeed = WorldField.IsValid() && WorldField->GetSeed() == Seed;
 		// the world's chunks were built from the recipe at play start, so they compare only while the settings are the same
 		const bool bWorldTerrain = bWorldSeed && Generator->GetRecipe().GetHash() == Recipe.GetHash();
-
-		// the world's biomes when the seed is the world's; they keep nothing between reads, so sharing them changes nothing
-		TSharedPtr<const FRafBiomeField> Biomes;
-		if (bWorldSeed)
-		{
-			Biomes = Generator->GetBiomeField();
-		}
-		else if (Generator->BiomeLibrary)
-		{
-			FRafBiomeAssets Assets;
-			Biomes = MakeShared<const FRafBiomeField>(*Generator->BiomeLibrary, Seed, Assets);
-		}
 		const double Radius = Numbers.IsEmpty() ? DefaultHashAreaRadius : Numbers[0];
 		FVector Center;
 		if (Numbers.Num() >= 3)
@@ -884,10 +872,10 @@ namespace RafWorldDebug
 		// painted with the surfaces whatever raf.World.BiomeView shows, as raf.World.ChunkHash does, so the paint hashes compare the same thing
 		const FRafTerrainChunkLayout Layouts[2] = { Grid.GetLayout(ERafTerrainLod::Near), Grid.GetLayout(ERafTerrainLod::Far) };
 		const double StartTime = FPlatformTime::Seconds();
-		ParallelFor(Chunks.Num(), [&Chunks, &Field, &Biomes, &Layouts](int32 Index)
+		ParallelFor(Chunks.Num(), [&Chunks, &Field, &Layouts](int32 Index)
 		{
 			FAreaChunk& Chunk = Chunks[Index];
-			const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = FRafTerrainChunks::BuildChunk(*Field, Biomes.Get(), ERafBiomeView::Surfaces, Chunk.Key, Layouts[Chunk.Lod == ERafTerrainLod::Far ? 1 : 0]);
+			const TSharedRef<FRafTerrainChunkMesh> ChunkMesh = FRafTerrainChunks::BuildChunk(*Field, ERafBiomeView::Surfaces, Chunk.Key, Layouts[Chunk.Lod == ERafTerrainLod::Far ? 1 : 0]);
 			Chunk.VertexCount = ChunkMesh->Mesh.VertexCount();
 			Chunk.TriangleCount = ChunkMesh->Mesh.TriangleCount();
 			Chunk.RejectedTriangleCount = ChunkMesh->RejectedTriangleCount;
@@ -964,11 +952,12 @@ namespace RafWorldDebug
 		const FString LayerText = VerifyLayers(*Field, bLayersMatch);
 
 		const FString Build = FString::Printf(TEXT("%s %s %s"), ANSI_TO_TCHAR(FPlatformProperties::IniPlatformName()), LexToString(FApp::GetBuildConfiguration()), WITH_EDITOR ? TEXT("editor build") : TEXT("game build"));
+		const bool bBiomes = Recipe.GetBiomes().IsValid();
+		const FString BiomeText = bBiomes ? FString::Printf(TEXT("%s with biome hash %08X"), *Generator->BiomeLibrary->GetName(), Recipe.GetBiomeHash()) : FString(TEXT("none"));
 		const FString Summary = FString::Printf(
 			TEXT("seed %d, within %.0f m of X %.0f Y %.0f Z %.0f: %d near chunks, %d with terrain, and %d far, %d with terrain. Mesh hash %08X, shading hash %08X, paint hash %08X. Terrain recipe %08X, %g m chunks with %g m cells, flat shading %s, biomes %s, %s."),
-			Seed, Radius / 100.0, Center.X, Center.Y, Center.Z, Counts[0], MeshedCounts[0], Counts[1], MeshedCounts[1], MeshHash, ShadingHash, Biomes.IsValid() ? PaintHash : 0u,
-			Recipe.GetHash(), Grid.ChunkSize / 100.0, Grid.CellSize / 100.0, Grid.bFlatShading ? TEXT("on") : TEXT("off"),
-			Generator->BiomeLibrary ? *Generator->BiomeLibrary->GetName() : TEXT("none"), *Build);
+			Seed, Radius / 100.0, Center.X, Center.Y, Center.Z, Counts[0], MeshedCounts[0], Counts[1], MeshedCounts[1], MeshHash, ShadingHash, bBiomes ? PaintHash : 0u,
+			Recipe.GetHash(), Grid.ChunkSize / 100.0, Grid.CellSize / 100.0, Grid.bFlatShading ? TEXT("on") : TEXT("off"), *BiomeText, *Build);
 		const FString Timing = FString::Printf(TEXT("Built in %.1f s; on worker threads the %d with terrain took %.1f ms each, and the %d empty ones %.1f ms each."),
 			WallSeconds, MeshedCount, MeshedCount > 0 ? MeshedSeconds * 1000.0 / MeshedCount : 0.0, EmptyCount, EmptyCount > 0 ? EmptySeconds * 1000.0 / EmptyCount : 0.0);
 

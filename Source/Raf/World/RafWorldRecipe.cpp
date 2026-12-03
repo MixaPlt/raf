@@ -1,4 +1,7 @@
 #include "RafWorldRecipe.h"
+#include "RafBiomeField.h"
+#include "RafBiomeLibrary.h"
+#include "Engine/DataAsset.h"
 #include "Engine/World.h"
 #include "Misc/Crc.h"
 #include "StructUtils/InstancedStruct.h"
@@ -12,7 +15,20 @@
 
 namespace RafWorldRecipePrivate
 {
-	uint32 HashValue(const FProperty& Property, const void* Value, uint32 Crc);
+	/** What a hash reads beyond what the terrain hash does */
+	struct FHashScope
+	{
+		/** Leaves out text properties, such as display names, which are for players and get localized */
+		bool bSkipText = false;
+
+		/** Reads the data assets that object properties name, each once, after their path */
+		bool bFollowDataAssets = false;
+
+		/** The data assets read so far */
+		TSet<const UObject*> Followed;
+	};
+
+	uint32 HashValue(const FProperty& Property, const void* Value, uint32 Crc, FHashScope& Scope);
 
 	/** Returns Crc with Count folded in: a container's elements or a text's characters, so where one ends counts */
 	uint32 HashCount(int32 Count, uint32 Crc)
@@ -38,15 +54,15 @@ namespace RafWorldRecipePrivate
 	/**
 	 *  Returns Crc with every property of Struct, read from Data, folded in, in declaration order: each one's name, then
 	 *  the value of each of its elements, so a fixed-size array counts whole. Editor-only, transient and deprecated
-	 *  properties stay out, since a packaged game doesn't have them or doesn't keep them. A struct that writes its own
-	 *  text may keep state outside its properties, so that text goes in too.
+	 *  properties stay out, since a packaged game doesn't have them or doesn't keep them, and so does text when Scope
+	 *  says. A struct that writes its own text may keep state outside its properties, so that text goes in too.
 	 */
-	uint32 HashStruct(const UStruct& Struct, const void* Data, uint32 Crc)
+	uint32 HashStruct(const UStruct& Struct, const void* Data, uint32 Crc, FHashScope& Scope)
 	{
 		for (TFieldIterator<FProperty> It(&Struct); It; ++It)
 		{
 			const FProperty* const Property = *It;
-			if (Property->HasAnyPropertyFlags(CPF_EditorOnly | CPF_Transient | CPF_Deprecated))
+			if (Property->HasAnyPropertyFlags(CPF_EditorOnly | CPF_Transient | CPF_Deprecated) || (Scope.bSkipText && Property->IsA<FTextProperty>()))
 			{
 				continue;
 			}
@@ -54,7 +70,7 @@ namespace RafWorldRecipePrivate
 			Crc = FCrc::StrCrc32(*Property->GetName().ToLower(), Crc);
 			for (int32 Index = 0; Index < Property->ArrayDim; ++Index)
 			{
-				Crc = HashValue(*Property, Property->ContainerPtrToValuePtr<void>(Data, Index), Crc);
+				Crc = HashValue(*Property, Property->ContainerPtrToValuePtr<void>(Data, Index), Crc, Scope);
 			}
 		}
 		const UScriptStruct* const ScriptStruct = Cast<UScriptStruct>(&Struct);
@@ -72,14 +88,14 @@ namespace RafWorldRecipePrivate
 	 *  their type and contents outside their properties. A property bag's type is named after a hash that differs
 	 *  between processes, so it goes in as a fixed tag, and the bag's properties tell bags apart.
 	 */
-	uint32 HashInstance(const UScriptStruct* Type, const uint8* Memory, uint32 Crc)
+	uint32 HashInstance(const UScriptStruct* Type, const uint8* Memory, uint32 Crc, FHashScope& Scope)
 	{
 		if (!Type || !Memory)
 		{
 			return HashText(FString(), Crc);
 		}
 		Crc = HashText(Type->IsA<UPropertyBag>() ? FString(TEXT("propertybag")) : Type->GetPathName().ToLower(), Crc);
-		return HashStruct(*Type, Memory, Crc);
+		return HashStruct(*Type, Memory, Crc, Scope);
 	}
 
 	/**
@@ -88,7 +104,7 @@ namespace RafWorldRecipePrivate
 	 *  through text, which keeps only six decimals of a float. The rest go in as text: strings as they are, and names
 	 *  and paths as every machine spells them.
 	 */
-	uint32 HashValue(const FProperty& Property, const void* Value, uint32 Crc)
+	uint32 HashValue(const FProperty& Property, const void* Value, uint32 Crc, FHashScope& Scope)
 	{
 		if (const FBoolProperty* const BoolProperty = CastField<FBoolProperty>(&Property))
 		{
@@ -98,7 +114,7 @@ namespace RafWorldRecipePrivate
 		if (const FEnumProperty* const EnumProperty = CastField<FEnumProperty>(&Property))
 		{
 			// by value, which every machine running the same build agrees on, rather than by name
-			return HashValue(*EnumProperty->GetUnderlyingProperty(), Value, Crc);
+			return HashValue(*EnumProperty->GetUnderlyingProperty(), Value, Crc, Scope);
 		}
 		if (Property.IsA<FNumericProperty>())
 		{
@@ -109,7 +125,7 @@ namespace RafWorldRecipePrivate
 			if (StructProperty->Struct == FInstancedStruct::StaticStruct())
 			{
 				const FInstancedStruct& Instanced = *static_cast<const FInstancedStruct*>(Value);
-				return HashInstance(Instanced.GetScriptStruct(), Instanced.GetMemory(), Crc);
+				return HashInstance(Instanced.GetScriptStruct(), Instanced.GetMemory(), Crc, Scope);
 			}
 			if (StructProperty->Struct == FInstancedStructContainer::StaticStruct())
 			{
@@ -118,11 +134,11 @@ namespace RafWorldRecipePrivate
 				for (int32 Index = 0; Index < Container.Num(); ++Index)
 				{
 					const FConstStructView Item = Container[Index];
-					Crc = HashInstance(Item.GetScriptStruct(), Item.GetMemory(), Crc);
+					Crc = HashInstance(Item.GetScriptStruct(), Item.GetMemory(), Crc, Scope);
 				}
 				return Crc;
 			}
-			return HashStruct(*StructProperty->Struct, Value, Crc);
+			return HashStruct(*StructProperty->Struct, Value, Crc, Scope);
 		}
 		if (const FArrayProperty* const ArrayProperty = CastField<FArrayProperty>(&Property))
 		{
@@ -130,7 +146,7 @@ namespace RafWorldRecipePrivate
 			Crc = HashCount(Array.Num(), Crc);
 			for (int32 Index = 0; Index < Array.Num(); ++Index)
 			{
-				Crc = HashValue(*ArrayProperty->Inner, Array.GetRawPtr(Index), Crc);
+				Crc = HashValue(*ArrayProperty->Inner, Array.GetRawPtr(Index), Crc, Scope);
 			}
 			return Crc;
 		}
@@ -140,7 +156,7 @@ namespace RafWorldRecipePrivate
 			Crc = HashCount(Set.Num(), Crc);
 			for (FScriptSetHelper::FIterator It(Set); It; ++It)
 			{
-				Crc = HashValue(*SetProperty->ElementProp, Set.GetElementPtr(It), Crc);
+				Crc = HashValue(*SetProperty->ElementProp, Set.GetElementPtr(It), Crc, Scope);
 			}
 			return Crc;
 		}
@@ -150,8 +166,8 @@ namespace RafWorldRecipePrivate
 			Crc = HashCount(Map.Num(), Crc);
 			for (FScriptMapHelper::FIterator It(Map); It; ++It)
 			{
-				Crc = HashValue(*MapProperty->KeyProp, Map.GetKeyPtr(It), Crc);
-				Crc = HashValue(*MapProperty->ValueProp, Map.GetValuePtr(It), Crc);
+				Crc = HashValue(*MapProperty->KeyProp, Map.GetKeyPtr(It), Crc, Scope);
+				Crc = HashValue(*MapProperty->ValueProp, Map.GetValuePtr(It), Crc, Scope);
 			}
 			return Crc;
 		}
@@ -160,7 +176,7 @@ namespace RafWorldRecipePrivate
 			const void* const Inner = OptionalProperty->GetValuePointerForReadIfSet(Value);
 			const uint8 bIsSet = Inner ? 1 : 0;
 			Crc = FCrc::MemCrc32(&bIsSet, sizeof(bIsSet), Crc);
-			return Inner ? HashValue(*OptionalProperty->GetValueProperty(), Inner, Crc) : Crc;
+			return Inner ? HashValue(*OptionalProperty->GetValueProperty(), Inner, Crc, Scope) : Crc;
 		}
 		const FObjectPropertyBase* const ObjectProperty = CastField<FObjectPropertyBase>(&Property);
 		if (ObjectProperty && ObjectProperty->HasAnyPropertyFlags(CPF_InstancedReference))
@@ -168,13 +184,23 @@ namespace RafWorldRecipePrivate
 			// an instanced subobject is part of the settings, so its class and contents count, not where it lives
 			const UObject* const Object = ObjectProperty->GetObjectPropertyValue(Value);
 			Crc = HashText(Object ? Object->GetClass()->GetPathName().ToLower() : FString(), Crc);
-			return Object ? HashStruct(*Object->GetClass(), Object, Crc) : Crc;
+			return Object ? HashStruct(*Object->GetClass(), Object, Crc, Scope) : Crc;
 		}
 		FString Text;
 		Property.ExportText_Direct(Text, Value, Value, nullptr, PPF_None);
 		const bool bString = Property.IsA<FStrProperty>() || Property.IsA<FUtf8StrProperty>() || Property.IsA<FAnsiStrProperty>()
 			|| Property.IsA<FTextProperty>();
-		return HashText(bString ? Text : NormalizeNames(Text), Crc);
+		Crc = HashText(bString ? Text : NormalizeNames(Text), Crc);
+
+		// a data asset the biomes name, such as a biome or a surface, counts with its contents, read once
+		const FObjectProperty* const AssetProperty = Scope.bFollowDataAssets ? CastField<FObjectProperty>(&Property) : nullptr;
+		const UDataAsset* const Asset = AssetProperty ? Cast<UDataAsset>(AssetProperty->GetObjectPropertyValue(Value)) : nullptr;
+		if (Asset && !Scope.Followed.Contains(Asset))
+		{
+			Scope.Followed.Add(Asset);
+			Crc = HashStruct(*Asset->GetClass(), Asset, Crc, Scope);
+		}
+		return Crc;
 	}
 }
 
@@ -220,8 +246,33 @@ FRafTerrainSettings FRafWorldRecipe::CorrectTerrain(const FRafTerrainSettings& I
 	return Corrected;
 }
 
+FRafWorldRecipe FRafWorldRecipe::WithBiomes(const URafBiomeLibrary* Library, FRafBiomeAssets& OutAssets) const
+{
+	FRafWorldRecipe Recipe = *this;
+	Recipe.Biomes.Reset();
+	Recipe.BiomeHash = 0;
+	OutAssets = FRafBiomeAssets();
+	if (Library)
+	{
+		Recipe.Biomes = MakeShared<const FRafBiomeField>(*Library, Seed, OutAssets);
+		Recipe.BiomeHash = MakeBiomeHash(*Library);
+	}
+	return Recipe;
+}
+
 uint32 FRafWorldRecipe::MakeHash() const
 {
 	const int32 Sizes[3] = { GeneratorVersion, ChunkSize, CellSize };
-	return RafWorldRecipePrivate::HashStruct(*FRafTerrainSettings::StaticStruct(), &Terrain, FCrc::MemCrc32(Sizes, sizeof(Sizes)));
+	RafWorldRecipePrivate::FHashScope Scope;
+	return RafWorldRecipePrivate::HashStruct(*FRafTerrainSettings::StaticStruct(), &Terrain, FCrc::MemCrc32(Sizes, sizeof(Sizes)), Scope);
+}
+
+uint32 FRafWorldRecipe::MakeBiomeHash(const URafBiomeLibrary& Library)
+{
+	RafWorldRecipePrivate::FHashScope Scope;
+	Scope.bSkipText = true;
+	Scope.bFollowDataAssets = true;
+	Scope.Followed.Add(&Library);
+	const int32 Version = GeneratorVersion;
+	return RafWorldRecipePrivate::HashStruct(*Library.GetClass(), &Library, FCrc::MemCrc32(&Version, sizeof(Version)), Scope);
 }

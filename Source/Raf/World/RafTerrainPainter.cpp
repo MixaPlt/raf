@@ -41,45 +41,30 @@ namespace RafTerrainPainter
 		};
 	}
 
-	uint32 PaintChunk(const FRafTerrainField& Field, const FRafBiomeField& Biomes, ERafBiomeView View, const FVector& Origin, const FRafTerrainChunkLayout& Layout, FDynamicMesh3& Mesh)
+	uint32 PaintChunk(const FRafTerrainField& Field, ERafBiomeView View, const FVector& Origin, const FRafTerrainChunkLayout& Layout, FDynamicMesh3& Mesh)
 	{
-		if (Mesh.TriangleCount() == 0 || !Mesh.HasAttributes() || !Mesh.Attributes()->PrimaryNormals())
+		const FRafBiomeField* const BiomeField = Field.GetBiomes().Get();
+		if (!BiomeField || Mesh.TriangleCount() == 0 || !Mesh.HasAttributes() || !Mesh.Attributes()->PrimaryNormals())
 		{
 			return 0;
 		}
+		const FRafBiomeField& Biomes = *BiomeField;
 
 		const double Cell = Layout.CellSize;
 		const int32 Samples = Layout.ChunkSize / Layout.CellSize + 1;
-		const int32 ShapeCells = Biomes.GetGroundShapeCells(Layout.CellSize);
-		const int32 GridSize = Samples + 2 * ShapeCells;
 
-		// Ground heights on the cell grid, reaching ShapeCells past the chunk so the ground shape can be measured at its
-		// edges. A vertex on a face shared with another chunk blends the same corners in both, so the paint matches
-		// across it. FRafBiomeField::MakePoint uses the same corners and formulas for gameplay's queries.
+		// Ground heights and shapes at the chunk's cell grid corners. A vertex on a face shared with another chunk blends
+		// the same corners in both, so the paint matches across it. FRafBiomeField::MakePoint takes its corners from the
+		// same function for gameplay's queries. The origin is a whole number of cells.
 		TArray<double> Heights;
-		Heights.SetNumUninitialized(GridSize * GridSize);
-		for (int32 Y = 0; Y < GridSize; ++Y)
-		{
-			for (int32 X = 0; X < GridSize; ++X)
-			{
-				Heights[X + Y * GridSize] = Field.GetGroundHeight(Origin.X + (X - ShapeCells) * Cell, Origin.Y + (Y - ShapeCells) * Cell);
-			}
-		}
-		const auto HeightAt = [&Heights, GridSize, ShapeCells](int32 X, int32 Y)
-		{
-			return Heights[(X + ShapeCells) + (Y + ShapeCells) * GridSize];
-		};
-
 		TArray<double> Shapes;
+		Heights.SetNumUninitialized(Samples * Samples);
 		Shapes.SetNumUninitialized(Samples * Samples);
-		for (int32 Y = 0; Y < Samples; ++Y)
+		Biomes.GetGroundCorners(Field, Layout.CellSize, FMath::RoundToInt64(Origin.X / Cell), FMath::RoundToInt64(Origin.Y / Cell), Samples, Samples, Heights, Shapes);
+		const auto HeightAt = [&Heights, Samples](int32 X, int32 Y)
 		{
-			for (int32 X = 0; X < Samples; ++X)
-			{
-				Shapes[X + Y * Samples] = FRafBiomeField::GetGroundShape(HeightAt(X, Y),
-					HeightAt(X - ShapeCells, Y), HeightAt(X + ShapeCells, Y), HeightAt(X, Y - ShapeCells), HeightAt(X, Y + ShapeCells));
-			}
-		}
+			return Heights[X + Y * Samples];
+		};
 		const auto ShapeAt = [&Shapes, Samples](int32 X, int32 Y)
 		{
 			return Shapes[X + Y * Samples];

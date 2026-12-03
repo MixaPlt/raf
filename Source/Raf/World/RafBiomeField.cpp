@@ -278,33 +278,57 @@ int32 FRafBiomeField::GetGroundShapeCells(int32 CellSize) const
 void FRafBiomeField::MakePoint(const FRafTerrainField& Terrain, int32 CellSize, const FVector& Position, const FVector3f& Normal, FRafBiomePoint& OutPoint) const
 {
 	const double Cell = FMath::Max(CellSize, 1);
-	const double Reach = GetGroundShapeCells(CellSize) * Cell;
 	const int64 CellX = FMath::FloorToInt64(Position.X / Cell);
 	const int64 CellY = FMath::FloorToInt64(Position.Y / Cell);
 
-	// the same corners and formulas as RafTerrainPainter::PaintChunk, so a query agrees with what's painted
-	double Heights[2][2];
-	double Shapes[2][2];
-	for (int32 OffsetY = 0; OffsetY < 2; ++OffsetY)
-	{
-		for (int32 OffsetX = 0; OffsetX < 2; ++OffsetX)
-		{
-			const double X = static_cast<double>(CellX + OffsetX) * Cell;
-			const double Y = static_cast<double>(CellY + OffsetY) * Cell;
-			const double Center = Terrain.GetGroundHeight(X, Y);
-			Heights[OffsetY][OffsetX] = Center;
-			Shapes[OffsetY][OffsetX] = GetGroundShape(Center,
-				Terrain.GetGroundHeight(X - Reach, Y), Terrain.GetGroundHeight(X + Reach, Y),
-				Terrain.GetGroundHeight(X, Y - Reach), Terrain.GetGroundHeight(X, Y + Reach));
-		}
-	}
+	// the four corners around the point, which RafTerrainPainter::PaintChunk blends the same way
+	double Heights[4];
+	double Shapes[4];
+	GetGroundCorners(Terrain, CellSize, CellX, CellY, 2, 2, MakeArrayView(Heights), MakeArrayView(Shapes));
 
 	const double Tx = Position.X / Cell - static_cast<double>(CellX);
 	const double Ty = Position.Y / Cell - static_cast<double>(CellY);
 	OutPoint.Position = Position;
 	OutPoint.Normal = Normal;
-	OutPoint.GroundHeight = Bilinear(Heights[0][0], Heights[0][1], Heights[1][0], Heights[1][1], Tx, Ty);
-	OutPoint.GroundShape = Bilinear(Shapes[0][0], Shapes[0][1], Shapes[1][0], Shapes[1][1], Tx, Ty);
+	OutPoint.GroundHeight = Bilinear(Heights[0], Heights[1], Heights[2], Heights[3], Tx, Ty);
+	OutPoint.GroundShape = Bilinear(Shapes[0], Shapes[1], Shapes[2], Shapes[3], Tx, Ty);
+}
+
+void FRafBiomeField::GetGroundCorners(const FRafTerrainField& Terrain, int32 CellSize, int64 FirstX, int64 FirstY, int32 CountX, int32 CountY, TArrayView<double> OutHeights, TArrayView<double> OutShapes) const
+{
+	check(OutHeights.Num() == CountX * CountY && OutShapes.Num() == CountX * CountY);
+	const double Cell = FMath::Max(CellSize, 1);
+	const int32 ShapeCells = GetGroundShapeCells(CellSize);
+
+	// Heights on the grid, reaching ShapeCells past the block so the ground shape can be measured at its edges. Only the
+	// cross through the block is read, so the grid's corners are skipped. Corner positions are whole multiples of the
+	// cell size, exact in double, so a corner has the same height whichever block asks for it.
+	const int32 Width = CountX + 2 * ShapeCells;
+	const int32 Height = CountY + 2 * ShapeCells;
+	TArray<double, TInlineAllocator<64>> Heights;
+	Heights.SetNumUninitialized(Width * Height);
+	for (int32 Y = 0; Y < Height; ++Y)
+	{
+		const bool bInRows = Y >= ShapeCells && Y < ShapeCells + CountY;
+		for (int32 X = 0; X < Width; ++X)
+		{
+			if (bInRows || (X >= ShapeCells && X < ShapeCells + CountX))
+			{
+				Heights[X + Y * Width] = Terrain.GetGroundHeight(static_cast<double>(FirstX + X - ShapeCells) * Cell, static_cast<double>(FirstY + Y - ShapeCells) * Cell);
+			}
+		}
+	}
+
+	for (int32 Y = 0; Y < CountY; ++Y)
+	{
+		for (int32 X = 0; X < CountX; ++X)
+		{
+			const int32 Center = (X + ShapeCells) + (Y + ShapeCells) * Width;
+			OutHeights[X + Y * CountX] = Heights[Center];
+			OutShapes[X + Y * CountX] = GetGroundShape(Heights[Center],
+				Heights[Center - ShapeCells], Heights[Center + ShapeCells], Heights[Center - ShapeCells * Width], Heights[Center + ShapeCells * Width]);
+		}
+	}
 }
 
 FVector2D FRafBiomeField::GetMapValues(double X, double Y) const

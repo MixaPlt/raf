@@ -4,18 +4,21 @@
 #include "RafTerrainCaves.h"
 #include "RafTerrainSettings.h"
 
+class FRafBiomeField;
 class FRafWorldRecipe;
 
 /**
  *  The terrain's shape as a density field: positive inside rock, negative in air, zero on the surface. The ground
  *  height comes from layered noise, and the caves (FRafTerrainCaves) are carved through the ground: tunnels along the
- *  edges of 3D Voronoi cells, and hollow cells under a roof of rock, from just below the ground down without end.
+ *  edges of 3D Voronoi cells, and hollow cells under a roof of rock, from just below the ground down without end. It
+ *  also hands out the biomes compiled with its recipe, which paint the terrain (GetBiomes).
  *
  *  Safe to use from any thread. Every value depends only on the settings, the seed and the position asked about,
  *  never on what was generated before or on thread timing, so every machine builds identical terrain. It holds the
  *  layers generated from them (GetLayers), which keep the pieces they work out for whatever needs them next, but a
- *  piece is the same whoever works it out. It uses its own seeded noise in double precision because
- *  FMath::PerlinNoise2D works in float, can't be seeded and repeats every 256 units, which an endless world would show.
+ *  piece is the same whoever works it out. Like the ground, the biomes keep no pieces, so they aren't a layer there. It
+ *  uses its own seeded noise in double precision because FMath::PerlinNoise2D works in float, can't be seeded and repeats
+ *  every 256 units, which an endless world would show.
  */
 class FRafTerrainField
 {
@@ -67,6 +70,9 @@ public:
 	/** Returns the settings the field was built with: the recipe's, corrected */
 	const FRafTerrainSettings& GetSettings() const { return Settings; }
 
+	/** Returns the biomes compiled with the recipe, which paint the terrain, or null without a Biome Library */
+	const TSharedPtr<const FRafBiomeField>& GetBiomes() const { return Biomes; }
+
 	/**
 	 *  Returns the layers made from the field's settings and seed, earliest first, for raf.World.Layers and
 	 *  raf.World.Verify. A layer reads only the layers before it, so they're checked in this order.
@@ -95,4 +101,7 @@ private:
 	 *  asks for the ground's height only once a region is built, never while the field is being made.
 	 */
 	FRafTerrainCaves Caves;
+
+	/** The recipe's biomes, or null */
+	TSharedPtr<const FRafBiomeField> Biomes;
 };

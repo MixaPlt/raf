@@ -1,6 +1,6 @@
 # Biomes
 
-The ocean's biomes: depth zones that hold everywhere, biomes that two world maps pick within each zone, biomes of their own in caves, and the surfaces that cover the seafloor. They're part of the world's generation (`README.md`). Every machine works them out from the world seed and the biome library, so nothing about them replicates. These are the user's design decisions:
+The ocean's biomes: depth zones that hold everywhere, biomes that two world maps pick within each zone, biomes of their own in caves, and the surfaces that cover the seafloor. They're part of the world's generation (`README.md`, Layers): the recipe holds them and the terrain field hands them out, as it does the ground. Every machine works them out from the world seed and the biome library, so nothing about them replicates. These are the user's design decisions:
 - the world is underwater, and biomes change with depth as well as across the world
 - depth zones (shallows, twilight, midnight and abyss, for example) hold everywhere, and within a zone horizontal maps pick one of its biomes
 - caves have biomes of their own
@@ -16,13 +16,13 @@ The work is in phases. Phase 1, built: the biome data, painting the terrain with
 | `RafBiomeLibrary` | `URafBiomeLibrary` (`DA_BiomeLibrary`) and `FRafDepthZone`: sea level, the depth zones and their biomes, the maps, caves and the list of surfaces. |
 | `RafBiomeDefinition` | `URafBiomeDefinition` (`DA_Biome_*`) and `FRafSurfaceRule`: where a biome sits on the maps, and the surface rules that cover its ground. |
 | `RafSurfaceDefinition` | `URafSurfaceDefinition` (`DA_Surface_*`): a surface's name, color and roughness. |
-| `RafBiomeField` | `FRafBiomeField`, the library compiled for one seed into plain data: the zones, biomes and surfaces at any point, and the surface table the terrain material reads. Safe on any thread. |
+| `RafBiomeField` | `FRafBiomeField`, the library compiled for one seed into plain data: the zones, biomes and surfaces at any point, the ground corners the paint and gameplay's queries share (`GetGroundCorners`), and the surface table the terrain material reads. The world recipe compiles it, and the terrain field hands it out (`FRafTerrainField::GetBiomes`). Safe on any thread. |
 | `RafBiomeSubsystem` | `URafBiomeSubsystem`, a world subsystem that answers gameplay's questions about a place and draws `raf.World.DebugBiomes`. |
 | `RafBiomesDebug` | The `raf.World.RebuildBiomes` command. Not in shipping builds. |
-| `RafTerrainSurfaces` | `FRafTerrainSurfaces`, which the world generator holds: the library compiled for the world's seed, the surface table, the terrain material instance that reads it, and the paint view and version. |
-| `RafTerrainPainter` | `RafTerrainPainter::PaintChunk`, which paints a terrain chunk's mesh with its biomes' surfaces, using the same corners and formulas as `FRafBiomeField::MakePoint`. |
+| `RafTerrainSurfaces` | `FRafTerrainSurfaces`, which the world generator holds: the surface table made from the field's biomes, the terrain material instance that reads it, and the paint view and version. |
+| `RafTerrainPainter` | `RafTerrainPainter::PaintChunk`, which paints a terrain chunk's mesh with its field's biomes, using the same corners and formulas as `FRafBiomeField::MakePoint`. |
 
-The world generator's `FRafTerrainChunks` paints each chunk as it's built and repaints them all when the biomes or the view change. The noise is the terrain's own, in `RafTerrainNoise.h`.
+Painting is the terrain chunk's last stage: the world generator's `FRafTerrainChunks` paints each chunk as it's built. It's the one stage that runs again, when the view changes or the biomes are rebuilt. The noise is the terrain's own, in `RafTerrainNoise.h`.
 
 ## How it works
 
@@ -30,10 +30,12 @@ The world generator's `FRafTerrainChunks` paints each chunk as it's built and re
 
 | Where | What happens |
 |---|---|
-| Every machine | Once the world generator knows the seed, it compiles its **Biome Library** (`ARafWorldGenerator::BiomeLibrary`) into an `FRafBiomeField` and logs `biomes from DA_BiomeLibrary: N depth zones, N biomes, N surfaces`, with a warning for each problem it finds in the library. It makes the surface table and a material instance of **Terrain Material** that reads it, and hands the biomes to `URafBiomeSubsystem`. Worker threads then paint each chunk as they build it. |
-| Nothing replicates | Every value depends only on the seed, the library and the position, like the terrain. So every machine paints the same biomes and gives gameplay the same answers, as long as the library is the same on every machine: set it in the generator's Blueprint, never per machine. |
+| Every machine | Once the world generator knows the seed, its recipe compiles the **Biome Library** (`ARafWorldGenerator::BiomeLibrary`) into an `FRafBiomeField`, and the terrain field built from the recipe hands it out. The log shows the biome hash beside the terrain recipe's, then `biomes from DA_BiomeLibrary: N depth zones, N biomes, N surfaces`, with a warning for each problem in the library. The generator makes the surface table and a material instance of **Terrain Material** that reads it, and hands the field to `URafBiomeSubsystem`. Worker threads then paint each chunk as they build it. |
+| Nothing replicates | Every value depends only on the seed, the library and the position, like the terrain. So every machine paints the same biomes and gives gameplay the same answers, as long as the library is the same on every machine: set it in the generator's Blueprint, never per machine. Equal biome hashes in the log show it is. |
 
 The biome field follows the terrain's rules for staying identical on every machine: Raf's own seeded noise in double precision, one thread per chunk, and equal weights ordered by index. Seeds for surface rule patches come from the biome asset's name, so reordering the library doesn't move them.
+
+The biome hash (`FRafWorldRecipe::GetBiomeHash`) reads the library and every data asset it names, such as biomes and surfaces, by reflection, as the recipe reads the terrain settings: numbers as their bytes and names and paths in lower case. It leaves out the seed and text, such as display names, which are for players and get localized.
 
 ### A point's biome
 
@@ -62,7 +64,7 @@ The rules run in C++, not in the terrain material, so `GetSurfaceAt` gives gamep
 - **UV1** holds the first two columns and **UV2** the other two, the same at all three corners.
 - **Vertex color** (RGBA) holds each corner's weights for them.
 
-A vertex's ground height and ground shape come from the corners of the terrain's cell grid around it, the way `FRafBiomeField::MakePoint` works them out for gameplay's queries. A vertex on a face that two chunks share uses the same corners in both, so the paint matches across chunk borders. `PaintChunk` and `MakePoint` must keep using the same corners and formulas, or gameplay's queries and the paint get different ground heights and shapes.
+A vertex's ground height and ground shape come from the corners of the terrain's cell grid around it. `PaintChunk` takes its chunk's corners, and `FRafBiomeField::MakePoint` the four around a point, from one function (`FRafBiomeField::GetGroundCorners`), and each blends them the same way. A vertex on a face that two chunks share uses the same corners in both, so the paint matches across chunk borders. The two blends must stay alike, or gameplay's queries and the paint get different ground heights and shapes.
 
 Far chunks, past the generator's Detail Radius (see `README.md`), have cells twice as big, and their paint follows from that:
 - **Finer paint.** They split each triangle into four before painting, so their vertices are about as far apart as a near chunk's. Painted at their own 8 m cells, patches smaller than about 16 m showed as bigger blotches than on near chunks.
@@ -133,12 +135,12 @@ Assets go in `Content/Biomes`.
 ## Testing
 
 In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest`:
-- **Log.** Both machines log `biomes from DA_BiomeLibrary` with the same counts. Warnings name problems in the library.
+- **Log.** Both machines log the same biome hash beside the terrain recipe, and `biomes from DA_BiomeLibrary` with the same counts. Warnings name problems in the library.
 - **Debug views.** `raf.World.BiomeView 3` paints the depth zones. Both windows show the same bands at the same places, the borders wavy rather than flat. `2` paints biomes, `4` caves (blue seafloor, orange caves), `1` surfaces, and `0` goes back. Magenta is ground no biome covers.
 - **At a place.** `raf.World.DebugBiomes 1` shows, at your view: the depth, zone, map values and biome, then where the view meets the terrain: the slope, ground shape, biome and surfaces, with a yellow mark. Two windows looking at the same place show the same values.
 - **Identical paint.** `raf.World.ChunkHash X Y` in both windows (`raf.Debug.ExecOn 0 …`, then 1) logs equal hashes and equal paint hashes.
 - **Aboard a moving `BP_GreyboxVehicle`.** The terrain's surfaces stay where they are as the vehicle moves over them, in both windows.
-- **Tuning.** Change a surface's Color during PIE and run `raf.World.RebuildBiomes` in each window: the surface changes color without the terrain flickering or anyone falling through.
+- **Tuning.** Change a surface's Color during PIE and run `raf.World.RebuildBiomes` in each window: the surface changes color without the terrain flickering or anyone falling through, both windows log the same new biome hash, and `raf.World.Verify` passes.
 - **Speed.** The log line `the terrain around the players is ready` gives the time per chunk on a worker thread. Painting adds to it; it was about 4 ms without biomes.
 
 ## Not done yet

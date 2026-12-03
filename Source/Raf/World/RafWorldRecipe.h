@@ -4,17 +4,21 @@
 #include "RafTerrainGrid.h"
 #include "RafTerrainSettings.h"
 
+class FRafBiomeField;
+class URafBiomeLibrary;
+struct FRafBiomeAssets;
+
 /**
- *  Everything a world's terrain is generated from, apart from the biomes: the generator's version, the seed, the terrain
- *  settings with whatever contradicts itself corrected, and the chunk and cell sizes. The world generator makes one when
- *  the seed is known and builds the terrain field, and through it every layer, from it. Chunk builds take their layout
- *  from the generator's grid, the one the recipe copies its chunk and cell sizes from so that its hash covers them, so a
- *  recipe that comes from anywhere else, such as a save, must set the grid too. Immutable once made.
+ *  Everything a world's terrain is generated from: the generator's version, the seed, the terrain settings with whatever
+ *  contradicts itself corrected, the chunk and cell sizes, and the biomes compiled for the seed (WithBiomes). The world
+ *  generator makes one when the seed is known and builds the terrain field, and through it every layer, from it. Chunk
+ *  builds take their layout from the generator's grid, the one the recipe copies its chunk and cell sizes from so that its
+ *  hash covers them, so a recipe that comes from anywhere else, such as a save, must set the grid too. Immutable once made.
  *
  *  Every machine must have the same recipe to build the same terrain. Only the seed replicates (the user's call), so each
- *  machine logs the recipe's hash when it starts generating, and raf.World.HashArea logs it with its results. The biomes,
- *  which only paint the terrain, are left out, and so is Flat Shading, which only lights it and may differ between
- *  machines.
+ *  machine logs the recipe's two hashes when it starts generating, and raf.World.HashArea logs them with its results: the
+ *  terrain's, and the biomes', which only paint the terrain. Flat Shading is left out of both, since it only lights the
+ *  terrain and may differ between machines.
  */
 class FRafWorldRecipe
 {
@@ -31,8 +35,15 @@ public:
 	/** An empty recipe, before the seed is known */
 	FRafWorldRecipe() = default;
 
-	/** Makes the recipe of a world with InSeed and InTerrain, corrected, and Grid's chunk and cell sizes */
+	/** Makes the recipe of a world with InSeed and InTerrain, corrected, and Grid's chunk and cell sizes, without biomes */
 	FRafWorldRecipe(int32 InSeed, const FRafTerrainSettings& InTerrain, const FRafTerrainGrid& Grid);
+
+	/**
+	 *  Returns this recipe with Library compiled for its seed, or without biomes when Library is null, and the same
+	 *  terrain and grid. OutAssets gets the assets the compiled biomes refer to by index. Problems with the library are
+	 *  logged to LogRaf. Game thread only, since it reads the assets.
+	 */
+	FRafWorldRecipe WithBiomes(const URafBiomeLibrary* Library, FRafBiomeAssets& OutAssets) const;
 
 	/** Returns the world seed */
 	int32 GetSeed() const { return Seed; }
@@ -56,6 +67,17 @@ public:
 	 */
 	uint32 GetHash() const { return Hash; }
 
+	/** Returns the biomes compiled for the seed, or null without a Biome Library */
+	const TSharedPtr<const FRafBiomeField>& GetBiomes() const { return Biomes; }
+
+	/**
+	 *  Returns a hash of the biomes' sources, beside GetHash's: the generator's version, the Biome Library and every data
+	 *  asset it names, such as biomes and surfaces, read by reflection as the terrain settings are, each asset once after
+	 *  its path. It leaves out the seed, and text such as display names, which are for players and get localized. 0
+	 *  without biomes.
+	 */
+	uint32 GetBiomeHash() const { return BiomeHash; }
+
 private:
 
 	/**
@@ -66,6 +88,9 @@ private:
 
 	/** Works out GetHash's value */
 	uint32 MakeHash() const;
+
+	/** Works out GetBiomeHash's value for Library */
+	static uint32 MakeBiomeHash(const URafBiomeLibrary& Library);
 
 	/** The world seed */
 	int32 Seed = 0;
@@ -79,4 +104,10 @@ private:
 
 	/** Hash of everything above but the seed */
 	uint32 Hash = 0;
+
+	/** The biomes compiled for the seed, or null without a Biome Library */
+	TSharedPtr<const FRafBiomeField> Biomes;
+
+	/** Hash of the biomes' sources, or 0 without biomes */
+	uint32 BiomeHash = 0;
 };

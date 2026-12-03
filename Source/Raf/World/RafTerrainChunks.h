@@ -25,11 +25,8 @@ struct FRafTerrainChunkContext
 	/** How the world is cut into chunks */
 	FRafTerrainGrid Grid;
 
-	/** The terrain's shape */
+	/** The terrain's shape, with the biomes chunks are painted with */
 	TSharedPtr<const FRafTerrainField> Field;
-
-	/** The biomes chunks are painted with, or null to leave them unpainted */
-	TSharedPtr<const FRafBiomeField> Biomes;
 
 	/** What chunks are painted with: the surfaces, or a debug view */
 	ERafBiomeView View = ERafBiomeView::Surfaces;
@@ -133,10 +130,11 @@ public:
 	const FRafTerrainBuildStats& GetStats() const { return Stats; }
 
 	/**
-	 *  Builds the chunk at Key with Layout (RafTerrainMesher), paints it with View when Biomes isn't null
-	 *  (RafTerrainPainter), and times both. Safe to call on any thread, and the result depends only on the arguments.
+	 *  Builds the chunk at Key with Layout (RafTerrainMesher), paints it with View when Field has biomes
+	 *  (RafTerrainPainter), the last stage, and times both. Safe to call on any thread, and the result depends only on
+	 *  the arguments.
 	 */
-	static TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, const FRafBiomeField* Biomes, ERafBiomeView View, const FIntVector& Key, const FRafTerrainChunkLayout& Layout);
+	static TSharedRef<FRafTerrainChunkMesh> BuildChunk(const FRafTerrainField& Field, ERafBiomeView View, const FIntVector& Key, const FRafTerrainChunkLayout& Layout);
 
 private:
 
