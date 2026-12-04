@@ -190,6 +190,7 @@ bool URafCharacterMovementComponent::IsSeated() const
 
 void URafCharacterMovementComponent::SetSeat(URafVehicleSeatComponent* NewSeat)
 {
+	SeatToLeave = NewSeat ? nullptr : Seat;
 	Seat = NewSeat;
 }
 
@@ -748,6 +749,13 @@ void URafCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 		}
 		else if (!CurrentSeat && IsSeated())
 		{
+			// from the seat's exit: the capsule sits inside a chair's collision. No sweep, as on the way in
+			if (const URafVehicleSeatComponent* const LeftSeat = SeatToLeave.Get())
+			{
+				const FVector Exit = LeftSeat->GetExitLocation(CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+				MoveUpdatedComponent(Exit - UpdatedComponent->GetComponentLocation(), UpdatedComponent->GetComponentQuat(), false);
+			}
+			SeatToLeave.Reset();
 			SetMovementMode(MOVE_Falling);
 		}
 

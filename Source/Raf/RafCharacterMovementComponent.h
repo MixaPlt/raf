@@ -84,7 +84,7 @@ struct FRafCharacterMoveResponseDataContainer : public FCharacterMoveResponseDat
  *
  *  A character in a vehicle seat is in MOVE_Custom too, ERafCustomMovementMode::Seated: each move holds it at the seat,
  *  based on what the seat is attached to. The server decides who sits (URafVehicleSeatUserComponent), and moves enter
- *  and leave the mode from that.
+ *  and leave the mode from that. Standing up starts at the seat's exit, clear of its collision.
  */
 UCLASS()
 class URafCharacterMovementComponent : public UCharacterMovementComponent
@@ -214,6 +214,9 @@ private:
 
 	/** The seat the character is in, on the server and the owning client. Simulated proxies have none. */
 	TWeakObjectPtr<URafVehicleSeatComponent> Seat;
+
+	/** The seat the character was told to leave, until the move that stands up at its exit */
+	TWeakObjectPtr<URafVehicleSeatComponent> SeatToLeave;
 
 	/** Moves sent to the server, with the ladder requests in them */
 	FRafCharacterNetworkMoveDataContainer RafMoveDataContainer;

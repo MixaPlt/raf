@@ -15,6 +15,10 @@ class ACharacter;
  *  Put it where the character's feet go, X the way it faces and Z up, under what players aim at. The character
  *  stays the player's pawn: URafCharacterMovementComponent holds it at the seat, based on what the seat is attached
  *  to, so it keeps riding. Its actor must replicate.
+ *
+ *  With a Sit Height the character sits: put the component on the floor under where the hips go. The animation
+ *  Blueprint fits one sitting clip to the seat. Scene components attached to the seat with a component tag say where
+ *  hands and feet go: LeftHand, RightHand, LeftFoot, RightFoot, all optional.
  */
 UCLASS(ClassGroup=(Raf), Blueprintable, meta=(BlueprintSpawnableComponent))
 class URafVehicleSeatComponent : public URafInteractableComponent, public IRafVehicleControl
@@ -36,6 +40,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Seat")
 	FName ControlId;
 
+	/** Height of the seat's top, where the hips rest, above the component. 0 for a place to stand, like a console. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Seat", meta=(ClampMin="0", Units="cm"))
+	float SitHeight = 0.0f;
+
+	/** Where the occupant's feet go when it stands up, from the component and along its axes. Put it clear of the seat's collision. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Seat", meta=(Units="cm"))
+	FVector ExitOffset = FVector::ZeroVector;
+
 	/** Prompt the occupant sees, for example "stand up". When empty, PromptText is used. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction")
 	FText PromptWhenSeated;
@@ -45,6 +57,13 @@ public:
 
 	/** Returns where a seated character's capsule center goes */
 	FVector GetSeatLocation(float CapsuleHalfHeight) const;
+
+	/** Returns where the capsule center of a character who stands up goes */
+	FVector GetExitLocation(float CapsuleHalfHeight) const;
+
+	/** Returns where a seated character's hand or foot goes, in world space: the seat's child component with the component tag Target (LeftHand, RightHand, LeftFoot, RightFoot). False when the seat has none. */
+	UFUNCTION(BlueprintPure, Category="Seat")
+	bool GetPoseTarget(FName Target, FTransform& OutTransform) const;
 
 	/** Server only: puts a character in the seat, or empties it with null. URafVehicleSeatUserComponent calls it. */
 	void SetOccupant(ACharacter* NewOccupant);

@@ -21,6 +21,25 @@ FVector URafVehicleSeatComponent::GetSeatLocation(float CapsuleHalfHeight) const
 	return GetComponentLocation() + GetUpVector() * CapsuleHalfHeight;
 }
 
+FVector URafVehicleSeatComponent::GetExitLocation(float CapsuleHalfHeight) const
+{
+	// the offset is in centimeters whatever the seat's parent is scaled by
+	return GetComponentLocation() + GetComponentQuat().RotateVector(ExitOffset) + GetUpVector() * CapsuleHalfHeight;
+}
+
+bool URafVehicleSeatComponent::GetPoseTarget(FName Target, FTransform& OutTransform) const
+{
+	for (const USceneComponent* const Child : GetAttachChildren())
+	{
+		if (Child && Child->ComponentHasTag(Target))
+		{
+			OutTransform = Child->GetComponentTransform();
+			return true;
+		}
+	}
+	return false;
+}
+
 void URafVehicleSeatComponent::SetOccupant(ACharacter* NewOccupant)
 {
 	const AActor* const Owner = GetOwner();
