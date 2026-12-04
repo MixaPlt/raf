@@ -12,6 +12,7 @@ The settings screen and what it edits: graphics on one tab, controls on the othe
 | `RafSettingsWidget` | C++ base for `WBP_Settings`: the tabs, the rows, Apply, Revert and Reset to Defaults, and the two questions (keep display settings, apply before leaving). |
 | `RafSettingRowWidget` | C++ base for `WBP_SettingRow` and `WBP_SettingHeader`: a label and one control (options, slider or checkbox), or just a section title. |
 | `RafKeyBindingRowWidget` | C++ base for `WBP_KeyBindingRow`: an action's name and its two key selectors. |
+| `../RafCameraZoomComponent` | On `ARafCharacter`: the mouse wheel (`IA_Zoom`) moves the camera boom between **Min Distance** and **Max Distance** (150 to 800 cm), **Step Distance** (50 cm) a notch, gliding over **Smoothing Time**. Local only; nothing replicates or saves. |
 | `../RafPlayerCameraManager` | Applies the field of view setting to whatever camera the local player views through. `ARafPlayerController` uses it by default. |
 
 Assets:
@@ -97,6 +98,7 @@ Sensitivity is a multiplier on the project's own look speed, so 1.0 changes noth
 | Inventory (`Inventory`) | Tab | empty | On `IA_ToggleInventory` |
 
 - The movement keys need a name per direction: with one name for all of `IA_Move`, every movement key would land in one row and each would get every other key's swizzle and negate modifiers.
+- **Camera zoom** is the mouse wheel on `IA_Zoom` (Axis1D, wheel up moves closer), in `IMC_Default` without Player Mappable Key Settings, so it isn't on the Controls tab.
 - **Esc stays fixed** (it's the menu and back key, and cancels a key capture), and so do **gamepad buttons**: the gamepad Jump and Crouch mappings are set to Ignore Settings, and gamepad has no Interact, Inventory or Menu buttons yet. The key selectors refuse gamepad keys and key combinations.
 - **A key does one thing (the user's call).** Binding a key that another slot uses unbinds it there. When that slot belongs to another action, a note says which action lost it ("E was unbound from Interact."). An unbound slot shows "Unbound". Right-clicking a key clears it.
 - `IMC_Default` is registered with every local player's user settings by `DefaultMappingContexts` in `Config/DefaultInput.ini` (Register With User Settings on, Add Immediately off). Only that registration lists its keys, in game and in the main menu alike: `ARafPlayerController` adds the context in game without registering it, and the main menu's `ARafMainMenuPlayerController` adds no contexts.
@@ -138,6 +140,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players. Every apply, revert 
 6. **Main menu.** Play `Lvl_MainMenu`, click Settings: the panel covers the menu with the same screen. Change a key and press Esc: the question shows. Discard, and Back returns to Host, Settings and Quit.
 7. **Standalone or packaged.** Window Mode Fullscreen and Apply: the countdown shows. Do nothing: after 15 s the window comes back. Apply again and Keep: it stays, and restarting the game keeps it. `Saved/Config/Windows/GameUserSettings.ini` has a `[/Script/Raf.RafGameUserSettings]` section, and `Saved/SaveGames/EnhancedInputUserSettings.sav` exists after a controls Apply.
 8. **Aboard the moving `BP_GreyboxVehicle`:** open Settings, change the field of view and Apply. The character keeps riding, and the view widens.
+9. **Camera zoom.** In the client window, scroll up: the camera glides closer, a notch at a time, and stops at 150 cm. Scroll down: it backs off to 800 cm. The host's camera doesn't move. Repeat aboard the moving vehicle and in a seat.
 
 ## Not done yet
 

@@ -15,6 +15,7 @@ class URafVehicleSeatUserComponent;
 class URafInteractorComponent;
 class URafInventoryComponent;
 class URafInventoryUserComponent;
+class URafCameraZoomComponent;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -35,6 +36,10 @@ class ARafCharacter : public ACharacter
 	/** Follow camera */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
+
+	/** Moves the camera boom closer or farther on the local player's machine */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<URafCameraZoomComponent> CameraZoom;
 
 	/** Tells gameplay which vehicle the character rides. The movement component, URafCharacterMovementComponent, makes it ride. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
@@ -90,6 +95,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* ToggleInventoryAction;
 
+	/** Camera Zoom Input Action, an Axis1D: positive moves the camera closer */
+	UPROPERTY(EditAnywhere, Category="Input")
+	UInputAction* ZoomAction;
+
 public:
 
 	/** Constructor. Swaps in URafCharacterMovementComponent, which lets the character ride vehicles. */
@@ -120,6 +129,9 @@ protected:
 
 	/** Called for looking input */
 	void Look(const FInputActionValue& Value);
+
+	/** Called for camera zoom input */
+	void Zoom(const FInputActionValue& Value);
 
 	/** Called while Jump is held: swims up */
 	void SwimUp(const FInputActionValue& Value);
@@ -156,6 +168,10 @@ public:
 	/** Opens or closes the inventory screen, from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoToggleInventory();
+
+	/** Moves the camera Steps zoom steps closer (negative: farther), from either controls or UI interfaces */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoZoom(float Steps);
 
 public:
 

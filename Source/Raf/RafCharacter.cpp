@@ -18,6 +18,7 @@
 #include "RafInventoryComponent.h"
 #include "RafInventoryUserComponent.h"
 #include "RafInventoryScreenComponent.h"
+#include "RafCameraZoomComponent.h"
 #include "Raf.h"
 
 ARafCharacter::ARafCharacter(const FObjectInitializer& ObjectInitializer)
@@ -57,6 +58,9 @@ ARafCharacter::ARafCharacter(const FObjectInitializer& ObjectInitializer)
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
+
+	// Let the player move the camera closer or farther
+	CameraZoom = CreateDefaultSubobject<URafCameraZoomComponent>(TEXT("CameraZoom"));
 
 	// Report which vehicle the character rides. Riding itself is the movement component's
 	VehiclePassenger = CreateDefaultSubobject<URafVehiclePassengerComponent>(TEXT("VehiclePassenger"));
@@ -172,6 +176,9 @@ void ARafCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 
 		// Inventory screen. Started fires once per press; Triggered would toggle every frame while the key is held
 		EnhancedInputComponent->BindAction(ToggleInventoryAction, ETriggerEvent::Started, this, &ARafCharacter::DoToggleInventory);
+
+		// Camera zoom
+		EnhancedInputComponent->BindAction(ZoomAction, ETriggerEvent::Triggered, this, &ARafCharacter::Zoom);
 	}
 	else
 	{
@@ -195,6 +202,11 @@ void ARafCharacter::Look(const FInputActionValue& Value)
 
 	// route the input
 	DoLook(LookAxisVector.X, LookAxisVector.Y);
+}
+
+void ARafCharacter::Zoom(const FInputActionValue& Value)
+{
+	DoZoom(Value.Get<float>());
 }
 
 void ARafCharacter::SwimUp(const FInputActionValue& Value)
@@ -300,4 +312,9 @@ void ARafCharacter::DoToggleInventory()
 	{
 		InventoryScreen->Toggle();
 	}
+}
+
+void ARafCharacter::DoZoom(float Steps)
+{
+	CameraZoom->Zoom(Steps);
 }
