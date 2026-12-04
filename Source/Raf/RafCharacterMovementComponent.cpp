@@ -22,7 +22,7 @@ namespace RafCharacterMovementPrivate
 		false,
 		TEXT("Draws, from this machine's state, which vehicle each character rides, its movement base and how far it stays based in the air, the velocity the vehicle would hand a rider who leaves, and each ridden hull's center of mass."));
 
-	/** How far from its ladder's line a climber counts as on it, and climbs instead of moving onto it */
+	/** How far from its ladder a climber counts as on it, and climbs instead of moving onto it */
 	constexpr float OnLadderTolerance = 2.0f;
 
 	/** How close to an end of the ladder counts as there */
@@ -169,8 +169,8 @@ URafCharacterMovementComponent::URafCharacterMovementComponent(const FObjectInit
 
 bool URafCharacterMovementComponent::IsClimbing() const
 {
-	return MovementMode == MOVE_Custom
-		&& (CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::Climbing) || CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::ClimbingOff));
+	const ERafCustomMovementMode Mode = GetRafCustomMovementMode();
+	return Mode == ERafCustomMovementMode::ClimbingOn || Mode == ERafCustomMovementMode::Climbing || Mode == ERafCustomMovementMode::ClimbingOff;
 }
 
 ERafCustomMovementMode URafCharacterMovementComponent::GetRafCustomMovementMode() const
@@ -211,16 +211,17 @@ bool URafCharacterMovementComponent::CanGetOn(URafLadderComponent& Ladder) const
 		return false;
 	}
 
-	// the reach an interaction gets on the server, so a client that got on a ladder it saw within reach gets on in the
-	// server's copy of the move too
+	// the reach an interaction gets on the server, and the ladder's own limit with the same slack, so a client that got
+	// on a ladder it saw within reach gets on in the server's copy of the move too
 	const URafInteractorComponent* const Interactor = CharacterOwner->FindComponentByClass<URafInteractorComponent>();
 	if (!Interactor)
 	{
 		return false;
 	}
 
+	const float Tolerance = Interactor->ServerDistanceTolerance;
 	const double Distance = URafInteractionLibrary::GetDistanceToInteractable(&Ladder, CharacterOwner->GetPawnViewLocation());
-	return Distance <= Interactor->InteractionDistance + Interactor->ServerDistanceTolerance;
+	return Distance <= Interactor->InteractionDistance + Tolerance && Ladder.IsNearEnough(*CharacterOwner, Tolerance);
 }
 
 FNetworkPredictionData_Client* URafCharacterMovementComponent::GetPredictionData_Client() const
@@ -371,15 +372,21 @@ void URafCharacterMovementComponent::PhysClimbing(const URafLadderComponent& Lad
 {
 	using namespace RafCharacterMovementPrivate;
 
-	// where the feet are along the ladder, and whether the character is on its line yet or still moving onto it
+	// where the feet are along the ladder, and whether the character is on it yet or still moving onto it
 	const float HalfHeight = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	const float Radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
 	const FVector Up = Ladder.GetUpVector();
 	const FVector Location = UpdatedComponent->GetComponentLocation();
 	const FVector FromFoot = Location - Ladder.GetClimbLocation(0.0f, HalfHeight, Radius);
 	const float FeetHeight = FVector::DotProduct(FromFoot, Up);
-	const bool bOnLadder = (FromFoot - Up * FeetHeight).SizeSquared() <= FMath::Square(OnLadderTolerance);
+	const bool bOnLadder = (FromFoot - Up * FMath::Clamp(FeetHeight, 0.0f, Ladder.Height)).SizeSquared() <= FMath::Square(OnLadderTolerance);
 	const float Input = GetClimbInput();
+
+	// a character getting on climbs only once it's on the ladder (the user's call)
+	if (bOnLadder && CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::ClimbingOn))
+	{
+		SetMovementMode(MOVE_Custom, static_cast<uint8>(ERafCustomMovementMode::Climbing));
+	}
 
 	// up past the top gets off onto the landing, and down at the foot onto the floor
 	if (bOnLadder && Input > 0.0f && FeetHeight >= Ladder.Height - LadderEndTolerance && CanClimbOffTop(Ladder))
@@ -410,6 +417,18 @@ void URafCharacterMovementComponent::PhysClimbing(const URafLadderComponent& Lad
 		{
 			Velocity = FVector::ZeroVector;
 			ContinueIn(MOVE_Walking, DeltaTime * (1.0f - Hit.Time), Iterations);
+			return;
+		}
+
+		// something in the way of getting on stops the character there, off the ladder (the user's call)
+		if (CustomMovementMode == static_cast<uint8>(ERafCustomMovementMode::ClimbingOn))
+		{
+			if (CharacterOwner->HasAuthority())
+			{
+				UE_LOG(LogRaf, Log, TEXT("Climbing: %s can't reach %s, %s is in the way"), *CharacterOwner->GetName(), *Ladder.GetName(), *GetNameSafe(Hit.GetActor()));
+			}
+			Velocity = FVector::ZeroVector;
+			ContinueIn(CanEverSwim() && IsInWater() ? MOVE_Swimming : MOVE_Walking, DeltaTime * (1.0f - Hit.Time), Iterations);
 			return;
 		}
 		SlideAlongSurface(Delta, 1.0f - Hit.Time, Hit.Normal, Hit, true);
@@ -781,7 +800,7 @@ void URafCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 				// moves set the velocity, so getting on starts from rest
 				ClimbingLadder = Ladder;
 				Velocity = FVector::ZeroVector;
-				SetMovementMode(MOVE_Custom, static_cast<uint8>(ERafCustomMovementMode::Climbing));
+				SetMovementMode(MOVE_Custom, static_cast<uint8>(ERafCustomMovementMode::ClimbingOn));
 			}
 			else if (CharacterOwner->HasAuthority())
 			{

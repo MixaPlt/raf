@@ -1,6 +1,7 @@
 #include "RafLadderComponent.h"
 #include "RafCharacterMovementComponent.h"
 #include "RafInteractorComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/Character.h"
 
@@ -23,6 +24,13 @@ FVector URafLadderComponent::GetTopExitLocation(float CapsuleHalfHeight) const
 	return GetComponentLocation() - GetForwardVector() * TopExitDistance + GetUpVector() * (Height + CapsuleHalfHeight + Clearance);
 }
 
+bool URafLadderComponent::IsNearEnough(const ACharacter& Character, float Tolerance) const
+{
+	// in front or behind, in capsule widths (the user's call); the interaction's reach limits the other directions
+	const double Distance = FMath::Abs(FVector::DotProduct(Character.GetActorLocation() - GetComponentLocation(), GetForwardVector()));
+	return Distance <= ClimbOnDistance * 2.0f * Character.GetCapsuleComponent()->GetScaledCapsuleRadius() + Tolerance;
+}
+
 URafCharacterMovementComponent* URafLadderComponent::GetClimberMovement(const URafInteractorComponent* Interactor)
 {
 	const ACharacter* const Character = Interactor ? Cast<ACharacter>(Interactor->GetOwner()) : nullptr;
@@ -37,9 +45,12 @@ bool URafLadderComponent::CanInteract_Implementation(URafInteractorComponent* In
 
 FRafInteractionPrompt URafLadderComponent::GetInteractionPrompt_Implementation(URafInteractorComponent* Interactor) const
 {
-	// a climber sees no ladder prompt at all, not even a greyed-out one (the user's call)
+	// a climber sees no ladder prompt at all, not even a greyed-out one, nor does a character too far from the ladder
+	// (the user's calls)
 	const URafCharacterMovementComponent* const Movement = GetClimberMovement(Interactor);
-	return Movement && Movement->IsClimbing() ? FRafInteractionPrompt() : Super::GetInteractionPrompt_Implementation(Interactor);
+	const ACharacter* const Character = Movement ? Movement->GetCharacterOwner() : nullptr;
+	const bool bHidden = Character && (Movement->IsClimbing() || !IsNearEnough(*Character, 0.0f));
+	return bHidden ? FRafInteractionPrompt() : Super::GetInteractionPrompt_Implementation(Interactor);
 }
 
 bool URafLadderComponent::InteractLocally_Implementation(URafInteractorComponent* Interactor)

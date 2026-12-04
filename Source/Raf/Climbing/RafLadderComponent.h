@@ -4,6 +4,7 @@
 #include "RafInteractableComponent.h"
 #include "RafLadderComponent.generated.h"
 
+class ACharacter;
 class URafCharacterMovementComponent;
 
 /**
@@ -29,6 +30,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Ladder", meta=(ClampMin="0", Units="cm"))
 	float TopExitDistance = 15.0f;
 
+	/** How far in front of or behind the ladder, along X, a character's center can be to get on, in widths of its capsule. Farther, the ladder shows no prompt. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Ladder", meta=(ClampMin="0", Units="Multiplier"))
+	float ClimbOnDistance = 2.0f;
+
 	/** Constructor */
 	URafLadderComponent();
 
@@ -38,10 +43,13 @@ public:
 	/** Returns where the capsule center of a climber who gets off at the top ends up: just above the landing */
 	FVector GetTopExitLocation(float CapsuleHalfHeight) const;
 
+	/** Returns whether Character is near enough to get on: within ClimbOnDistance of the ladder along X, plus Tolerance */
+	bool IsNearEnough(const ACharacter& Character, float Tolerance) const;
+
 	//~ Begin IRafInteractable
 	/** True while the interactor's character could get on: walking, falling or swimming */
 	virtual bool CanInteract_Implementation(URafInteractorComponent* Interactor) const override;
-	/** Empty while the interactor's character climbs, which hides every ladder from it */
+	/** Empty while the interactor's character climbs, which hides every ladder from it, or isn't near enough to this one */
 	virtual FRafInteractionPrompt GetInteractionPrompt_Implementation(URafInteractorComponent* Interactor) const override;
 	/** Gets the interactor's character on in its next move, which the server repeats */
 	virtual bool InteractLocally_Implementation(URafInteractorComponent* Interactor) override;

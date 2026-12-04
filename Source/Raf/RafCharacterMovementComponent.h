@@ -23,7 +23,10 @@ enum class ERafCustomMovementMode : uint8
 	ClimbingOff,
 
 	/** In a vehicle seat (URafVehicleSeatComponent), held at it */
-	Seated
+	Seated,
+
+	/** Getting on a ladder: moving onto it, before climbing */
+	ClimbingOn
 };
 
 /** A move sent to the server that also carries the ladder the player asked to get on, so the server gets on in the same move */
@@ -77,10 +80,10 @@ struct FRafCharacterMoveResponseDataContainer : public FCharacterMoveResponseDat
  *  shapeless water volume, and each move on the server and the owning client starts a walking or falling character
  *  in water swimming. Source/Raf/Water/README.md has the details.
  *
- *  A character climbs a ladder in MOVE_Custom: ERafCustomMovementMode::Climbing along it, then ClimbingOff onto the
- *  landing at the top. Getting on, climbing and getting off are all predicted moves: the move after the press carries
- *  the ladder to the server, and a correction carries it back. A climber is based on what its ladder is attached to,
- *  so it rides a vehicle's ladder. Source/Raf/Climbing/README.md has the details.
+ *  A character climbs a ladder in MOVE_Custom: ERafCustomMovementMode::ClimbingOn onto it, Climbing along it, then
+ *  ClimbingOff onto the landing at the top. Getting on, climbing and getting off are all predicted moves: the move
+ *  after the press carries the ladder to the server, and a correction carries it back. A climber is based on what its
+ *  ladder is attached to, so it rides a vehicle's ladder. Source/Raf/Climbing/README.md has the details.
  *
  *  A character in a vehicle seat is in MOVE_Custom too, ERafCustomMovementMode::Seated: each move holds it at the seat,
  *  based on what the seat is attached to. The server decides who sits (URafVehicleSeatUserComponent), and moves enter
@@ -116,7 +119,7 @@ public:
 	/** Constructor. Sets up the move data that carries ladders between client and server. */
 	URafCharacterMovementComponent(const FObjectInitializer& ObjectInitializer);
 
-	/** Returns whether the character is on a ladder, getting off at the top included */
+	/** Returns whether the character is on a ladder, getting on and off included */
 	UFUNCTION(BlueprintPure, Category="Climbing")
 	bool IsClimbing() const;
 
@@ -176,10 +179,10 @@ private:
 
 	friend class FRafSavedMove;
 
-	/** Returns whether the character can get on Ladder now: it's enabled, the character isn't busy, and it's within interaction reach */
+	/** Returns whether the character can get on Ladder now: it's enabled, the character isn't busy, and it's within interaction reach and near enough */
 	bool CanGetOn(URafLadderComponent& Ladder) const;
 
-	/** Moves a climber along its ladder, and gets it off at the ends. Jump is UpdateCharacterStateBeforeMovement's. */
+	/** Moves a character getting on onto its ladder, then along it, and gets it off at the ends. Jump is UpdateCharacterStateBeforeMovement's. */
 	void PhysClimbing(const URafLadderComponent& Ladder, float DeltaTime, int32 Iterations);
 
 	/** At the top, while the player pushes: forward moves onto the landing and walks there, back returns to the ladder */
