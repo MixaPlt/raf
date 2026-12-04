@@ -29,15 +29,32 @@ FVector URafVehicleSeatComponent::GetExitLocation(float CapsuleHalfHeight) const
 
 bool URafVehicleSeatComponent::GetPoseTarget(FName Target, FTransform& OutTransform) const
 {
+	const USceneComponent* const Child = FindPoseTarget(Target);
+	if (!Child)
+	{
+		return false;
+	}
+
+	OutTransform = Child->GetComponentTransform();
+	return true;
+}
+
+bool URafVehicleSeatComponent::PoseTargetHasTag(FName Target, FName Tag) const
+{
+	const USceneComponent* const Child = FindPoseTarget(Target);
+	return Child && Child->ComponentHasTag(Tag);
+}
+
+const USceneComponent* URafVehicleSeatComponent::FindPoseTarget(FName Target) const
+{
 	for (const USceneComponent* const Child : GetAttachChildren())
 	{
 		if (Child && Child->ComponentHasTag(Target))
 		{
-			OutTransform = Child->GetComponentTransform();
-			return true;
+			return Child;
 		}
 	}
-	return false;
+	return nullptr;
 }
 
 void URafVehicleSeatComponent::SetOccupant(ACharacter* NewOccupant)

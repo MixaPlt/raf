@@ -65,6 +65,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Seat")
 	bool GetPoseTarget(FName Target, FTransform& OutTransform) const;
 
+	/** Whether the seat's pose target Target also has the component tag Tag, such as a hand pose's name (Grip, Flat) */
+	UFUNCTION(BlueprintPure, Category="Seat")
+	bool PoseTargetHasTag(FName Target, FName Tag) const;
+
 	/** Server only: puts a character in the seat, or empties it with null. URafVehicleSeatUserComponent calls it. */
 	void SetOccupant(ACharacter* NewOccupant);
 
@@ -94,6 +98,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+
+	/** Returns the seat's child component with the component tag Target, or null */
+	const USceneComponent* FindPoseTarget(FName Target) const;
 
 	/** Character in the seat. Replicated, so every machine greys the prompt out while it's taken. */
 	UPROPERTY(Replicated)
