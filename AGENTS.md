@@ -14,7 +14,7 @@ Raf is a co-op game about underwater research: players crew a physics-driven sub
 - **New C++ defaults don't reach overrides:** Blueprints, placed actors and saved worlds keep their values. Name the ones to check.
 - **Hands off** engine files and the generated `Binaries/`, `Intermediate/`, `Saved/` and `DerivedDataCache/`; reading them is fine. Assets change only through Unreal MCP.
 - **Docs change with the code:** the system's README and rules file (its `paths` included) in the same change; this file only for a new system or a general rule.
-- **Worktrees.** Each session works in its own git worktree under `.claude/worktrees/`. The main checkout is the open editor's, so never switch branches or reset there. Unreal MCP and PIE act on it, not on your worktree, so ask the user which branch gets asset edits. The Run button right of the message box (`.claude/skills/raf-run/`) builds and opens an editor on the session's own checkout; Unreal MCP stays with the editor that opened first. Never use a bare `git stash` (every worktree shares one stash list), and commit only your own changes.
+- **Worktrees.** Each session works in its own git worktree under `.claude/worktrees/`. The main checkout is the open editor's, so never switch branches or reset there. Unreal MCP and PIE act on it, not on your worktree, so ask the user which branch gets asset edits. Never use a bare `git stash` (every worktree shares one stash list), and commit only your own changes.
 
 ## Code layout
 
@@ -59,7 +59,7 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 - **Engine source** is in the installed engine's `Engine/Source`. Read it to confirm APIs: 5.8 deprecated several.
 - **Which build:** check whether the editor is open.
   - Closed: build `RafEditor`. Never while the editor runs: it can't take new classes or layout changes, and the build may hot-reload into it.
-  - Open, with Live Coding available, in the main checkout, Unreal MCP connected and no reflected-member or class-layout change: Live Coding (`CompileLiveCoding`), then tell the user to build normally before the editor's next start.
+  - Open, with Live Coding available, in the main checkout, Unreal MCP connected and no reflected-member or class-layout change: Live Coding (`CompileLiveCoding`).
   - Open otherwise: the compile check, building `Raf` (Game), which leaves the editor's binaries alone. It skips `WITH_EDITOR` code (say so), and only the editor build catches a module missing from `Raf.Build.cs`. The change reaches the editor and PIE only through the editor build, so ask the user to close the editor; Blueprint edits that depend on it wait for the restart.
 - **Done** means the build that Which build picks passes, the docs are updated, and a gameplay change ends with a test plan: Play As Listen Server with 2 or more players, a fresh or saved world (see Save), the steps, and what the host and a client should each see, plus a pass aboard a moving vehicle where it applies (see Vehicles). There are no automated tests or linter; the user verifies in PIE. After they test, read `LogRaf` (through Unreal MCP or the editor log) before asking what they saw.
 - **Esc** opens the in-game menu in PIE; Stop is Shift+Esc on every machine.
@@ -69,7 +69,7 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 - **Names and places:** the usual prefixes (`BP_`, `WBP_`, `IA_`, `M_`, `SM_`) in `Content/<System>/`; a model's meshes and materials go in a folder named after it beside its Blueprint (`Content/Vehicles/ResearchSub/`), and input actions in `Content/Input/Actions/`.
 - **No content paths in C++:** C++ bases are `UCLASS(abstract)`, and Blueprint subclasses set the assets (the rules files name the few exceptions).
 - **Levels:** the game starts on `/Game/Online/Lvl_MainMenu`; Host opens Game Map, `/Game/World/Lvl_WorldGenTest` (the user's call), where the editor starts too. The global game mode is `BP_ThirdPersonGameMode`.
-- **Unreal MCP** (`unreal-mcp`) works only while the editor runs its server. If it isn't connected, say so and give the user editor steps; don't ask them to start it for questions the code answers. How to call its tools: `.claude/skills/raf-unreal-mcp/SKILL.md`.
+- **Unreal MCP** (`unreal-mcp`) works while the editor is open: its server starts with it. If it isn't connected, say so and give the user editor steps; don't ask them to open the editor for questions the code answers. How to call its tools: `.claude/skills/raf-unreal-mcp/SKILL.md`.
   - Reading is free: inspect assets, properties and logs instead of asking.
   - Before editing assets or a level, list the changes and ask the user to save: edits aren't always undoable. Stop on any result that isn't an explicit success. Save what you changed, and list it for the user to commit.
   - Check `IsPIERunning` before editing, and say before starting or stopping PIE: it takes over the user's viewport.

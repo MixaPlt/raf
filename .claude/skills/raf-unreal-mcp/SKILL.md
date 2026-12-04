@@ -5,7 +5,7 @@ description: Recipes for driving Raf's Unreal editor through the unreal-mcp serv
 
 # Unreal MCP in Raf
 
-The project enables Epic's experimental `ModelContextProtocol`, `AllToolsets` and `LiveCodingToolset` plugins. The server runs while the editor does, once started: Auto Start Server in Editor Preferences, or the console command `ModelContextProtocol.StartServer`.
+The project enables Epic's experimental `ModelContextProtocol`, `AllToolsets` and `LiveCodingToolset` plugins. The server starts with the editor.
 
 ## Tools
 
