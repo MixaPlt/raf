@@ -43,9 +43,22 @@ BP_DuctedThruster (ARafVehicleAttachment, Content/VehicleParts)
    ├─ Mesh           SM_DuctedThruster: duct, mount and motor, VehiclePassenger
    ├─ Rotor          Raf Propeller: SM_DuctedThruster_Rotor, spins with the thrust, VehiclePassenger
    └─ ThrustDirection Arrow, editor only
+
+BP_PodThruster (ARafVehicleAttachment, Content/VehicleParts)
+└─ Thruster          Raf Thruster (root), Can Reverse and Is On on, Default Throttle 0. No switch: always on (the user's call)
+   ├─ Mesh           SM_PodThruster: pod, bracket and lettering, VehiclePassenger
+   ├─ Rotor          Raf Propeller: SM_PodThruster_Rotor, spins with the thrust, NoCollision inside the pod's hulls
+   └─ ThrustDirection Arrow, editor only
+
+BP_PodThruster_Mirrored (child of BP_PodThruster, Content/VehicleParts)
+└─ Mesh              SM_PodThruster_Mirrored in place of SM_PodThruster; the rest is inherited
 ```
 
-The ducted thruster's meshes and materials are in `Content/VehicleParts/DuctedThruster/`, and the models' sources in `SourceArt/VehicleParts/`.
+The ducted thruster's meshes and materials are in `Content/VehicleParts/DuctedThruster/`, the pod thruster's in `Content/VehicleParts/PodThruster/`, and the models' sources in `SourceArt/VehicleParts/`. The pod thruster's lettering is set in Roboto Bold, copied from Unreal Engine with its Apache License 2.0 into `SourceArt/Fonts/`.
+
+`BP_PodThruster`'s bracket goes against the hull on its +Y side, for a vehicle's left side. `BP_PodThruster_Mirrored`, for the right, is a child Blueprint that only swaps in the mirrored body, so both sides share their tuning. Both keep the same rotor: a Raf Propeller turns the same way on either side, so a mirrored rotor would push water forwards.
+
+Part materials share `MF_PartWear` (`Content/VehicleParts/Materials/`), which adds rust and grime from Poly Haven's CC0 Rusty Metal Sheet textures by Amal Kumar (sources in `SourceArt/VehicleParts/Textures/`), tiled twice per metre on the meshes' box UVs. Each material feeds it its `Param` colour and the parameters `Metallic`, `Roughness`, `Rust` (0 clean, 1 every stain in the texture) and `Grime` (how much the texture mottles the clean surface). A new part material does the same.
 
 - **An attachment is an actor (the user's call),** a Blueprint based on `RafVehicleAttachment`, holding its parts, meshes and switch. Each attachment type gets one Blueprint, which any vehicle can mount.
 - **A mount is a Child Actor component** under the vehicle's hull. Set its Child Actor Class to the attachment and tick **Set Owner**.
@@ -124,7 +137,7 @@ Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote c
 - **Thrust:** ramps towards `Throttle` over `Spool Time`. It pushes along the thruster's +X axis with up to `Max Thrust` newtons, so point its X axis the way it should push the vehicle.
 - **`Throttle` input:** reads `Default Throttle` until a link drives it. The range is 0 to 1, or -1 to 1 with `Can Reverse`.
 - **Replication:** `Thrust Fraction` replicates. Every machine pushes the hull with it, and `On Thrust Changed` is the place for exhaust and sound.
-- **Propellers:** a Raf Propeller under a thruster spins about its X axis at `Max Speed` times the thrust fraction, backwards when the thrust is negative. `BP_DuctedThruster`'s reaches 150 RPM (the user's call); above about 360 RPM its 5 blades strobe at 60 fps. Every machine reads the replicated thrust each frame, so it follows the spool time and late joiners see it spin. Its angle isn't synced, and it skips turning while unseen. Positive thrust turns +Z towards -Y, so blades are modelled to push water backwards that way.
+- **Propellers:** a Raf Propeller under a thruster spins about its X axis at `Max Speed` times the thrust fraction, backwards when the thrust is negative. `BP_DuctedThruster`'s and `BP_PodThruster`'s reach 150 RPM (the user's calls). At 60 fps the ducted thruster's 5 blades strobe above about 360 RPM, and the pod thruster's 10 above about 180. Every machine reads the replicated thrust each frame, so it follows the spool time and late joiners see it spin. Its angle isn't synced, and it skips turning while unseen. Positive thrust turns +Z towards -Y, so blades are modelled to push water backwards that way.
 
 ### Who runs what
 
@@ -159,6 +172,7 @@ Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, 
 `BP_GreyboxVehicle` (`Content/Vehicles`) mounts four `BP_Thruster` attachments inside its room near the back corners, on Child Actor components: `LeftEngine` and `RightEngine` push forward, `UpEngine` pushes up on the left and `UpEngine1` pushes down on the right. `LeftSideEngine` and `RightSideEngine` mount a `BP_DuctedThruster` each outside the side walls, mount cylinder against the wall, pushing forward. Its test motion component only keeps it level, so only the engines move it. Its links carry the helm's outputs to every engine's `Throttle`: `Forward` to the four that push forward, `Right` to the side engines (the right one with `Scale` -1), and `Up` to `UpEngine` and, with `Scale` -1, `UpEngine1`. So a started engine idles until someone steers from the helm (`Source/Raf/Vehicles/README.md`).
 - **Engines:** look at an engine inside the room and the prompt reads "start engine". The side engines have no switch and are always on. Start the inside ones, take the helm and hold forward: either forward engine alone pushes the vehicle forward and turns it; both together push it straight. Up and down run one vertical engine each, which tips the vehicle while it runs; the self-righting levels it again. Only the side engines reverse, so backward and turning use them.
 - **Propellers:** a side engine's propeller spins up over a second while forward is held at the helm and down when it's released, on every machine. To see it reverse, hold back.
+- **Pod thrusters:** `BP_ResearchSub` mounts `BP_PodThruster` and `BP_PodThruster_Mirrored` as `LeftEngine` and `RightEngine`, each bracket on its pylon's pad. From the pilot's seat, with nothing to start (`Source/Raf/Vehicles/README.md`), the sub moves and turns, and the propellers spin, as they did with ducted thrusters.
 - **Debug drawing:** `raf.VehicleParts.Debug 1` draws, from that machine's state:
   - each part's ID, on/off state, health and thrust
   - an arrow showing which way each thruster pushes

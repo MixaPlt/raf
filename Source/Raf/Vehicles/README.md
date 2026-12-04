@@ -143,8 +143,8 @@ BP_ResearchSub (ARafVehicle)
 │  │     └─ ControlPanel  SM_ResearchSub_ControlPanel: on the stand's plate, VehiclePassenger
 │  ├─ CabinAir       Raf Air Volume
 │  │  └─ CabinAirShape SM_ResearchSub_Air: convex cabin and window dome, AirVolume, Visible off
-│  ├─ LeftEngine     Child Actor: BP_DuctedThruster on the left pylon, Set Owner on
-│  ├─ RightEngine    Child Actor: BP_DuctedThruster on the right pylon, Set Owner on
+│  ├─ LeftEngine     Child Actor: BP_PodThruster, bracket on the left pylon's pad, Set Owner on
+│  ├─ RightEngine    Child Actor: BP_PodThruster_Mirrored, bracket on the right pylon's pad, Set Owner on
 │  └─ VerticalThruster  Raf Thruster at the hull's center of mass, X axis up: 12 kN, Can Reverse and Is On on, Default Throttle 0. No mesh and no switch
 ├─ TestMotion        self-righting only
 ├─ Parts
