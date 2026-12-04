@@ -144,7 +144,8 @@ BP_ResearchSub (ARafVehicle)
 │  ├─ CabinAir       Raf Air Volume
 │  │  └─ CabinAirShape SM_ResearchSub_Air: convex cabin and window dome, AirVolume, Visible off
 │  ├─ LeftEngine     Child Actor: BP_DuctedThruster on the left pylon, Set Owner on
-│  └─ RightEngine    Child Actor: BP_DuctedThruster on the right pylon, Set Owner on
+│  ├─ RightEngine    Child Actor: BP_DuctedThruster on the right pylon, Set Owner on
+│  └─ VerticalThruster  Raf Thruster at the hull's center of mass, X axis up: 12 kN, Can Reverse and Is On on, Default Throttle 0. No mesh and no switch
 ├─ TestMotion        self-righting only
 ├─ Parts
 └─ Save
@@ -156,13 +157,13 @@ Riding needs a C++ character class: `ARafCharacter` (and so `BP_ThirdPersonChara
 
 ## Testing
 
-Place **BP_GreyboxVehicle** (`Content/Vehicles`) slightly above the floor and play; `Lvl_ThirdPerson` and `Lvl_WorldGenTest` have one. The Output Log shows `LogRaf` lines when characters start or stop riding. It sits still until a player starts its engines and steers from the helm (`Source/Raf/VehicleParts/README.md`). To make it drift back and forth on its own, tick `Motion Enabled` on its Test Motion component, or place the C++ **Raf Greybox Vehicle**, which has no engines and drifts by default. For a fall test, set `Enable Gravity After` on the Test Motion component.
+Place **BP_GreyboxVehicle** (`Content/Vehicles`) slightly above the floor and play; `Lvl_ThirdPerson` and `Lvl_WorldGenTest` have one. The Output Log shows `LogRaf` lines when characters start or stop riding. It sits still until a player steers from the helm; the engines inside the room need starting first (`Source/Raf/VehicleParts/README.md`). To make it drift back and forth on its own, tick `Motion Enabled` on its Test Motion component, or place the C++ **Raf Greybox Vehicle**, which has no engines and drifts by default. For a fall test, set `Enable Gravity After` on the Test Motion component.
 
 The door starts open. Look at it and press E to close it; `Source/Raf/Interaction/README.md` lists the input and HUD assets this needs. To start with it closed, untick **Is On** on the placed vehicle's DoorToggle component.
 
 The helm: look at the console on the front wall and press E ("take the helm"). Move forward and back drives the started engines, left and right turns with the side engines, and Jump and Crouch go up and down. E again leaves the helm ("leave the helm"), wherever you look. `LogRaf` shows who sat down and stood up. With 2 players, check that the other window shows the helmsman at the console, that a taken helm shows no prompt, and that the vehicle stops when the helmsman opens the menu, leaves the game or turns on `raf.Debug.Noclip`.
 
-The sub's seat: in `BP_ResearchSub`, look at the pilot's seat and press E. The character sits, hips on the seat, feet on the floor, left hand flat on the panel, right hand around the joystick, and both windows show it. Start the engines with their switches first: forward and back drive both, left and right turn. E again stands up to the left of the seat. In a saved world from before the helm, the sub keeps its old, empty links, so test in a fresh one.
+The sub's seat: in `BP_ResearchSub`, look at the pilot's seat and press E. The character sits, hips on the seat, feet on the floor, left hand flat on the panel, right hand around the joystick, and both windows show it. Forward and back drive both engines, left and right turn, and Jump and Crouch go up and down at about 1.2 m/s. Nothing needs starting. E again stands up to the left of the seat. A saved world keeps the links and engine states it was saved with, so test in a fresh one.
 
 For multiplayer, play as Listen Server with 2 players and compare the vehicle in both windows while its engines run. These debug views help:
 - `raf.Vehicles.Debug 1` shows above each character, from that window's state, its net role, the vehicle it rides, its movement base, and how far it stays based in the air. For riders it adds an arrow for the velocity a jump-off would take (half a second of travel) and a point at the hull's center of mass.
