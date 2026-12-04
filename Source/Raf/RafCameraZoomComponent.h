@@ -21,7 +21,7 @@ public:
 
 	/** Closest the camera gets to the character */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera Zoom", meta=(Units="cm", ClampMin="0"))
-	float MinDistance = 150.f;
+	float MinDistance = 0.f;
 
 	/** Farthest the camera gets from the character */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camera Zoom", meta=(Units="cm", ClampMin="0"))

@@ -12,7 +12,7 @@ The settings screen and what it edits: graphics on one tab, controls on the othe
 | `RafSettingsWidget` | C++ base for `WBP_Settings`: the tabs, the rows, Apply, Revert and Reset to Defaults, and the two questions (keep display settings, apply before leaving). |
 | `RafSettingRowWidget` | C++ base for `WBP_SettingRow` and `WBP_SettingHeader`: a label and one control (options, slider or checkbox), or just a section title. |
 | `RafKeyBindingRowWidget` | C++ base for `WBP_KeyBindingRow`: an action's name and its two key selectors. |
-| `../RafCameraZoomComponent` | On `ARafCharacter`: the mouse wheel (`IA_Zoom`) moves the camera boom between **Min Distance** and **Max Distance** (150 to 800 cm), **Step Distance** (50 cm) a notch, gliding over **Smoothing Time**. Local only; nothing replicates or saves. |
+| `../RafCameraZoomComponent` | On `ARafCharacter`: the mouse wheel (`IA_Zoom`) moves the camera boom between **Min Distance** and **Max Distance** (0 to 800 cm), **Step Distance** (50 cm) a notch, gliding over **Smoothing Time**. Local only; nothing replicates or saves. |
 | `../RafPlayerCameraManager` | Applies the field of view setting to whatever camera the local player views through. `ARafPlayerController` uses it by default. |
 
 Assets:
@@ -140,7 +140,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players. Every apply, revert 
 6. **Main menu.** Play `Lvl_MainMenu`, click Settings: the panel covers the menu with the same screen. Change a key and press Esc: the question shows. Discard, and Back returns to Host, Settings and Quit.
 7. **Standalone or packaged.** Window Mode Fullscreen and Apply: the countdown shows. Do nothing: after 15 s the window comes back. Apply again and Keep: it stays, and restarting the game keeps it. `Saved/Config/Windows/GameUserSettings.ini` has a `[/Script/Raf.RafGameUserSettings]` section, and `Saved/SaveGames/EnhancedInputUserSettings.sav` exists after a controls Apply.
 8. **Aboard the moving `BP_GreyboxVehicle`:** open Settings, change the field of view and Apply. The character keeps riding, and the view widens.
-9. **Camera zoom.** In the client window, scroll up: the camera glides closer, a notch at a time, and stops at 150 cm. Scroll down: it backs off to 800 cm. The host's camera doesn't move. Repeat aboard the moving vehicle and in a seat.
+9. **Camera zoom.** In the client window, scroll up: the camera glides closer, a notch at a time, and stops at 0 cm. Scroll down: it backs off to 800 cm. The host's camera doesn't move. Repeat aboard the moving vehicle and in a seat.
 
 ## Not done yet
 

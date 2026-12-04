@@ -22,5 +22,5 @@ paths:
 - **Mapping contexts:** a context's keys show on the Controls tab only if its `DefaultMappingContexts` entry in `Config/DefaultInput.ini` has Register With User Settings on (`ARafPlayerController` adds contexts without registering them). Keep Add Immediately off, like `IMC_Default`'s, and put an always-on context in Default Mapping Contexts on `BP_ThirdPersonPlayerController`.
 - **Look sensitivity and invert Y** are the Raf Look Settings modifier on `IA_MouseLook` (Device Mouse) and `IA_Look` (Device Gamepad); a new look action needs it, with its Device set.
 - **Field of view:** `ARafPlayerCameraManager`, used as it is (not abstract), applies it as a ratio to the camera's own FOV, so gameplay FOV changes still work.
-- **Camera zoom (the user's call, 2026-12-04):** the mouse wheel moves the camera 50 cm a notch between 150 and 800 cm, smoothed; `URafCameraZoomComponent` on `ARafCharacter`, `IA_Zoom`, not rebindable.
+- **Camera zoom (the user's call, 2026-12-04):** the mouse wheel moves the camera 50 cm a notch between 0 and 800 cm, smoothed; `URafCameraZoomComponent` on `ARafCharacter`, `IA_Zoom`, not rebindable.
 - **In the editor,** window mode, resolution and VSync save but don't apply; they apply in Standalone and packaged games.
