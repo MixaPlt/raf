@@ -17,3 +17,5 @@
   - The grain fades out where one screen pixel covers a cube, so it doesn't shimmer at a distance.
 - **Grime:** a low-frequency gradient noise (about 25 cm features) darkens the paint by up to half of `Grime` and roughens it a little.
 - **Roughness only rises, and never on metal.** Roughness near 0.4 switches Lumen's traced reflections on and off, which shows up as crackle.
+
+`M_Outpost_Airlock` (`Content/World/Outpost/`) holds a copy of the graph on top of its baked textures: change both together.
