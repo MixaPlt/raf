@@ -56,7 +56,7 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 
 ### Exporting
 
-- **Export:** `Blender -b <file.blend> --python SourceArt/Tools/export_fbx.py [-- <mesh>…]`. A mesh is a collection named after it, which the script joins into one `SM_` object, box-mapped at 1 unit per metre so materials and textures can tile on it later, with its hulls from the `Collision` collection.
+- **Export:** `Blender -b <file.blend> --python SourceArt/Tools/export_fbx.py [-- <mesh>…]`. A mesh is a collection named after it, which the script joins into one `SM_` object, box-mapped at 1 unit per metre so materials and textures can tile on it later, with its hulls from the `Collision` collection. Parts with a UV layer named `Bake` keep it instead of the box mapping, for baked textures (`SM_Outpost_Airlock.blend`'s `bake_airlock.py`).
 - **Check:** `Blender -b --python SourceArt/Tools/check_fbx.py -- <file.fbx>`, with `hidden` after the file for meshes never drawn (hull and air shapes, collision copies). Fix its problems in the model, not in the export. Its warnings are thin triangles Blender gets no tangent for; Unreal warns of some and not others, so its import log decides.
 
 ### Review
