@@ -54,7 +54,7 @@ BP_PodThruster_Mirrored (child of BP_PodThruster, Content/VehicleParts)
 └─ Mesh              SM_PodThruster_Mirrored in place of SM_PodThruster; the rest is inherited
 ```
 
-The ducted thruster's meshes and materials are in `Content/VehicleParts/DuctedThruster/`, the pod thruster's in `Content/VehicleParts/PodThruster/`, and the models' sources in `SourceArt/VehicleParts/`. The pod thruster's lettering is set in Roboto Bold, copied from Unreal Engine with its Apache License 2.0 into `SourceArt/Fonts/`.
+The ducted thruster's meshes and materials are in `Content/VehicleParts/DuctedThruster/`, the pod thruster's in `Content/VehicleParts/PodThruster/`, and the models' sources in `SourceArt/VehicleParts/`. The ducted thruster uses the pod's `M_Thruster_Yellow` for its duct and `M_Thruster_Black` for the bore, pod, arm and rotor; `M_Thruster_Paint` and `M_Thruster_Bronze` are unused. The pod thruster's lettering is set in Roboto Bold, copied from Unreal Engine with its Apache License 2.0 into `SourceArt/Fonts/`.
 
 `BP_PodThruster`'s bracket goes against the hull on its +Y side, for a vehicle's left side. `BP_PodThruster_Mirrored`, for the right, is a child Blueprint that only swaps in the mirrored body, so both sides share their tuning. Both keep the same rotor: a Raf Propeller turns the same way on either side, so a mirrored rotor would push water forwards.
 

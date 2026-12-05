@@ -153,6 +153,36 @@ BP_ResearchSub (ARafVehicle)
 
 The cabin is 2 m wide at the floor, 2.4 m at the waist, 2.1 m tall and 3 m long, with a glass dome at the front (`M_Sub_Glass`, translucent) and a hatch in the roof. The hatch opening is 1.08 m across for a 70 cm character capsule; the collar sits 1 cm inside the hull's hole so the two surfaces never overlap. Parts that may break or move later (the window, the lamps) are their own meshes on the sub's origin, or on their own pivot for the reused lamp; the rest is baked into the shell. Small details don't collide: the shell's Complex Collision Mesh, `SM_ResearchSub_Collision`, has only the body, hatch collar, window frame and pylons, so the antennas, trim, hatch clamps, hoses, rear panels, sensor pod and window bolts have none, and the lamps are `NoCollision`. The lamps glow through `M_Sub_Lamp`'s `Glow` parameter. `SM_ResearchSub_Seat` (`SourceArt/Vehicles/SM_ResearchSub_Seat.blend`, built by its `build_seat.py`) is the pilot's seat: pivot on the floor under it, front along X. Its two convex hulls cover the base and pan and the backrest; the cushions are `M_Sub_Fabric`. The seat is the sub's helm: the links carry `Forward` to both engines' `Throttle` and `Right` to the left engine and, with `Scale` -1, the right, so the sub turns by driving them opposite ways. `Up` drives nothing: the sub has no vertical thrusters. `SM_ResearchSub_ControlPanel` (`SourceArt/Vehicles/SM_ResearchSub_ControlPanel.blend`, built by its `build_control_panel.py`) is the pilot's control panel, 40 cm wide: pivot on the surface under it, front along X, one convex hull for the box, switches, buttons and joystick baked in. It sits on `SM_ResearchSub_PanelStand` (`SourceArt/Vehicles/SM_ResearchSub_PanelStand.blend`, built by its `build_panel_stand.py`): a floor plate and a leaning post that hold it 62 cm up, over the pilot's knees, with the pivot on the floor under the panel's and one convex hull. Its hardware, buttons and screen are `M_Sub_Chrome`, `M_Sub_Red` and `M_Sub_Screen` (glowing through `Glow`). Players climb the ladder out through the hatch (`Source/Raf/Climbing/README.md`) and stop just above the collar, in the water, where they swim. Its Raf Ladder runs straight from the foot to the top and ignores the bend. The climber's capsule clears the slanted back wall and the hatch's edges by about 2 cm, so after moving the ladder or the hatch, check the climb in PIE. `Lvl_WorldGenTest` has a sub next to the greybox.
 
+### The second research sub
+
+`SM_ResearchSub2` is the research sub remodelled from a generated reference, with its meshes, normal map and materials in `Content/Vehicles/ResearchSub2/`, built and baked by `SourceArt/Vehicles/SM_ResearchSub2.blend`'s `build_research_sub2.py` and `bake_research_sub2.py`.
+
+- `SM_ResearchSub2`: the shell, 16k triangles. Its 57 convex hulls are what characters touch, hollow round the cabin and open at the hatch, so it needs no complex collision. Small details have none.
+- `SM_ResearchSub2_Hull`: the physics hull, 11 convex hulls, drawn as themselves for a hidden component.
+- `SM_ResearchSub2_Air`: the cabin, the hatch's trunk and the dome, 3 convex hulls, for the air volume's shape.
+- `SM_ResearchSub2_Window` (`M_Sub_Glass`, one hull), `SM_ResearchSub2_Hatch` (the lid, pivot on its hinge, one hull) and `SM_ResearchSub2_Ladder` (no collision).
+- The grooves, screws and rivets are baked into `T_ResearchSub2_N` on UV channel 0. `M_ResearchSub2` takes `Color`, `Metallic`, `Roughness` and the map, and wears them with a pixel grain and soft grime (`Grain`, `GrainSize`, `Grime`; see `PixelGrainWear.md`), and its `MI_ResearchSub2_*` instances paint the shell, lid and ladder, which share the map's atlas. The lamps' lenses use `M_Sub_Lamp`.
+
+`BP_ResearchSub2` (`Content/Vehicles`, beside the first sub in `Lvl_WorldGenTest`) is a copy of `BP_ResearchSub` with these meshes. What differs:
+
+```
+BP_ResearchSub2 (ARafVehicle)
+├─ Hull              SM_ResearchSub2_Hull, Visible off; mass and damping as BP_ResearchSub's
+│  ├─ Shell          SM_ResearchSub2, VehiclePassenger, its own convex hulls
+│  ├─ Window         SM_ResearchSub2_Window
+│  ├─ Hatch          SM_ResearchSub2_Hatch on its hinge, fixed open (pitch 105°, the user's call), VehiclePassenger
+│  ├─ LampLeftLight, LampRightLight  the spot lights, in front of the upper lamps built into the shell
+│  ├─ Ladder         SM_ResearchSub2_Ladder, vertical; its LadderClimb from the floor to the collar's top (Height 236)
+│  ├─ PilotSeat      the first sub's seat, helm and panel, on the cabin floor facing the dome
+│  ├─ CabinAir       its CabinAirShape is SM_ResearchSub2_Air
+│  ├─ LeftEngine, RightEngine          BP_PodThruster(_Mirrored) on the side pads
+│  ├─ LeftTailEngine, RightTailEngine  BP_DuctedThruster on the tail pillar, arms turned in
+│  └─ VerticalThruster  at the hull's centre of mass, 36 kN (three times the first sub's, the user's call, 2026-12-05)
+├─ TestMotion, Parts, Save
+```
+
+The helm drives it as the first sub, and `Forward` also drives both tail engines; they don't turn it (the user's call, 2026-12-05).
+
 Riding needs a C++ character class: `ARafCharacter` (and so `BP_ThirdPersonCharacter`) has everything. Another character class has to derive from it, or swap in `URafCharacterMovementComponent` with `SetDefaultSubobjectClass` in its constructor (a Blueprint can't change the movement component's class) and copy `ARafCharacter`'s `BaseChange`, `IsBasedOnActor` and `PreReplication` overrides. A `RafVehiclePassengerComponent` tells gameplay which vehicle it rides.
 
 ## Testing
@@ -164,6 +194,8 @@ The door starts open. Look at it and press E to close it; `Source/Raf/Interactio
 The helm: look at the console on the front wall and press E ("take the helm"). Move forward and back drives the started engines, left and right turns with the side engines, and Jump and Crouch go up and down. E again leaves the helm ("leave the helm"), wherever you look. `LogRaf` shows who sat down and stood up. With 2 players, check that the other window shows the helmsman at the console, that a taken helm shows no prompt, and that the vehicle stops when the helmsman opens the menu, leaves the game or turns on `raf.Debug.Noclip`.
 
 The sub's seat: in `BP_ResearchSub`, look at the pilot's seat and press E. The character sits, hips on the seat, feet on the floor, left hand flat on the panel, right hand around the joystick, and both windows show it. Forward and back drive both engines, left and right turn, and Jump and Crouch go up and down at about 1.2 m/s. Nothing needs starting. E again stands up to the left of the seat. A saved world keeps the links and engine states it was saved with, so test in a fresh one.
+
+`BP_ResearchSub2`: the same, from its seat. Forward also spins both tail engines, and Jump and Crouch push it with three times the thrust. Climb its ladder out through the open hatch.
 
 For multiplayer, play as Listen Server with 2 players and compare the vehicle in both windows while its engines run. These debug views help:
 - `raf.Vehicles.Debug 1` shows above each character, from that window's state, its net role, the vehicle it rides, its movement base, and how far it stays based in the air. For riders it adds an arrow for the velocity a jump-off would take (half a second of travel) and a point at the hull's center of mass.

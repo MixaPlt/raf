@@ -57,6 +57,7 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 ### Exporting
 
 - **Export:** `Blender -b <file.blend> --python SourceArt/Tools/export_fbx.py [-- <mesh>…]`. A mesh is a collection named after it, which the script joins into one `SM_` object, box-mapped at 1 unit per metre so materials and textures can tile on it later, with its hulls from the `Collision` collection. Parts with a UV layer named `Bake` keep it instead of the box mapping, for baked textures (`SM_Outpost_Airlock.blend`'s `bake_airlock.py`).
+- **Baked normal maps:** keep the detail in a `HighPoly` collection, which isn't exported, and bake it onto triangulated low-poly parts unwrapped into one `Bake` atlas, as `SM_ResearchSub2.blend`'s `bake_research_sub2.py` does. Grooves bake only with slanted walls (V-shaped); straight walls face away from the rays.
 - **Check:** `Blender -b --python SourceArt/Tools/check_fbx.py -- <file.fbx>`, with `hidden` after the file for meshes never drawn (hull and air shapes, collision copies). Fix its problems in the model, not in the export. Its warnings are thin triangles Blender gets no tangent for; Unreal warns of some and not others, so its import log decides.
 
 ### Review
@@ -67,5 +68,5 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 ### Importing
 
 - **Into** the model's folder, `Content/<System>/<Model>/`, through Unreal MCP; AGENTS.md's asset rules apply.
-- **A new mesh:** `StaticMeshTools.import_file` with `import_materials` off, then `StaticMeshTools.set_material` on each slot with the model's existing material of that name, so the importer makes no copies. Build a new material like the model's others (the sub's: one Vector Parameter into Base Color). To reimport over an asset, use `raf-unreal-mcp`'s import task.
+- **A new mesh:** `StaticMeshTools.import_file` with `import_materials` off, then `StaticMeshTools.set_material` on each slot with the model's existing material of that name, so the importer makes no copies. Build a new material like the model's others (the sub's: one Vector Parameter into Base Color). To reimport over an asset, use `raf-unreal-mcp`'s import task. The importer (Interchange) takes `UCX_` hulls only with Auto Generate Collision on, and then boxes a mesh that has none, so turn it off for those. For a baked mesh, turn Generate Lightmap UVs off, or it overwrites channel 1, and import its normal map as `TC_NORMALMAP`, not sRGB, with Flip Green Channel on (Blender bakes OpenGL normals).
 - **After importing,** read the editor log for `LogStaticMesh` and `FBXImport` warnings, and check that `StaticMeshTools.get_triangle_count` matches the check's count (Unreal drops degenerate triangles without a word), the material slots, and the hulls (`BodySetup`'s `AggGeom`).
