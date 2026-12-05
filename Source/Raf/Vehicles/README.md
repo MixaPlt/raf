@@ -161,7 +161,7 @@ The cabin is 2 m wide at the floor, 2.4 m at the waist, 2.1 m tall and 3 m long,
 - `SM_ResearchSub2_Hull`: the physics hull, 11 convex hulls, drawn as themselves for a hidden component.
 - `SM_ResearchSub2_Air`: the cabin, the hatch's trunk and the dome, 3 convex hulls, for the air volume's shape.
 - `SM_ResearchSub2_Window` (`M_Sub_Glass`, one hull), `SM_ResearchSub2_Hatch` (the lid, pivot on its hinge, one hull) and `SM_ResearchSub2_Ladder` (no collision).
-- The grooves, screws and rivets are baked into `T_ResearchSub2_N` on UV channel 0. `M_ResearchSub2` takes `Color`, `Metallic`, `Roughness` and the map, and wears them with a pixel grain and soft grime (`Grain`, `GrainSize`, `Grime`; see `PixelGrainWear.md`), and its `MI_ResearchSub2_*` instances paint the shell, lid and ladder, which share the map's atlas. The lamps' lenses use `M_Sub_Lamp`.
+- The grooves, screws and rivets are baked into `T_ResearchSub2_N` on UV channel 0. `M_ResearchSub2` takes `Color`, `Metallic`, `Roughness` and the map, and wears them with a pixel grain and soft grime (`Grain`, `GrainSize`, `Grime`; see `PixelGrainWear.md`), and its `MI_ResearchSub2_*` instances paint the shell, lid and ladder, which share the map's atlas, with `Grain` 0.5 and `Grime` 0.2, half the material's defaults (the user's call, 2026-12-05). The lamps' lenses use `M_Sub_Lamp`.
 
 `BP_ResearchSub2` (`Content/Vehicles`, beside the first sub in `Lvl_WorldGenTest`) is a copy of `BP_ResearchSub` with these meshes. What differs:
 

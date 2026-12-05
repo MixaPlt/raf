@@ -40,7 +40,7 @@ BP_Thruster (ARafVehicleAttachment, Content/VehicleParts)
 
 BP_DuctedThruster (ARafVehicleAttachment, Content/VehicleParts)
 └─ Thruster          Raf Thruster (root), Can Reverse and Is On on, Default Throttle 0. No switch: always on (the user's call)
-   ├─ Mesh           SM_DuctedThruster: duct, mount and motor, VehiclePassenger
+   ├─ Mesh           SM_DuctedThruster: duct, motor pod and its three arms, VehiclePassenger
    ├─ Rotor          Raf Propeller: SM_DuctedThruster_Rotor, spins with the thrust, VehiclePassenger
    └─ ThrustDirection Arrow, editor only
 
@@ -54,11 +54,11 @@ BP_PodThruster_Mirrored (child of BP_PodThruster, Content/VehicleParts)
 └─ Mesh              SM_PodThruster_Mirrored in place of SM_PodThruster; the rest is inherited
 ```
 
-The ducted thruster's meshes and materials are in `Content/VehicleParts/DuctedThruster/`, the pod thruster's in `Content/VehicleParts/PodThruster/`, and the models' sources in `SourceArt/VehicleParts/`. The ducted thruster uses the pod's `M_Thruster_Yellow` for its duct and `M_Thruster_Black` for the bore, pod, arm and rotor; `M_Thruster_Paint` and `M_Thruster_Bronze` are unused. The pod thruster's lettering is set in Roboto Bold, copied from Unreal Engine with its Apache License 2.0 into `SourceArt/Fonts/`.
+The ducted thruster's meshes and materials are in `Content/VehicleParts/DuctedThruster/`, the pod thruster's in `Content/VehicleParts/PodThruster/`, and the models' sources in `SourceArt/VehicleParts/`. The ducted thruster's body is built and baked by `SM_DuctedThruster.blend`'s `build_ducted_thruster.py` and `bake_ducted_thruster.py`: the duct's grooves and the screws sunk into it are in `T_DuctedThruster_N`, on UV channel 0. Its materials are instances of the second sub's `M_ResearchSub2` (`Source/Raf/Vehicles/PixelGrainWear.md`): `MI_DuctedThruster_Yellow` for the duct and cable, `_Black` for the bore, pod and arms, `_Steel` for the feet, screws and junction box, and `_Rotor`, black with a flat normal map, for the rotor. The pod thruster has no normal map: its `MI_PodThruster_Yellow`, `_Black` and `_Steel` are instances of the same material with a flat one. All of them wear as the sub does, `Grain` 0.5 and `Grime` 0.2 (the user's call, 2026-12-05). The `M_Thruster_*` materials are unused. The pod thruster's lettering is set in Roboto Bold, copied from Unreal Engine with its Apache License 2.0 into `SourceArt/Fonts/`.
 
 `BP_PodThruster`'s bracket goes against the hull on its +Y side, for a vehicle's left side. `BP_PodThruster_Mirrored`, for the right, is a child Blueprint that only swaps in the mirrored body, so both sides share their tuning. Both keep the same rotor: a Raf Propeller turns the same way on either side, so a mirrored rotor would push water forwards.
 
-Part materials share `MF_PartWear` (`Content/VehicleParts/Materials/`), which adds rust and grime from Poly Haven's CC0 Rusty Metal Sheet textures by Amal Kumar (sources in `SourceArt/VehicleParts/Textures/`), tiled twice per metre on the meshes' box UVs. Each material feeds it its `Param` colour and the parameters `Metallic`, `Roughness`, `Rust` (0 clean, 1 every stain in the texture) and `Grime` (how much the texture mottles the clean surface). A new part material does the same.
+The unused `M_Thruster_*` materials share `MF_PartWear` (`Content/VehicleParts/Materials/`), which adds rust and grime from Poly Haven's CC0 Rusty Metal Sheet textures by Amal Kumar (sources in `SourceArt/VehicleParts/Textures/`), tiled twice per metre on the meshes' box UVs. Each material feeds it its `Param` colour and the parameters `Metallic`, `Roughness`, `Rust` (0 clean, 1 every stain in the texture) and `Grime` (how much the texture mottles the clean surface). A new part material is an instance of `M_ResearchSub2` instead.
 
 - **An attachment is an actor (the user's call),** a Blueprint based on `RafVehicleAttachment`, holding its parts, meshes and switch. Each attachment type gets one Blueprint, which any vehicle can mount.
 - **A mount is a Child Actor component** under the vehicle's hull. Set its Child Actor Class to the attachment and tick **Set Owner**.
