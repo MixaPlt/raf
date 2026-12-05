@@ -5,6 +5,7 @@ paths:
   - "Source/Raf/RafCharacter.*"
   - "Source/Raf/Vehicles/RafGreyboxVehicle.*"
   - "Source/Raf/World/RafGreyboxRoom.*"
+  - "Source/Raf/World/RafMegastructureModule.*"
   - "Source/Raf/World/RafWorldGenerator.*"
   - "Source/Raf/Save/RafSaveSubsystem.cpp"
   - "Config/DefaultEngine.ini"
@@ -23,7 +24,7 @@ paths:
   - `IsInWater` answers only yes or no. A feature that needs more gets a function of its own (2026-11-24).
   - Swim clips are Mixamo's Treading Water and Swimming (2026-11-25). Swimmers tilt toward the swim direction: flat forward, pitched with the movement, upright when hovering (2026-11-25).
 - **Ask `URafWaterSubsystem`:** `IsInWater(Point)` and `FindAirVolumeAt(Point)`, with the point that matters to the feature: the capsule's center for movement, the eyes for breath, the camera for the look. Don't use physics volumes, overlap events or the `AirVolume` channel directly. Object queries for all object types (`AllObjects`, `AllDynamicObjects`, radial damage) find air shapes too, so name the types.
-- **Air is declared:** a Raf Air Volume (`URafAirVolumeComponent`) with shapes under it that use the `AirVolume` preset (`ECC_GameTraceChannel2`, `RafObjectChannel_AirVolume`). One per space that doors can close off. Shapes reach the outside of the walls, and neighbours touch or overlap. In a level with a world generator, an inside without one is full of water.
+- **Air is declared:** a Raf Air Volume (`URafAirVolumeComponent`) with shapes under it that use the `AirVolume` preset (`ECC_GameTraceChannel2`, `RafObjectChannel_AirVolume`). One per space that doors can close off; each megastructure module has its own. Shapes reach the outside of the walls, and neighbours touch or overlap. In a level with a world generator, an inside without one is full of water.
 - **Names:** a volume's component name will key its saved state.
 - **Swimming** is the engine's `MOVE_Swimming`. `URafCharacterMovementComponent::GetPhysicsVolume` returns `ARafWaterPhysicsVolume` while the capsule's center is in water, and each move on the server and the owning client starts a walking or falling character in water swimming. Buoyancy 1 and Can Swim are requirements.
 - **Swim animation** is a branch of `ABP_Unarmed` on `IsSwimming`, fed only by the movement mode and velocity, so it needs no replication (the README's Animation).

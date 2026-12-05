@@ -60,7 +60,7 @@ void ARafMegastructure::BeginPlay()
 		UE_LOG(LogRaf, Warning, TEXT("%s has a Raf Save, but the world generator saves megastructures by region, so the world save leaves it out. Remove it."), *GetName());
 	}
 
-	// rock inside the structure shows when it doesn't fit its pocket, so say so
+	// it should stand where the plan puts a room, so say when it doesn't
 	const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(GetWorld());
 	const TSharedPtr<const FRafTerrainField> Field = Generator ? Generator->GetTerrainField() : nullptr;
 	if (!Field.IsValid())
@@ -71,16 +71,6 @@ void ARafMegastructure::BeginPlay()
 	if (!Plan->HasRoom())
 	{
 		UE_LOG(LogRaf, Warning, TEXT("%s stands in megastructure region (%d, %d, %d), which the plan gives no room."), *GetName(), Region.X, Region.Y, Region.Z);
-		return;
-	}
-	const FRafMegastructures::FRoom& Room = Plan->Room;
-	const FBox Pocket(Room.Center - Room.PocketHalfSize - FVector(1.0), Room.Center + Room.PocketHalfSize + FVector(1.0));
-	const FBox Bounds = GetComponentsBoundingBox(true);
-	if (Bounds.IsValid && !(Pocket.IsInsideOrOn(Bounds.Min) && Pocket.IsInsideOrOn(Bounds.Max)))
-	{
-		UE_LOG(LogRaf, Warning, TEXT("%s (%.0f x %.0f x %.0f m) doesn't fit its pocket (%.0f x %.0f x %.0f m), so rock shows inside it. Make Megastructure Pocket Size bigger."),
-			*GetName(), Bounds.GetSize().X / 100.0, Bounds.GetSize().Y / 100.0, Bounds.GetSize().Z / 100.0,
-			Room.PocketHalfSize.X / 50.0, Room.PocketHalfSize.Y / 50.0, Room.PocketHalfSize.Z / 50.0);
 	}
 }
 

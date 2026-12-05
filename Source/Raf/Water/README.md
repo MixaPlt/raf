@@ -35,6 +35,7 @@ Elsewhere, in `Source/Raf` unless the path starts elsewhere:
 | `RafCharacter` | The swimming controls: `CrouchAction`, `DoSwimVertical`, `DoMove` along the camera, and Braking Deceleration Swimming. |
 | `World/RafWorldGenerator.cpp` | Marks the world underwater while it plays. |
 | `Vehicles/RafGreyboxVehicle`, `World/RafGreyboxRoom` | An `AirVolume` with an `AirVolumeBox` under it. |
+| `World/RafMegastructureModule` | The base of megastructure modules, whose Blueprints each carry an air volume (`BP_Outpost_Airlock`). |
 | `Save/RafSaveSubsystem.cpp` | `ApplyPlayer` doesn't hold or re-base a player restored in water. |
 
 Assets:
@@ -202,6 +203,8 @@ Give each submarine segment and each room an air volume:
 
 In a level with a world generator, a segment or room without one is full of water.
 
+A megastructure module (`Source/Raf/World/README.md`) carries its own air volume, under its root. Its shapes reach its connection holes, so the air of two joined modules touches.
+
 Flooding will rely on these rules, so they hold from the first volume:
 1. **One air volume per space that doors can close off:** each submarine segment and each room, not one for a whole submarine. A volume will have one water level.
 2. **Shapes fill the inside out to the outside face of the walls,** so a doorway is the water's edge. Vertically they run from the floor's top to the ceiling's underside, so the roof and the underside are in water.
@@ -283,7 +286,7 @@ There are no automated tests, so the user verifies in PIE. Both tests run in `Lv
 2. Inside the greybox, Interact still closes and opens the door, and the camera doesn't pull in.
 3. A player starts an engine with Interact. While the vehicle moves and turns, both players walk and jump aboard as before: the labels stay air in both windows, and the box stays on the hull.
 4. The client walks out through the open back door. In both windows its label turns to water as its center passes the outside of the wall, and it swims.
-5. Run `raf.Debug.ExecOn 0 raf.World.GoToMegastructure 0`, then `raf.Debug.ExecOn 0 raf.World.GoToMegastructure 1`. In both windows, the room's box runs from its floor's top to its roof's underside, and both labels read air with the room's volume. The client opens the door and walks out: its label turns to water at the wall's outer face.
+5. Run `raf.Debug.ExecOn 0 raf.World.GoToMegastructure 0`, then `raf.Debug.ExecOn 0 raf.World.GoToMegastructure 1`. In both windows, a capsule fills each airlock of the outpost, and both labels read air with the first airlock's volume. The client walks through the connection hole: its label stays air and changes to the second airlock's volume.
 6. In `Lvl_ThirdPerson`, every label reads air: with the volume's name inside the greybox, and without one outside.
 7. `LogRaf` has no warning from an air volume.
 
@@ -298,7 +301,7 @@ First check, through Unreal MCP, that `BP_ThirdPersonCharacter`'s movement compo
 | 3 | Swim back in through the door. | The player drops to the floor and walks. With `raf.Water.Debug 1`, both windows draw the same volume and agree on each character. |
 | 4 | The host swims outside the back door while the client leaves and joins again. | The client sees the host swimming. |
 | 5 | Start the greybox's engines. Run `NetEmulation.PktLag 50` and `p.NetShowCorrections 1` in each window. Walk around inside while it moves, then walk the client out through the back door. | Everyone keeps walking inside, and jumping lands without a lurch. The client swims and is left behind, with at most a correction at the doorway, and the host sees it swim. |
-| 6 | The host runs `raf.World.GoToMegastructure`, opens the door, walks out, and swims back in. | Walking inside the room, swimming outside, and walking again inside. |
+| 6 | The host runs `raf.World.GoToMegastructure` and walks through the connection hole into the second airlock. | Walking all the way, the joint included. |
 | 7 | Turn Save In PIE on. Swim out of the greybox, stop, and end play. Play again. | The player is back where they were and swims at once. The log has no `waits for the terrain under it` line for them. |
 | 8 | Open `Lvl_ThirdPerson`. | Everything walks as before, and Crouch does nothing. |
 | 9 | Open the settings screen's Controls tab. Rebind Crouch, apply, and swim. Then Reset to Defaults and Apply. | Crouch (C) is listed after Jump. The new key moves a swimmer down, and C no longer does. |
