@@ -22,12 +22,6 @@ namespace RafWorld
 		TEXT("raf.World.Seed"),
 		0,
 		TEXT("Seed the server uses for the next world it starts, instead of the world generator's Fixed Seed or a random one. 0 means no override."));
-
-	/** Returns "[host]" or "[client]", so the log shows which machine reported */
-	const TCHAR* MachineTag(const UWorld* World)
-	{
-		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
-	}
 }
 
 ARafWorldGenerator::ARafWorldGenerator()
@@ -210,7 +204,7 @@ void ARafWorldGenerator::StartGenerating()
 	Field = MakeShared<const FRafTerrainField>(Recipe);
 	// only the seed replicates, so the log is where two machines' recipes can be compared
 	const FString BiomeText = Recipe.GetBiomes().IsValid() ? FString::Printf(TEXT("biome hash %08X"), Recipe.GetBiomeHash()) : FString(TEXT("no biomes"));
-	UE_LOG(LogRaf, Log, TEXT("%s %s: terrain recipe %08X, %s (generator version %d)."), RafWorld::MachineTag(GetWorld()), *GetName(), Recipe.GetHash(), *BiomeText, FRafWorldRecipe::GeneratorVersion);
+	UE_LOG(LogRaf, Log, TEXT("%s %s: terrain recipe %08X, %s (generator version %d)."), RafMachineTag(GetWorld()), *GetName(), Recipe.GetHash(), *BiomeText, FRafWorldRecipe::GeneratorVersion);
 	UseBiomes(BiomeAssets);
 	StreamingCountdown = 0.0f;
 	GenerationStartTime = FPlatformTime::Seconds();
@@ -225,7 +219,7 @@ void ARafWorldGenerator::UseBiomes(const FRafBiomeAssets& BiomeAssets)
 	if (BiomeField)
 	{
 		UE_LOG(LogRaf, Log, TEXT("%s %s: biomes from %s: %d depth zones, %d biomes, %d surfaces, sea level at %.0f m."),
-			RafWorld::MachineTag(GetWorld()), *GetName(), *BiomeLibrary->GetName(), BiomeField->GetNumZones(), BiomeField->GetNumBiomes(),
+			RafMachineTag(GetWorld()), *GetName(), *BiomeLibrary->GetName(), BiomeField->GetNumZones(), BiomeField->GetNumBiomes(),
 			BiomeField->GetNumSurfaces(), BiomeField->GetSeaLevel() / 100.0);
 	}
 
@@ -266,7 +260,7 @@ void ARafWorldGenerator::RepaintChunks()
 	const double StartTime = FPlatformTime::Seconds();
 	const int32 RepaintedCount = Chunks.Repaint(GetChunkContext());
 	UE_LOG(LogRaf, Log, TEXT("%s %s: repainted %d chunks in %.0f ms."),
-		RafWorld::MachineTag(GetWorld()), *GetName(), RepaintedCount, (FPlatformTime::Seconds() - StartTime) * 1000.0);
+		RafMachineTag(GetWorld()), *GetName(), RepaintedCount, (FPlatformTime::Seconds() - StartTime) * 1000.0);
 }
 
 void ARafWorldGenerator::Tick(float DeltaSeconds)
@@ -337,7 +331,7 @@ void ARafWorldGenerator::UpdateMegastructures()
 				bReportedRefusedRooms = true;
 				const FIntVector& Cells = Plan.GetRegionCells();
 				UE_LOG(LogRaf, Warning, TEXT("%s %s: Megastructure Spawn Radius (%.0f m) takes in more than %lld megastructure regions of %d x %d x %d cave cells, so no room spawns. Make it smaller, or Megastructure Spacing bigger. This isn't reported again."),
-					RafWorld::MachineTag(GetWorld()), *GetName(), MegastructureSpawnRadius / 100.0, FRafMegastructures::MaxRegionsAtOnce, Cells.X, Cells.Y, Cells.Z);
+					RafMachineTag(GetWorld()), *GetName(), MegastructureSpawnRadius / 100.0, FRafMegastructures::MaxRegionsAtOnce, Cells.X, Cells.Y, Cells.Z);
 			}
 			continue;
 		}
@@ -368,7 +362,7 @@ ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector&
 	ARafMegastructure* const Spawned = GetWorld()->SpawnActorDeferred<ARafMegastructure>(MegastructureClass, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Spawned)
 	{
-		UE_LOG(LogRaf, Warning, TEXT("%s %s: couldn't spawn %s for megastructure region (%d, %d, %d)."), RafWorld::MachineTag(GetWorld()), *GetName(), *GetNameSafe(MegastructureClass), Region.X, Region.Y, Region.Z);
+		UE_LOG(LogRaf, Warning, TEXT("%s %s: couldn't spawn %s for megastructure region (%d, %d, %d)."), RafMachineTag(GetWorld()), *GetName(), *GetNameSafe(MegastructureClass), Region.X, Region.Y, Region.Z);
 		return nullptr;
 	}
 	Spawned->SetRegion(Region);
@@ -385,7 +379,7 @@ ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector&
 	Spawned->FinishSpawning(Transform);
 	if (!IsValid(Spawned))
 	{
-		UE_LOG(LogRaf, Warning, TEXT("%s %s: %s for megastructure region (%d, %d, %d) was destroyed while it began play."), RafWorld::MachineTag(GetWorld()), *GetName(), *GetNameSafe(MegastructureClass), Region.X, Region.Y, Region.Z);
+		UE_LOG(LogRaf, Warning, TEXT("%s %s: %s for megastructure region (%d, %d, %d) was destroyed while it began play."), RafMachineTag(GetWorld()), *GetName(), *GetNameSafe(MegastructureClass), Region.X, Region.Y, Region.Z);
 		return nullptr;
 	}
 	Megastructures.Add(Region, Spawned);
@@ -406,7 +400,7 @@ ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector&
 
 	const FVector Floor = Plan->Room.GetFloor();
 	UE_LOG(LogRaf, Log, TEXT("%s %s: spawned %s for megastructure region (%d, %d, %d) at (%.0f, %.0f, %.0f), %.0f m under the ground%s."),
-		RafWorld::MachineTag(GetWorld()), *GetName(), *Spawned->GetName(), Region.X, Region.Y, Region.Z, Floor.X, Floor.Y, Floor.Z,
+		RafMachineTag(GetWorld()), *GetName(), *Spawned->GetName(), Region.X, Region.Y, Region.Z, Floor.X, Floor.Y, Floor.Z,
 		(Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0, bHadState ? TEXT(", with its saved state") : TEXT(""));
 	return IsValid(Spawned) ? Spawned : nullptr;
 }
@@ -471,13 +465,13 @@ void ARafWorldGenerator::OnRafLoaded_Implementation()
 	}
 	if (Regions.Num() > 0)
 	{
-		UE_LOG(LogRaf, Log, TEXT("%s %s: brought back %d of the %d megastructures this world had spawned."), RafWorld::MachineTag(GetWorld()), *GetName(), BroughtBack, Regions.Num());
+		UE_LOG(LogRaf, Log, TEXT("%s %s: brought back %d of the %d megastructures this world had spawned."), RafMachineTag(GetWorld()), *GetName(), BroughtBack, Regions.Num());
 	}
 	if (Missing.Num() > 0)
 	{
 		// kept, not dropped, so the state comes back once the room can be spawned again
 		UE_LOG(LogRaf, Warning, TEXT("%s %s: couldn't bring back the megastructures in region %s, so their saved state waits: %s"),
-			RafWorld::MachineTag(GetWorld()), *GetName(), *FString::Join(Missing, TEXT(", ")),
+			RafMachineTag(GetWorld()), *GetName(), *FString::Join(Missing, TEXT(", ")),
 			!MegastructureClass ? TEXT("the generator has no Megastructure Class.")
 				: TEXT("the megastructure plan has no room there any more, after a change to the terrain settings or the code, or spawning failed (see above)."));
 	}
@@ -494,7 +488,7 @@ void ARafWorldGenerator::ReportFirstArea()
 	bReportedFirstArea = true;
 	const int32 EmptyCount = Stats.BuiltCount - Stats.MeshedCount;
 	UE_LOG(LogRaf, Log, TEXT("%s %s: the terrain around the players is ready: %d chunks, %d of them far, in %.1f s. On worker threads, the %d with terrain took %.1f ms each, and the %d empty ones %.2f ms each."),
-		RafWorld::MachineTag(GetWorld()), *GetName(), Stats.BuiltCount, Stats.FarBuiltCount, FPlatformTime::Seconds() - GenerationStartTime,
+		RafMachineTag(GetWorld()), *GetName(), Stats.BuiltCount, Stats.FarBuiltCount, FPlatformTime::Seconds() - GenerationStartTime,
 		Stats.MeshedCount, Stats.MeshedCount > 0 ? Stats.MeshedBuildSeconds * 1000.0 / Stats.MeshedCount : 0.0,
 		EmptyCount, EmptyCount > 0 ? (Stats.TotalBuildSeconds - Stats.MeshedBuildSeconds) * 1000.0 / EmptyCount : 0.0);
 }

@@ -89,7 +89,7 @@ public:
 
 protected:
 
-	/** Validates the collision setup, and starts watching for its level streaming out */
+	/** Turns off overlap events aboard, validates the collision setup, and starts watching for its level streaming out */
 	virtual void BeginPlay() override;
 
 	/** Lets riders go when the vehicle is destroyed while the world keeps running */

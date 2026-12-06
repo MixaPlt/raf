@@ -29,12 +29,6 @@ namespace RafBiomes
 	/** How far raf.World.DebugBiomes looks for terrain along the view */
 	constexpr double DebugTraceLength = 20000.0;
 
-	/** Returns "[host]" or "[client]", so the screen shows which PIE window reported */
-	const TCHAR* MachineTag(const UWorld* World)
-	{
-		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
-	}
-
 	/** Formats weights as "Name 70%, Name 30%" */
 	FString FormatWeights(const FRafBiomeWeights& Weights, TFunctionRef<FString(int32)> GetName)
 	{
@@ -191,7 +185,7 @@ void URafBiomeSubsystem::DrawDebug() const
 	{
 		GEngine->AddOnScreenDebugMessage(KeyBase + MessageCount++, 0.0f, Color, Text);
 	};
-	const TCHAR* const Tag = RafBiomes::MachineTag(World);
+	const TCHAR* const Tag = RafMachineTag(World);
 
 	if (!HasBiomes())
 	{

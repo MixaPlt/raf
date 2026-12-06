@@ -4,15 +4,6 @@
 #include "GameFramework/Character.h"
 #include "Raf.h"
 
-namespace RafVehiclePassengerPrivate
-{
-	/** Returns "[host]" or "[client]", so the log shows which machine reported */
-	const TCHAR* GetNetTag(const UWorld* World)
-	{
-		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
-	}
-}
-
 URafVehiclePassengerComponent::URafVehiclePassengerComponent()
 {
 	// after movement and physics, so a frame's corrections, replays and post-physics releases have all settled and a
@@ -40,7 +31,7 @@ void URafVehiclePassengerComponent::TickComponent(float DeltaTime, ELevelTick Ti
 	ReportedVehicle = Vehicle;
 	bReportedRiding = Vehicle != nullptr;
 
-	const TCHAR* const NetTag = RafVehiclePassengerPrivate::GetNetTag(GetWorld());
+	const TCHAR* const NetTag = RafMachineTag(GetWorld());
 	if (Vehicle)
 	{
 		UE_LOG(LogRaf, Log, TEXT("%s %s rides %s"), NetTag, *GetNameSafe(GetOwner()), *Vehicle->GetName());

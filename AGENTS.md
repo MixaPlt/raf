@@ -23,7 +23,7 @@ Raf is a co-op game about underwater research: players crew a physics-driven sub
 - **Naming:** `Raf` after the engine prefix (`ARafVehicle`, `IRafInteractable`), and file names without the prefix (`RafVehicle.h`). Console variables and commands are `raf.<System>.<Name>`; tools for several systems go in `raf.Debug`.
 - **Features are components** (`URafVehiclePassengerComponent`, `URafInteractorComponent`), not more code in `ARafCharacter`.
 - **Comments:** a `/** */` on every `UPROPERTY` and `UFUNCTION` (the editor's tooltip); inline comments say why.
-- **Logging** goes to `LogRaf` (`Raf.h`): log rejected and unexpected cases. A new system gets a `raf.<System>.Debug` variable for debug drawing. List every console variable and command in `Source/Raf/ConsoleCommands.md`.
+- **Logging** goes to `LogRaf` (`Raf.h`): log rejected and unexpected cases. Lines every machine writes start with `RafMachineTag` (`[host]` or `[client]`). A new system gets a `raf.<System>.Debug` variable for debug drawing. List every console variable and command in `Source/Raf/ConsoleCommands.md`.
 - **Input:** `ARafCharacter` binds Enhanced Input actions to public `Do*` functions (`DoMove`, `DoInteract`…), so touch UI can call them too. An action that must work without the pawn's input, like `DoGameMenu`, binds on `ARafPlayerController`.
 
 ## Multiplayer

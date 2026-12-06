@@ -11,17 +11,8 @@ URafPartSwitchComponent::URafPartSwitchComponent()
 
 URafVehiclePartComponent* URafPartSwitchComponent::GetPart() const
 {
-	// the walk stays inside the switch's actor, so a switch in an attachment never reaches the vehicle's own parts
-	const AActor* const Owner = GetOwner();
-	for (USceneComponent* Component = GetAttachParent(); Component && Component->GetOwner() == Owner; Component = Component->GetAttachParent())
-	{
-		if (URafVehiclePartComponent* const Part = Cast<URafVehiclePartComponent>(Component))
-		{
-			return Part;
-		}
-	}
-
-	return nullptr;
+	// inside the switch's actor, so a switch in an attachment never reaches the vehicle's own parts
+	return URafVehiclePartComponent::FindInActorAbove<URafVehiclePartComponent>(GetAttachParent());
 }
 
 bool URafPartSwitchComponent::CanInteract_Implementation(URafInteractorComponent* Interactor) const

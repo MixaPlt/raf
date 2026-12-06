@@ -64,12 +64,6 @@ namespace RafWater
 	}
 
 #if !UE_BUILD_SHIPPING
-	/** Returns "[host]" or "[client]", so the log shows which PIE window reported */
-	const TCHAR* MachineTag(const UWorld* World)
-	{
-		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
-	}
-
 	/** raf.Water.List: logs this machine's air volumes and each character's state, so a test can compare the windows in the log */
 	void List(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
@@ -80,7 +74,7 @@ namespace RafWater
 			return;
 		}
 
-		const TCHAR* const Tag = MachineTag(World);
+		const TCHAR* const Tag = RafMachineTag(World);
 		UE_LOG(LogRaf, Display, TEXT("%s raf.Water.List: outside air volumes is %s; %d air volumes"), Tag,
 			Water->IsWorldUnderwater() ? TEXT("water") : TEXT("air"), Water->GetAirVolumes().Num());
 

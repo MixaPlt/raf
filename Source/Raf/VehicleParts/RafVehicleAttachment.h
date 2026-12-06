@@ -34,8 +34,11 @@ public:
 	/** Keeps the attachment, which moves with its vehicle, out of the navmesh */
 	virtual void OnConstruction(const FTransform& Transform) override;
 
+	/** Clients: tells the vehicle it left and the one it joined to find their parts again */
+	virtual void OnRep_AttachmentReplication() override;
+
 protected:
 
-	/** Warns about physics collision, which would push the vehicle while attachments aren't welded */
+	/** Turns off overlap events, as the vehicle does, and warns about physics collision, which would push the vehicle while attachments aren't welded */
 	virtual void BeginPlay() override;
 };

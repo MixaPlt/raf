@@ -101,6 +101,21 @@ public:
 	UFUNCTION(BlueprintPure, Category="Vehicle Part")
 	ARafVehicle* GetVehicle() const;
 
+	/** Returns Component, or the nearest component above it in its actor, that is a T, or null. Switches, propellers and damage find their part this way. */
+	template<typename T>
+	static T* FindInActorAbove(USceneComponent* Component)
+	{
+		const AActor* const Owner = Component ? Component->GetOwner() : nullptr;
+		for (USceneComponent* Each = Component; Each && Each->GetOwner() == Owner; Each = Each->GetAttachParent())
+		{
+			if (T* const Found = Cast<T>(Each))
+			{
+				return Found;
+			}
+		}
+		return nullptr;
+	}
+
 	/** Lists the part's inputs with their defaults and ranges. Subclasses add theirs. */
 	virtual void GetInputs(FRafVehiclePartInputs& OutInputs) const {}
 

@@ -3,9 +3,10 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "RafSaveable.h"
+#include "RafVehicleControl.h"
+#include "UObject/WeakInterfacePtr.h"
 #include "RafVehiclePartsComponent.generated.h"
 
-class IRafVehicleControl;
 class UPrimitiveComponent;
 class URafVehiclePartComponent;
 
@@ -36,11 +37,22 @@ struct FRafVehicleLink
 	float Scale = 1.0f;
 };
 
+/** A link with its control and part found, so the server doesn't look them up every tick */
+struct FRafResolvedVehicleLink
+{
+	TWeakInterfacePtr<IRafVehicleControl> Control;
+	FName Output;
+	TWeakObjectPtr<URafVehiclePartComponent> Part;
+	FName Input;
+	float Scale = 1.0f;
+};
+
 /**
  *  Runs a vehicle's parts. ARafVehicle creates it as "Parts".
  *
  *  It finds the parts (URafVehiclePartComponent) and remote controls (IRafVehicleControl) on the vehicle and on
- *  every actor attached to it, such as attachments mounted with Child Actor components. Every tick before
+ *  every actor attached to it, such as attachments mounted with Child Actor components, and keeps them until
+ *  something calls MarkPartsDirty: the first tick, a load, an attachment arriving on a client. Every tick before
  *  physics, the server sets each part's inputs from the links and updates the parts. Then every machine pushes
  *  its own copy of the hull with the parts' forces, which come from replicated state, so clients' hulls move as
  *  the server's does. Links connect control outputs to part inputs by ID; they're data, so players will be able
@@ -73,22 +85,28 @@ public:
 	/** Returns the remote control with this ID on the vehicle or its attachments, or null */
 	IRafVehicleControl* FindControl(FName ControlId) const;
 
+	/** Finds the parts, controls and links again on the next tick. Call it after attaching or detaching an attachment, or changing Links, during play. */
+	void MarkPartsDirty() { bPartsDirty = true; }
+
 	/** Server: runs the links and updates the parts. Every machine: applies the parts' forces, and debug drawing. */
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	/** Replicates the links */
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	/** After the world save restored the links: checks them again on the next server tick */
+	/** After the world save restored the links: finds them again and checks them on the next server tick */
 	virtual void OnRafLoaded_Implementation() override;
 
 private:
 
+	/** Finds the parts again, and on the server the links' controls and parts */
+	void RefreshParts();
+
 	/** Server: sets part inputs from the links and updates the parts */
-	void UpdateParts(float DeltaTime, const TArray<URafVehiclePartComponent*>& CurrentParts);
+	void UpdateParts(float DeltaTime);
 
 	/** Every machine: adds each part's force to the hull at the part's location */
-	void ApplyForces(UPrimitiveComponent& Hull, const TArray<URafVehiclePartComponent*>& CurrentParts) const;
+	void ApplyForces(UPrimitiveComponent& Hull) const;
 
 	/** Logs duplicate IDs, links to unknown IDs or ports, and controls that no link uses */
 	void ValidateSetup() const;
@@ -98,4 +116,13 @@ private:
 
 	/** True once ValidateSetup has run */
 	bool bValidated = false;
+
+	/** Parts found by the last RefreshParts */
+	TArray<TWeakObjectPtr<URafVehiclePartComponent>> CachedParts;
+
+	/** Server: Links with their controls and parts, from the last RefreshParts. Links to a control or part the vehicle doesn't have are left out. */
+	TArray<FRafResolvedVehicleLink> ResolvedLinks;
+
+	/** True until RefreshParts runs again */
+	bool bPartsDirty = true;
 };

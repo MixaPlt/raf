@@ -48,12 +48,6 @@ namespace RafInventoryDebug
 		return Pawn ? Pawn->FindComponentByClass<URafInventoryUserComponent>() : nullptr;
 	}
 
-	/** Returns "[host]" or "[client]", so the log shows which PIE window ran a command */
-	const TCHAR* MachineTag(const UWorld* World)
-	{
-		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
-	}
-
 	/** Finds one of the user's own inventories by component name, such as "Inventory" or "Hotbar", or "container" for the open one */
 	URafInventoryComponent* FindInventory(const URafInventoryUserComponent& User, const FString& Name)
 	{
@@ -238,7 +232,7 @@ namespace RafInventoryDebug
 		const URafInventoryUserComponent* const User = FindLocalUser(World);
 		if (!User)
 		{
-			Ar.Logf(TEXT("%s raf.Inventory.List: no local pawn with an inventory user"), MachineTag(World));
+			Ar.Logf(TEXT("%s raf.Inventory.List: no local pawn with an inventory user"), RafMachineTag(World));
 			return;
 		}
 
@@ -262,7 +256,7 @@ namespace RafInventoryDebug
 
 		// every inventory this machine has, so a client shows what it received of other players' inventories
 		const APawn* const LocalPawn = FindLocalPawn(World);
-		UE_LOG(LogRaf, Display, TEXT("%s Every inventory on this machine:"), MachineTag(World));
+		UE_LOG(LogRaf, Display, TEXT("%s Every inventory on this machine:"), RafMachineTag(World));
 
 		for (TObjectIterator<URafInventoryComponent> It; It; ++It)
 		{
@@ -293,7 +287,7 @@ namespace RafInventoryDebug
 
 	void Move(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
-		const TCHAR* const Tag = MachineTag(World);
+		const TCHAR* const Tag = RafMachineTag(World);
 		if (Args.Num() < 4)
 		{
 			Ar.Logf(TEXT("%s Usage: raf.Inventory.Move <from> <slot> <to> <slot> [count]"), Tag);
@@ -333,7 +327,7 @@ namespace RafInventoryDebug
 
 	void QuickMove(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
-		const TCHAR* const Tag = MachineTag(World);
+		const TCHAR* const Tag = RafMachineTag(World);
 		if (Args.Num() < 2)
 		{
 			Ar.Logf(TEXT("%s Usage: raf.Inventory.QuickMove <from> <slot>"), Tag);
@@ -368,7 +362,7 @@ namespace RafInventoryDebug
 
 	void Drop(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
-		const TCHAR* const Tag = MachineTag(World);
+		const TCHAR* const Tag = RafMachineTag(World);
 		if (Args.Num() < 2)
 		{
 			Ar.Logf(TEXT("%s Usage: raf.Inventory.Drop <from> <slot> [count]"), Tag);
@@ -420,7 +414,7 @@ namespace RafInventoryDebug
 				*It->GetActorLocation().ToCompactString(), bAwake ? TEXT("moving") : TEXT("at rest")));
 		}
 
-		UE_LOG(LogRaf, Display, TEXT("%s Drops on this machine: %d"), MachineTag(World), Lines.Num());
+		UE_LOG(LogRaf, Display, TEXT("%s Drops on this machine: %d"), RafMachineTag(World), Lines.Num());
 		for (const FString& Line : Lines)
 		{
 			UE_LOG(LogRaf, Display, TEXT("  %s"), *Line);
@@ -429,7 +423,7 @@ namespace RafInventoryDebug
 
 	void PickUpNearest(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
-		const TCHAR* const Tag = MachineTag(World);
+		const TCHAR* const Tag = RafMachineTag(World);
 		APlayerController* const PlayerController = (World && GEngine) ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
 		const APawn* const Pawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 		URafInteractorComponent* const Interactor = Pawn ? Pawn->FindComponentByClass<URafInteractorComponent>() : nullptr;
@@ -510,7 +504,7 @@ namespace RafInventoryDebug
 
 	void Close(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
-		const TCHAR* const Tag = MachineTag(World);
+		const TCHAR* const Tag = RafMachineTag(World);
 		URafInventoryUserComponent* const User = FindLocalUser(World);
 		if (!User)
 		{
@@ -530,7 +524,7 @@ namespace RafInventoryDebug
 
 	void Give(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
-		const TCHAR* const Tag = MachineTag(World);
+		const TCHAR* const Tag = RafMachineTag(World);
 		if (Args.Num() < 1)
 		{
 			Ar.Logf(TEXT("%s Usage: raf.Inventory.Give <item asset name> [count] [player index, 0 = host]"), Tag);

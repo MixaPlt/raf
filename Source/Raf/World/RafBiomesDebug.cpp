@@ -10,17 +10,11 @@
 
 namespace RafBiomesDebug
 {
-	/** Returns "[host]" or "[client]", so the log shows which PIE window ran a command */
-	const TCHAR* MachineTag(const UWorld* World)
-	{
-		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
-	}
-
 	/** Compiles the world generator's Biome Library again and repaints this machine's terrain */
 	void Rebuild(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
 		ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
-		const FString Message = FString::Printf(TEXT("%s raf.World.RebuildBiomes: %s"), MachineTag(World),
+		const FString Message = FString::Printf(TEXT("%s raf.World.RebuildBiomes: %s"), RafMachineTag(World),
 			Generator ? *Generator->RebuildBiomes() : TEXT("this world has no world generator."));
 		Ar.Log(Message);
 		UE_LOG(LogRaf, Log, TEXT("%s"), *Message);

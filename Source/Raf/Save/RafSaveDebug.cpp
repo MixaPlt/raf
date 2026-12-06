@@ -25,12 +25,6 @@ namespace RafSaveDebug
 		false,
 		TEXT("On the host's screen, shows what the world save is doing and labels every actor it saves with its save ID."));
 
-	/** Returns "[host]" or "[client]", so the log shows which PIE window ran a command */
-	const TCHAR* MachineTag(const UWorld* World)
-	{
-		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
-	}
-
 	/** Describes the open world: status, file, last save and the player records */
 	void DescribeWorld(const URafSaveSubsystem& Saves, TArray<FString>& OutLines)
 	{
@@ -135,32 +129,32 @@ namespace RafSaveDebug
 	{
 		if (!World || World->GetNetMode() == NM_Client)
 		{
-			Ar.Logf(TEXT("%s raf.Save.Now: only the host saves the world"), MachineTag(World));
+			Ar.Logf(TEXT("%s raf.Save.Now: only the host saves the world"), RafMachineTag(World));
 			return;
 		}
 
 		URafSaveSubsystem* const Saves = URafSaveSubsystem::Get(World);
 		if (!Saves || !Saves->SaveWorld(TEXT("console")))
 		{
-			Ar.Logf(TEXT("%s raf.Save.Now: nothing was saved: %s"), MachineTag(World), Saves ? *Saves->GetStatus() : TEXT("no world save here"));
+			Ar.Logf(TEXT("%s raf.Save.Now: nothing was saved: %s"), RafMachineTag(World), Saves ? *Saves->GetStatus() : TEXT("no world save here"));
 			return;
 		}
 
-		Ar.Logf(TEXT("%s raf.Save.Now: saving world '%s'. LogRaf says when the file is written."), MachineTag(World), *Saves->GetWorldId());
+		Ar.Logf(TEXT("%s raf.Save.Now: saving world '%s'. LogRaf says when the file is written."), RafMachineTag(World), *Saves->GetWorldId());
 	}
 
 	void Info(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
 		if (!World || World->GetNetMode() == NM_Client)
 		{
-			Ar.Logf(TEXT("%s raf.Save.Info: only the host has the world save"), MachineTag(World));
+			Ar.Logf(TEXT("%s raf.Save.Info: only the host has the world save"), RafMachineTag(World));
 			return;
 		}
 
 		const URafSaveSubsystem* const Saves = URafSaveSubsystem::Get(World);
 		if (!Saves)
 		{
-			Ar.Logf(TEXT("%s raf.Save.Info: no world save here"), MachineTag(World));
+			Ar.Logf(TEXT("%s raf.Save.Info: no world save here"), RafMachineTag(World));
 			return;
 		}
 
@@ -192,13 +186,13 @@ namespace RafSaveDebug
 		}
 
 		// to the log as well, so results from every PIE window end up in one place
-		UE_LOG(LogRaf, Display, TEXT("%s World save:"), MachineTag(World));
+		UE_LOG(LogRaf, Display, TEXT("%s World save:"), RafMachineTag(World));
 		for (const FString& Line : Lines)
 		{
 			UE_LOG(LogRaf, Display, TEXT("  %s"), *Line);
 		}
 
-		Ar.Logf(TEXT("%s raf.Save.Info: %s"), MachineTag(World), *Saves->GetStatus());
+		Ar.Logf(TEXT("%s raf.Save.Info: %s"), RafMachineTag(World), *Saves->GetStatus());
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice SaveNowCommand(

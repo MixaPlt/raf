@@ -15,7 +15,7 @@ class URafVehicleControl : public UInterface
  *  Something players operate that sends values to vehicle parts. Its outputs reach parts only through the
  *  vehicle's links (URafVehiclePartsComponent::Links), which refer to it by its control ID.
  *  Controls don't register: the vehicle's Parts component finds them on the vehicle and on the actors attached
- *  to it whenever it needs them.
+ *  to it, with the parts (URafVehiclePartsComponent::MarkPartsDirty).
  */
 class IRafVehicleControl
 {

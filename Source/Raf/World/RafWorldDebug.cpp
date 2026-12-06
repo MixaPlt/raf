@@ -91,12 +91,6 @@ namespace RafWorldDebug
 
 	/** How far the view moves before raf.World.DebugMegastructures finds the rooms again */
 	constexpr double MegastructureDebugRefresh = 10000.0;
-
-	/** Returns "[host]" or "[client]", so the screen and log show which machine reported */
-	const TCHAR* MachineTag(const UWorld* World)
-	{
-		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
-	}
 }
 
 void FRafWorldDebugViews::Draw(const ARafWorldGenerator& Generator)
@@ -178,10 +172,10 @@ void FRafWorldDebugViews::DrawChunks(const ARafWorldGenerator& Generator) const
 		const FRafTerrainBuildStats& Stats = Chunks.GetStats();
 		const FString Message = Generator.GetTerrainField().IsValid()
 			? FString::Printf(TEXT("%s world seed %d: %d chunks shown, %d far, %d collision only, %d empty, %d building, %d queued, %lld triangles, %.1f ms per chunk with terrain, %.2f ms per empty one"),
-				RafWorldDebug::MachineTag(World), Generator.GetSeed(), ShownCount, FarCount, CollisionOnlyCount, EmptyCount, BuildingNow, Chunks.GetQueuedCount(), TriangleTotal,
+				RafMachineTag(World), Generator.GetSeed(), ShownCount, FarCount, CollisionOnlyCount, EmptyCount, BuildingNow, Chunks.GetQueuedCount(), TriangleTotal,
 				Stats.MeshedCount > 0 ? Stats.MeshedBuildSeconds * 1000.0 / Stats.MeshedCount : 0.0,
 				Stats.BuiltCount > Stats.MeshedCount ? (Stats.TotalBuildSeconds - Stats.MeshedBuildSeconds) * 1000.0 / (Stats.BuiltCount - Stats.MeshedCount) : 0.0)
-			: FString::Printf(TEXT("%s world generator: waiting for the seed"), RafWorldDebug::MachineTag(World));
+			: FString::Printf(TEXT("%s world generator: waiting for the seed"), RafMachineTag(World));
 		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(Generator.GetUniqueID()), 0.0f, FColor::Green, Message);
 	}
 #endif
@@ -379,8 +373,8 @@ void FRafWorldDebugViews::DrawCaveGraph(const ARafWorldGenerator& Generator, int
 	if (GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(Generator.GetUniqueID()) + 1, 0.0f, FColor::Orange, bGraphRefused
-			? FString::Printf(TEXT("%s cave graph: the cave cells are too small to draw %.0f m of them"), MachineTag(World), GraphDebugRadius / 100.0)
-			: FString::Printf(TEXT("%s cave graph %s: %d sites and %d edges within %.0f m"), MachineTag(World),
+			? FString::Printf(TEXT("%s cave graph: the cave cells are too small to draw %.0f m of them"), RafMachineTag(World), GraphDebugRadius / 100.0)
+			: FString::Printf(TEXT("%s cave graph %s: %d sites and %d edges within %.0f m"), RafMachineTag(World),
 				Mode >= 2 ? TEXT("bent back into the world") : TEXT("where the caves look it up"), GraphSiteCount, GraphEdgeCount, GraphDebugRadius / 100.0));
 	}
 #endif
@@ -456,17 +450,17 @@ void FRafWorldDebugViews::DrawMegastructures(const ARafWorldGenerator& Generator
 		FString Message;
 		if (bMegastructuresRefused)
 		{
-			Message = FString::Printf(TEXT("%s megastructures: the regions are too small to draw %.0f km of them"), MachineTag(World), MegastructureDebugRadius / 100000.0);
+			Message = FString::Printf(TEXT("%s megastructures: the regions are too small to draw %.0f km of them"), RafMachineTag(World), MegastructureDebugRadius / 100000.0);
 		}
 		else if (Nearest)
 		{
 			Message = FString::Printf(TEXT("%s megastructures: %d planned rooms within %.0f km, %d of them on this machine; the nearest is %.0f m away, in region (%d, %d, %d)%s"),
-				MachineTag(World), RoomCount, MegastructureDebugRadius / 100000.0, PresentCount, FMath::Sqrt(NearestSquared) / 100.0,
+				RafMachineTag(World), RoomCount, MegastructureDebugRadius / 100000.0, PresentCount, FMath::Sqrt(NearestSquared) / 100.0,
 				Nearest->Region.X, Nearest->Region.Y, Nearest->Region.Z, Present.Contains(Nearest->Region) ? TEXT("") : TEXT(", not spawned yet"));
 		}
 		else
 		{
-			Message = FString::Printf(TEXT("%s megastructures: no planned rooms within %.0f km"), MachineTag(World), MegastructureDebugRadius / 100000.0);
+			Message = FString::Printf(TEXT("%s megastructures: no planned rooms within %.0f km"), RafMachineTag(World), MegastructureDebugRadius / 100000.0);
 		}
 		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(Generator.GetUniqueID()) + 2, 0.0f, FColor::Magenta, Message);
 	}
@@ -549,7 +543,7 @@ namespace RafWorldDebug
 		const TSharedPtr<const FRafTerrainField> Field = Generator ? Generator->GetTerrainField() : nullptr;
 		if (!Field.IsValid())
 		{
-			Ar.Logf(TEXT("%s raf.World.ChunkHash: this world has no world generator with a seed yet."), MachineTag(World));
+			Ar.Logf(TEXT("%s raf.World.ChunkHash: this world has no world generator with a seed yet."), RafMachineTag(World));
 			return;
 		}
 
@@ -567,7 +561,7 @@ namespace RafWorldDebug
 			const APawn* const Pawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 			if (!Pawn)
 			{
-				Ar.Logf(TEXT("%s raf.World.ChunkHash: no local pawn, so give a position: raf.World.ChunkHash <X> <Y> [<Z>] [far]"), MachineTag(World));
+				Ar.Logf(TEXT("%s raf.World.ChunkHash: no local pawn, so give a position: raf.World.ChunkHash <X> <Y> [<Z>] [far]"), RafMachineTag(World));
 				return;
 			}
 			Location = Pawn->GetActorLocation();
@@ -584,7 +578,7 @@ namespace RafWorldDebug
 		// -ExecCmds the device is the log itself, so logging it separately as well would log it twice
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log,
 			TEXT("%s raf.World.ChunkHash: seed %d, %schunk (%d, %d, %d) at X %.0f Y %.0f Z %.0f: %d vertices, %d triangles, hash %08X, shading hash %08X%s, built in %.1f ms"),
-			MachineTag(World), Field->GetSeed(), bFar ? TEXT("far ") : TEXT(""), Chunk.X, Chunk.Y, Chunk.Z, Location.X, Location.Y, Location.Z,
+			RafMachineTag(World), Field->GetSeed(), bFar ? TEXT("far ") : TEXT(""), Chunk.X, Chunk.Y, Chunk.Z, Location.X, Location.Y, Location.Z,
 			ChunkMesh->Mesh.VertexCount(), ChunkMesh->Mesh.TriangleCount(), ChunkMesh->Hash, HashShading(ChunkMesh->Mesh), *PaintText, ChunkMesh->BuildSeconds * 1000.0);
 	}
 
@@ -706,7 +700,7 @@ namespace RafWorldDebug
 		// -ExecCmds the device is the log itself, so logging them separately as well would log every line twice.
 		const auto Refuse = [World, &Ar](const FString& Reason)
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.HashArea: %s"), MachineTag(World), *Reason);
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.HashArea: %s"), RafMachineTag(World), *Reason);
 		};
 
 		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
@@ -1009,7 +1003,7 @@ namespace RafWorldDebug
 			: FString::Printf(TEXT(" Couldn't write the list of chunks to %s."), *Path);
 
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), Mismatches.IsEmpty() && bLayersMatch ? ELogVerbosity::Log : ELogVerbosity::Warning,
-			TEXT("%s raf.World.HashArea: %s %s%s%s Layers:%s%s"), MachineTag(World), *Summary, *Timing, *Comparison, *Rejected, *LayerText, *ListText);
+			TEXT("%s raf.World.HashArea: %s %s%s%s Layers:%s%s"), RafMachineTag(World), *Summary, *Timing, *Comparison, *Rejected, *LayerText, *ListText);
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice HashAreaCommand(
@@ -1125,7 +1119,7 @@ namespace RafWorldDebug
 		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
 		if (!Generator)
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: gathers: skipped, since this world has no world generator."), MachineTag(World));
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: gathers: skipped, since this world has no world generator."), RafMachineTag(World));
 			return true;
 		}
 		const FRafTerrainGrid Grid = Generator->GetGrid().ChunkSize > 0 ? Generator->GetGrid() : FRafTerrainGrid(Generator->ChunkSize, Generator->CellSize, Generator->bFlatShading);
@@ -1134,7 +1128,7 @@ namespace RafWorldDebug
 		const TSharedRef<const FRafTerrainField> Field = MakeShared<const FRafTerrainField>(Recipe);
 		if (!Field->GetSettings().bCaves)
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: gathers: skipped, since the generator's terrain has Caves off."), MachineTag(World));
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: gathers: skipped, since the generator's terrain has Caves off."), RafMachineTag(World));
 			return true;
 		}
 
@@ -1184,7 +1178,7 @@ namespace RafWorldDebug
 		const bool bPassed = Mismatched == 0;
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning,
 			TEXT("%s raf.World.TestCaveCells: gathers: %s. %d points around %d places, %d of them in the caves, each looked up through its own gather, its 16 m block's share of a 256 m gather, and the 256 m gather itself: %d came out differently, by up to %.4f m."),
-			MachineTag(World), bPassed ? TEXT("passed") : TEXT("FAILED"), Checked, static_cast<int32>(UE_ARRAY_COUNT(Places)), InCaves, Mismatched, Largest / 100.0);
+			RafMachineTag(World), bPassed ? TEXT("passed") : TEXT("FAILED"), Checked, static_cast<int32>(UE_ARRAY_COUNT(Places)), InCaves, Mismatched, Largest / 100.0);
 		return bPassed;
 	}
 
@@ -1241,7 +1235,7 @@ namespace RafWorldDebug
 		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
 		if (!Generator)
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure halls: skipped, since this world has no world generator."), MachineTag(World));
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure halls: skipped, since this world has no world generator."), RafMachineTag(World));
 			return true;
 		}
 		const FRafTerrainGrid Grid = Generator->GetGrid().ChunkSize > 0 ? Generator->GetGrid() : FRafTerrainGrid(Generator->ChunkSize, Generator->CellSize, Generator->bFlatShading);
@@ -1251,7 +1245,7 @@ namespace RafWorldDebug
 		const FRafMegastructures& Plan = Field->GetCaves().GetMegastructures();
 		if (!Plan.IsEnabled())
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure halls: skipped, since the generator's terrain has Caves or Megastructures off."), MachineTag(World));
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure halls: skipped, since the generator's terrain has Caves or Megastructures off."), RafMachineTag(World));
 			return true;
 		}
 
@@ -1271,7 +1265,7 @@ namespace RafWorldDebug
 		if (!Region)
 		{
 			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.TestCaveCells: megastructure halls: FAILED, since the plan has no room within %.0f km of (%.0f, %.0f, %.0f)."),
-				MachineTag(World), SearchRadius / 100000.0, Place.X, Place.Y, Place.Z);
+				RafMachineTag(World), SearchRadius / 100000.0, Place.X, Place.Y, Place.Z);
 			return false;
 		}
 		const FRafMegastructures::FRoom& Room = Region->Room;
@@ -1354,7 +1348,7 @@ namespace RafWorldDebug
 		const bool bPassed = bCellRight && Mismatched == 0 && InsideWrong == 0 && OutsideWrong == 0 && Inside > 0 && Outside > 0;
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning,
 			TEXT("%s raf.World.TestCaveCells: megastructure halls: %s. The room in region (%d, %d, %d), whose floor is at (%.0f, %.0f, %.0f), %.0f m under the ground: %s; of %d points inside its pocket, %d weren't open water; of %d points up to 4 m around it, %d weren't; its hall's floor lies %s below it; and of %d points, %d came out differently through their own gather, their 16 m block's share of a bigger gather, and the bigger gather itself, by up to %.4f m."),
-			MachineTag(World), bPassed ? TEXT("passed") : TEXT("FAILED"), Region->Key.X, Region->Key.Y, Region->Key.Z, Floor.X, Floor.Y, Floor.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0,
+			RafMachineTag(World), bPassed ? TEXT("passed") : TEXT("FAILED"), Region->Key.X, Region->Key.Y, Region->Key.Z, Floor.X, Floor.Y, Floor.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0,
 			*CellText, Inside, InsideWrong, Outside, OutsideWrong, *DropText, PointCount, Mismatched, Largest / 100.0);
 		return bPassed;
 	}
@@ -1533,11 +1527,11 @@ namespace RafWorldDebug
 			bAllPassed = bAllPassed && bPassed;
 			Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning,
 				TEXT("%s raf.World.TestCaveCells: %s: %s. %d cells of %d sites, %d exact ties broken by ID. Cells that came out differently in another order: %d; still open: %d; not closed: %d; with the wrong volume: %d; with a site inside a vertex's sphere: %d; with a clipper error (a flat or inside-out vertex, or a site that cut every vertex) in any order: %d. Of the %d times a vertex is shared between them, %d disagree."),
-				MachineTag(World), Case.Name, bPassed ? TEXT("passed") : TEXT("FAILED"), Cells.Num(), Sites.Num(), TieCount, OrderCount, OpenCount, EulerCount, VolumeCount, SphereCount, ErrorCount, SharedCount, DisagreeCount);
+				RafMachineTag(World), Case.Name, bPassed ? TEXT("passed") : TEXT("FAILED"), Cells.Num(), Sites.Num(), TieCount, OrderCount, OpenCount, EulerCount, VolumeCount, SphereCount, ErrorCount, SharedCount, DisagreeCount);
 		}
 		bAllPassed = TestCaveGathers(World, Ar) && bAllPassed;
 		bAllPassed = TestMegastructureHalls(World, Ar) && bAllPassed;
-		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bAllPassed ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.TestCaveCells: %s"), MachineTag(World),
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bAllPassed ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.TestCaveCells: %s"), RafMachineTag(World),
 			bAllPassed ? TEXT("every case passed.") : TEXT("a case FAILED; see above."));
 	}
 
@@ -1553,11 +1547,11 @@ namespace RafWorldDebug
 		const TSharedPtr<const FRafTerrainField> Field = Generator ? Generator->GetTerrainField() : nullptr;
 		if (!Field.IsValid())
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Layers: this world has no world generator with a seed yet."), MachineTag(World));
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Layers: this world has no world generator with a seed yet."), RafMachineTag(World));
 			return;
 		}
 
-		FString Text = FString::Printf(TEXT("%s raf.World.Layers: seed %d, terrain recipe %08X."), MachineTag(World), Field->GetSeed(), Generator->GetRecipe().GetHash());
+		FString Text = FString::Printf(TEXT("%s raf.World.Layers: seed %d, terrain recipe %08X."), RafMachineTag(World), Field->GetSeed(), Generator->GetRecipe().GetHash());
 		for (const IRafWorldLayer* const Layer : Field->GetLayers())
 		{
 			const FRafLayerStats Stats = Layer->GetStats();
@@ -1581,13 +1575,13 @@ namespace RafWorldDebug
 		const TSharedPtr<const FRafTerrainField> Field = Generator ? Generator->GetTerrainField() : nullptr;
 		if (!Field.IsValid())
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Verify: this world has no world generator with a seed yet."), MachineTag(World));
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Verify: this world has no world generator with a seed yet."), RafMachineTag(World));
 			return;
 		}
 
 		bool bAllMatch = true;
 		const FString Text = VerifyLayers(*Field, bAllMatch);
-		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bAllMatch ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.Verify:%s"), MachineTag(World), *Text);
+		Ar.CategorizedLogf(LogRaf.GetCategoryName(), bAllMatch ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.Verify:%s"), RafMachineTag(World), *Text);
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice VerifyCommand(
@@ -1609,7 +1603,7 @@ namespace RafWorldDebug
 		const APlayerController* const PlayerController = GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
 		if (!Field.IsValid() || !PlayerController)
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Megastructures: this world has no world generator with a seed yet, or no local player."), MachineTag(World));
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Megastructures: this world has no world generator with a seed yet, or no local player."), RafMachineTag(World));
 			return;
 		}
 		const double Radius = Args.Num() > 0 ? FMath::Max(FCString::Atod(*Args[0]), 0.0) : DefaultMegastructureListRadius;
@@ -1627,7 +1621,7 @@ namespace RafWorldDebug
 		if (!Field->GetCaves().GetMegastructures().GetRoomsNear(Center, Radius, Near))
 		{
 			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Megastructures: %.0f m takes in more than %lld regions. Give a smaller radius."),
-				MachineTag(World), Radius / 100.0, FRafMegastructures::MaxRegionsAtOnce);
+				RafMachineTag(World), Radius / 100.0, FRafMegastructures::MaxRegionsAtOnce);
 			return;
 		}
 		Near.Sort([&Center](const TSharedRef<const FRafMegastructures::FRegion>& A, const TSharedRef<const FRafMegastructures::FRegion>& B)
@@ -1642,13 +1636,13 @@ namespace RafWorldDebug
 		}
 
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.Megastructures: %d planned rooms within %.0f m of (%.0f, %.0f, %.0f)%s"),
-			MachineTag(World), Near.Num(), Radius / 100.0, Center.X, Center.Y, Center.Z, Near.Num() > MaxMegastructuresListed ? *FString::Printf(TEXT(", the nearest %d below"), MaxMegastructuresListed) : TEXT(""));
+			RafMachineTag(World), Near.Num(), Radius / 100.0, Center.X, Center.Y, Center.Z, Near.Num() > MaxMegastructuresListed ? *FString::Printf(TEXT(", the nearest %d below"), MaxMegastructuresListed) : TEXT(""));
 		for (int32 Index = 0; Index < FMath::Min(Near.Num(), MaxMegastructuresListed); ++Index)
 		{
 			const FRafMegastructures::FRegion& Region = *Near[Index];
 			const FVector Floor = Region.Room.GetFloor();
 			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.Megastructures:   region (%d, %d, %d): floor at (%.0f, %.0f, %.0f), %.0f m under the ground, %.0f m away, hanging %s above its hall's floor%s"),
-				MachineTag(World), Region.Key.X, Region.Key.Y, Region.Key.Z, Floor.X, Floor.Y, Floor.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0,
+				RafMachineTag(World), Region.Key.X, Region.Key.Y, Region.Key.Z, Floor.X, Floor.Y, Floor.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0,
 				FVector::Dist(Floor, Center) / 100.0, *DescribeHallDrop(MeasureHallDrop(*Field, Floor)),
 				Present.Contains(Region.Key) ? TEXT(", on this machine") : TEXT(", not spawned on this machine"));
 		}
@@ -1667,7 +1661,7 @@ namespace RafWorldDebug
 	{
 		const auto Refuse = [World, &Ar](const FString& Reason)
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.GoToMegastructure: %s"), MachineTag(World), *Reason);
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.GoToMegastructure: %s"), RafMachineTag(World), *Reason);
 		};
 		if (!World || World->GetNetMode() == NM_Client)
 		{
@@ -1750,7 +1744,7 @@ namespace RafWorldDebug
 		PlayerController->SetControlRotation(Facing);
 		PlayerController->ClientSetRotation(Facing, true);
 		Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.GoToMegastructure: moved player %d ('%s') into %s in region (%d, %d, %d), at (%.0f, %.0f, %.0f), %.0f m under the ground."),
-			MachineTag(World), PlayerIndex, *PlayerState->GetPlayerName(), *Room->GetName(), Nearest->Key.X, Nearest->Key.Y, Nearest->Key.Z,
+			RafMachineTag(World), PlayerIndex, *PlayerState->GetPlayerName(), *Room->GetName(), Nearest->Key.X, Nearest->Key.Y, Nearest->Key.Z,
 			Destination.X, Destination.Y, Destination.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0);
 	}
 
@@ -1782,7 +1776,7 @@ namespace RafWorldDebug
 	{
 		const auto Report = [World, &Ar](bool bPassed, const FString& Text)
 		{
-			Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.TestMegastructureState: %s"), MachineTag(World), *Text);
+			Ar.CategorizedLogf(LogRaf.GetCategoryName(), bPassed ? ELogVerbosity::Log : ELogVerbosity::Warning, TEXT("%s raf.World.TestMegastructureState: %s"), RafMachineTag(World), *Text);
 		};
 		if (!World || World->GetNetMode() == NM_Client)
 		{

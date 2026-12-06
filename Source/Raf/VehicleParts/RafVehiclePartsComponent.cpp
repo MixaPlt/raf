@@ -137,24 +137,27 @@ void URafVehiclePartsComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		return;
 	}
 
-	TArray<URafVehiclePartComponent*> CurrentParts;
-	GetParts(CurrentParts);
+	// on the server, attachments are spawned and attached by the first tick; on clients, each one marks the cache dirty
+	// as its attachment replicates (ARafVehicleAttachment::OnRep_AttachmentReplication)
+	if (bPartsDirty)
+	{
+		RefreshParts();
+	}
 
 	if (Vehicle->HasAuthority())
 	{
-		// attachments are spawned and attached by the first tick
 		if (!bValidated)
 		{
 			ValidateSetup();
 			bValidated = true;
 		}
 
-		UpdateParts(DeltaTime, CurrentParts);
+		UpdateParts(DeltaTime);
 	}
 
 	// clients push their copy of the hull with the same forces as the server, from the parts' replicated state,
 	// so physics replication has little left to correct
-	ApplyForces(*Hull, CurrentParts);
+	ApplyForces(*Hull);
 
 #if ENABLE_DRAW_DEBUG
 	if (RafVehiclePartsPrivate::CVarDebugVehicleParts.GetValueOnGameThread())
@@ -164,39 +167,70 @@ void URafVehiclePartsComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 #endif
 }
 
-void URafVehiclePartsComponent::UpdateParts(float DeltaTime, const TArray<URafVehiclePartComponent*>& CurrentParts)
+void URafVehiclePartsComponent::RefreshParts()
 {
-	// forget the last update's values, so inputs that nothing drives anymore fall back to their defaults
-	for (URafVehiclePartComponent* const Part : CurrentParts)
+	bPartsDirty = false;
+
+	TArray<URafVehiclePartComponent*> CurrentParts;
+	GetParts(CurrentParts);
+	CachedParts.Reset(CurrentParts.Num());
+	CachedParts.Append(CurrentParts);
+
+	// only the server applies links. One whose control or part is missing writes nothing, so the input reads its default
+	ResolvedLinks.Reset();
+	const AActor* const Owner = GetOwner();
+	if (!Owner || !Owner->HasAuthority() || Links.IsEmpty())
 	{
-		Part->ResetInputs();
+		return;
 	}
 
-	if (Links.Num() > 0)
-	{
-		TArray<IRafVehicleControl*> CurrentControls;
-		GetControls(CurrentControls);
+	TArray<IRafVehicleControl*> CurrentControls;
+	GetControls(CurrentControls);
 
-		for (const FRafVehicleLink& Link : Links)
+	for (const FRafVehicleLink& Link : Links)
+	{
+		IRafVehicleControl* const Control = RafVehiclePartsPrivate::FindControlIn(CurrentControls, Link.Control);
+		URafVehiclePartComponent* const Part = RafVehiclePartsPrivate::FindPartIn(CurrentParts, Link.Part);
+		if (Control && Part)
 		{
-			const IRafVehicleControl* const Control = RafVehiclePartsPrivate::FindControlIn(CurrentControls, Link.Control);
-			URafVehiclePartComponent* const Part = RafVehiclePartsPrivate::FindPartIn(CurrentParts, Link.Part);
-
-			float Value = 0.0f;
-			if (Control && Part && Control->GetOutputValue(Link.Output, Value))
-			{
-				Part->AddInputValue(Link.Input, Value * Link.Scale);
-			}
+			ResolvedLinks.Add({ TWeakInterfacePtr<IRafVehicleControl>(Control), Link.Output, Part, Link.Input, Link.Scale });
 		}
-	}
-
-	for (URafVehiclePartComponent* const Part : CurrentParts)
-	{
-		Part->UpdatePart(DeltaTime);
 	}
 }
 
-void URafVehiclePartsComponent::ApplyForces(UPrimitiveComponent& Hull, const TArray<URafVehiclePartComponent*>& CurrentParts) const
+void URafVehiclePartsComponent::UpdateParts(float DeltaTime)
+{
+	// forget the last update's values, so inputs that nothing drives anymore fall back to their defaults
+	for (const TWeakObjectPtr<URafVehiclePartComponent>& Part : CachedParts)
+	{
+		if (Part.IsValid())
+		{
+			Part->ResetInputs();
+		}
+	}
+
+	for (const FRafResolvedVehicleLink& Link : ResolvedLinks)
+	{
+		const IRafVehicleControl* const Control = Link.Control.Get();
+		URafVehiclePartComponent* const Part = Link.Part.Get();
+
+		float Value = 0.0f;
+		if (Control && Part && Control->GetOutputValue(Link.Output, Value))
+		{
+			Part->AddInputValue(Link.Input, Value * Link.Scale);
+		}
+	}
+
+	for (const TWeakObjectPtr<URafVehiclePartComponent>& Part : CachedParts)
+	{
+		if (Part.IsValid())
+		{
+			Part->UpdatePart(DeltaTime);
+		}
+	}
+}
+
+void URafVehiclePartsComponent::ApplyForces(UPrimitiveComponent& Hull) const
 {
 	// parts keep running while the hull doesn't simulate, but their forces only move a simulating hull
 	if (!Hull.IsSimulatingPhysics())
@@ -205,9 +239,9 @@ void URafVehiclePartsComponent::ApplyForces(UPrimitiveComponent& Hull, const TAr
 	}
 
 	// parts in attachments push the hull at their own position, welded or not
-	for (const URafVehiclePartComponent* const Part : CurrentParts)
+	for (const TWeakObjectPtr<URafVehiclePartComponent>& Part : CachedParts)
 	{
-		const FVector Force = Part->GetForce();
+		const FVector Force = Part.IsValid() ? Part->GetForce() : FVector::ZeroVector;
 		if (!Force.IsNearlyZero())
 		{
 			Hull.AddForceAtLocation(Force * RafVehiclePartsPrivate::NewtonsToUnrealForce, Part->GetComponentLocation());
@@ -310,11 +344,14 @@ void URafVehiclePartsComponent::DrawDebug(const UPrimitiveComponent& Hull) const
 	// 0 draws for one frame; a negative duration would never expire
 	DrawDebugString(World, Hull.GetComponentLocation(), FString::Printf(TEXT("Mass %.0f kg"), Hull.GetMass()), nullptr, FColor::White, 0.0f, true);
 
-	TArray<URafVehiclePartComponent*> CurrentParts;
-	GetParts(CurrentParts);
-
-	for (const URafVehiclePartComponent* const Part : CurrentParts)
+	for (const TWeakObjectPtr<URafVehiclePartComponent>& WeakPart : CachedParts)
 	{
+		const URafVehiclePartComponent* const Part = WeakPart.Get();
+		if (!Part)
+		{
+			continue;
+		}
+
 		const FVector Location = Part->GetComponentLocation();
 		const FColor Color = Part->IsBroken() ? FColor::Red : (Part->IsOn() ? FColor::Green : FColor::Silver);
 		FString Label = FString::Printf(TEXT("%s %s %.0f/%.0f"), *Part->GetPartId().ToString(), Part->IsOn() ? TEXT("on") : TEXT("off"), Part->GetHealth(), Part->MaxHealth);
@@ -346,4 +383,5 @@ void URafVehiclePartsComponent::OnRafLoaded_Implementation()
 {
 	// the saved links may name parts or controls the vehicle no longer has, so they get the first tick's checks again
 	bValidated = false;
+	MarkPartsDirty();
 }

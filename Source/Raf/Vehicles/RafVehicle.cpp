@@ -14,15 +14,6 @@ const FName ARafVehicle::HullComponentName(TEXT("Hull"));
 const FName ARafVehicle::HullCollisionProfile(TEXT("VehicleHull"));
 const FName ARafVehicle::PassengerCollisionProfile(TEXT("VehiclePassenger"));
 
-namespace RafVehiclePrivate
-{
-	/** Returns "[host]" or "[client]", so the log shows which machine reported */
-	const TCHAR* GetNetTag(const UWorld* World)
-	{
-		return (World && World->GetNetMode() == NM_Client) ? TEXT("[client]") : TEXT("[host]");
-	}
-}
-
 ARafVehicle::ARafVehicle(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
@@ -98,6 +89,14 @@ ARafVehicle* ARafVehicle::FindVehicleRiddenBy(const ACharacter* Character)
 void ARafVehicle::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// each frame the hull moves, the engine updates the overlaps of every component under it, one scene query per
+	// collision shape. Nothing aboard uses overlap events, and with none left the engine skips the whole update
+	TInlineComponentArray<UPrimitiveComponent*> OverlapPrimitives(this);
+	for (UPrimitiveComponent* const Primitive : OverlapPrimitives)
+	{
+		Primitive->SetGenerateOverlapEvents(false);
+	}
 
 	// the hull simulates with its simple collision only. With none, or with complex collision used as simple, it can't simulate
 	const UBodySetup* HullBodySetup = Hull->GetBodySetup();
@@ -219,6 +218,6 @@ void ARafVehicle::ReleaseRiders()
 		FMovementBaseInterfaceData NoBase;
 		Movement->SetBase(&NoBase);
 
-		UE_LOG(LogRaf, Log, TEXT("%s %s let go of %s as it went away"), RafVehiclePrivate::GetNetTag(World), *GetName(), *Rider->GetName());
+		UE_LOG(LogRaf, Log, TEXT("%s %s let go of %s as it went away"), RafMachineTag(World), *GetName(), *Rider->GetName());
 	}
 }

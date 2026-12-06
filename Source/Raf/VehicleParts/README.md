@@ -84,6 +84,7 @@ To add welding later:
 Mounting attachments during play may come in the far future (the user's call), so don't rule it out: attachments being actors and parts being collected keep it open. Nothing spawns attachments during play yet. Whatever does later, such as players mounting parts or a debug tool, has to follow these rules for the attachment to reach every player:
 - **Spawn it on the server.** An attachment that a client spawns exists only on that client. A player's request to mount one goes to the server, which spawns it.
 - **Make the vehicle its owner,** with the spawn parameters' Owner, as Set Owner does on mounts. An actor owned by the actor it's attached to stays relevant exactly as long as that actor does. Without an owner, the attachment uses its own net cull distance (150 m by default), so distant players could see the vehicle without it.
+- **Tell the vehicle:** call its `Parts` component's `MarkPartsDirty` on the server after attaching or detaching. Clients do it themselves when the attachment replicates.
 - **Attach it to a component that every machine has:** `Hull`, or a component from the vehicle's C++ class or Blueprint.
   - A component added during play, including a Child Actor component, can't be referenced over the network unless it replicates itself.
   - Clients then attach the attachment to the vehicle's root instead, with the offset meant for the other component, so it shows up in the wrong place.
@@ -94,7 +95,7 @@ Mounting attachments during play may come in the far future (the user's call), s
 
   Mount points built into the vehicle Blueprint avoid this. Placing attachments anywhere will need IDs that the server assigns and replicates.
 
-The attachment's movement replication can stay off: attachment replication still sends the component it's attached to and its relative transform. The vehicle's `Parts` component finds it on its next server tick.
+The attachment's movement replication can stay off: attachment replication still sends the component it's attached to and its relative transform. The vehicle's `Parts` component finds it on its next tick after `MarkPartsDirty`.
 
 ### Parts
 
@@ -115,8 +116,8 @@ The attachment's movement replication can stay off: attachment replication still
 
 ### How the vehicle gets forces
 
-The vehicle asks its parts for forces, and parts don't tick on their own. Every tick before physics, its `Parts` component:
-1. collects the parts on the vehicle and on every actor attached to it, recursively, so neither parts nor mounted attachments register with it
+The vehicle asks its parts for forces, and parts don't tick on their own. Its `Parts` component finds the parts on the vehicle and on every actor attached to it, recursively, so neither parts nor mounted attachments register with it. It keeps them, with each link's control and part, until something calls `MarkPartsDirty`: its first tick, a load, or on a client an attachment's attachment replicating. Every tick before physics, it:
+1. finds the parts again if they're marked dirty
 2. on the server only: resets the parts' inputs, applies the links and calls `UpdatePart`, which advances each part's replicated state, such as a thruster's thrust
 3. on every machine: asks each part for its force with `GetForce`, in newtons, and adds it to the hull at the part's world position with `AddForceAtLocation`, converting to Unreal's force units (×100)
 
@@ -129,6 +130,7 @@ Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote c
 - An input with no link reads its default.
 - A link's `Scale` multiplies the value on the way: -1 turns it around, so `Helm.Right` can drive the left and right engines in opposite directions.
 - Values from several links into one input add up, clamped to the input's range.
+- Code that changes `Links` during play calls `MarkPartsDirty`.
 - On its first tick, the server warns about duplicate IDs and about links to unknown controls, outputs, parts or inputs.
 
 ### Thrusters
@@ -186,5 +188,5 @@ Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, 
 - **Control panels,** and **players rewiring links.**
 - **Fins and turrets,** and part outputs such as gauges.
 - **Repair by players,** and **collision damage.**
-- **Mounting attachments during play,** and **attachments breaking off.** Attachments are actors and the vehicle collects its parts every tick, so these mainly need the gameplay for spawning, attaching and detaching, following "Spawning attachments during play". Placing attachments anywhere also needs IDs that the server assigns and replicates.
+- **Mounting attachments during play,** and **attachments breaking off.** Attachments are actors and the vehicle finds its parts again on `MarkPartsDirty`, so these mainly need the gameplay for spawning, attaching and detaching, following "Spawning attachments during play". Placing attachments anywhere also needs IDs that the server assigns and replicates.
 - **Async physics:** parts update in the game-thread tick. If the project turns on async physics, they should move to the async physics tick.

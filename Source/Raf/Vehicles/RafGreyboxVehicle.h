@@ -64,10 +64,6 @@ class ARafGreyboxVehicle : public ARafVehicle
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UBoxComponent> AirVolumeBox;
 
-	/** Floor, walls, roof, door, shelf, console and ladder: visible, and apart from the ladder the collision characters walk on */
-	UPROPERTY()
-	TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
-
 public:
 
 	/** Constructor */

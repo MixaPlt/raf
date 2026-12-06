@@ -13,7 +13,7 @@ namespace RafVehicleSeatUserPrivate
 
 URafVehicleSeatUserComponent::URafVehicleSeatUserComponent()
 {
-	// after the player controller's tick has run this frame's input. Only while seated
+	// after the player controller's tick has run this frame's input. Only while seated, on the owning player's machine
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	PrimaryComponentTick.TickGroup = TG_PostPhysics;
@@ -92,10 +92,13 @@ void URafVehicleSeatUserComponent::HandleSeatChanged()
 	// the seat starts from no input on the server too
 	PendingInput = FVector::ZeroVector;
 	SentInput = FVector::ZeroVector;
-	SetComponentTickEnabled(Seat != nullptr);
 
 	if (const ACharacter* const Character = Cast<ACharacter>(GetOwner()))
 	{
+		// only the owning player's machine sends input. It took the seat through its own interaction, so it controls the
+		// character by now
+		SetComponentTickEnabled(Seat && Character->IsLocallyControlled());
+
 		// simulated proxies take the replicated movement mode
 		URafCharacterMovementComponent* const Movement = Cast<URafCharacterMovementComponent>(Character->GetCharacterMovement());
 		if (Movement && Character->GetLocalRole() != ROLE_SimulatedProxy)

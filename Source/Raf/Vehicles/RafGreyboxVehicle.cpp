@@ -196,7 +196,6 @@ UStaticMeshComponent* ARafGreyboxVehicle::AddPiece(FName Name, UStaticMesh* Cube
 
 	Piece->SetCollisionProfileName(PassengerCollisionProfile);
 	Piece->SetCanEverAffectNavigation(false);
-	Pieces.Add(Piece);
 
 	return Piece;
 }

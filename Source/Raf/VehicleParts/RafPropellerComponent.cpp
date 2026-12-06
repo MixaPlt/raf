@@ -15,17 +15,8 @@ URafPropellerComponent::URafPropellerComponent()
 
 URafThrusterComponent* URafPropellerComponent::GetThruster() const
 {
-	// stays inside the propeller's actor, as part switches do
-	const AActor* const Owner = GetOwner();
-	for (USceneComponent* Component = GetAttachParent(); Component && Component->GetOwner() == Owner; Component = Component->GetAttachParent())
-	{
-		if (URafThrusterComponent* const Found = Cast<URafThrusterComponent>(Component))
-		{
-			return Found;
-		}
-	}
-
-	return nullptr;
+	// inside the propeller's actor, as part switches do
+	return URafVehiclePartComponent::FindInActorAbove<URafThrusterComponent>(GetAttachParent());
 }
 
 void URafPropellerComponent::BeginPlay()

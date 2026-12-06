@@ -84,7 +84,7 @@ void URafVehiclePartComponent::ApplyDamage(float Amount)
 
 ARafVehicle* URafVehiclePartComponent::GetVehicle() const
 {
-	return Cast<ARafVehicle>(GetAttachmentRootActor());
+	return ARafVehicle::FindVehicleOf(this);
 }
 
 void URafVehiclePartComponent::ResetInputs()
@@ -171,16 +171,8 @@ void URafVehiclePartComponent::OnOwnerTakePointDamage(AActor* DamagedActor, floa
 {
 	// a part's pieces are attached under it, so the first part above the hit component is the one that was hit.
 	// Every part of the actor hears the hit, and only that one takes it
-	for (USceneComponent* Component = HitComponent; Component; Component = Component->GetAttachParent())
+	if (FindInActorAbove<URafVehiclePartComponent>(HitComponent) == this)
 	{
-		if (const URafVehiclePartComponent* const Part = Cast<URafVehiclePartComponent>(Component))
-		{
-			if (Part == this)
-			{
-				ApplyDamage(Damage);
-			}
-
-			return;
-		}
+		ApplyDamage(Damage);
 	}
 }
