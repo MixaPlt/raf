@@ -35,8 +35,7 @@ struct FRafMegastructureState
 /**
  *  A megastructure in the caves. The world generator spawns one on the server where the megastructure plan
  *  (FRafMegastructures) puts a room, once a player comes near, and it replicates to every client, which carve the same
- *  pocket around it from the seed. Only the generator spawns them, one per region, and it never removes them during
- *  play.
+ *  pocket around it from the seed. The generator spawns one per region and never removes them during play.
  *
  *  They aren't saved as actors. The generator keeps their state under their region, as the world save keeps an
  *  actor's apart from its transform: the SaveGame fields of the megastructure, of its components and of the actors
@@ -46,8 +45,11 @@ struct FRafMegastructureState
  *  loads, so what players left inside has a floor, and always gets the generator's current class, standing where the
  *  plan puts it. A subclass builds the structure, and may call NotifyStateChanged on the server to send a change to
  *  clients at once. The first is ARafGreyboxRoom.
+ *
+ *  A placeable subclass (ARafModularMegastructure) can also stand in a level by hand, outside the plan. The generator
+ *  doesn't know that one: its class has a Raf Save, and the world save keeps its state like any placed actor's.
  */
-UCLASS(Abstract, NotPlaceable)
+UCLASS(Abstract)
 class ARafMegastructure : public AActor
 {
 	GENERATED_BODY()

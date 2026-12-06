@@ -21,7 +21,7 @@ class URafToggleInteractableComponent;
  *
  *  The world generator spawns it as is (its Megastructure Class); it isn't meant to be placed in a level.
  */
-UCLASS()
+UCLASS(NotPlaceable)
 class ARafGreyboxRoom : public ARafMegastructure
 {
 	GENERATED_BODY()

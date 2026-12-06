@@ -286,7 +286,7 @@ There are no automated tests, so the user verifies in PIE. Both tests run in `Lv
 2. Inside the greybox, Interact still closes and opens the door, and the camera doesn't pull in.
 3. A player starts an engine with Interact. While the vehicle moves and turns, both players walk and jump aboard as before: the labels stay air in both windows, and the box stays on the hull.
 4. The client walks out through the open back door. In both windows its label turns to water as its center passes the outside of the wall, and it swims.
-5. Run `raf.Debug.ExecOn 0 raf.World.GoToMegastructure 0`, then `raf.Debug.ExecOn 0 raf.World.GoToMegastructure 1`. In both windows, boxes fill each module of the outpost and reach out of its openings, and both labels read air with the greybox room's volume. The client walks through the hatch into the corridor: its label stays air and changes to the corridor's volume.
+5. Both players swim up to the outpost placed about 10 m above the vehicles and in through the greybox room's open hatch. In both windows, boxes fill each module of the outpost and reach out of its openings, and both labels read air with the greybox room's volume. The client walks through the hatch into the corridor: its label stays air and changes to the corridor's volume.
 6. In `Lvl_ThirdPerson`, every label reads air: with the volume's name inside the greybox, and without one outside.
 7. `LogRaf` has no warning from an air volume.
 
@@ -301,7 +301,7 @@ First check, through Unreal MCP, that `BP_ThirdPersonCharacter`'s movement compo
 | 3 | Swim back in through the door. | The player drops to the floor and walks. With `raf.Water.Debug 1`, both windows draw the same volume and agree on each character. |
 | 4 | The host swims outside the back door while the client leaves and joins again. | The client sees the host swimming. |
 | 5 | Start the greybox's engines. Run `NetEmulation.PktLag 50` and `p.NetShowCorrections 1` in each window. Walk around inside while it moves, then walk the client out through the back door. | Everyone keeps walking inside, and jumping lands without a lurch. The client swims and is left behind, with at most a correction at the doorway, and the host sees it swim. |
-| 6 | The host runs `raf.World.GoToMegastructure` and walks through the hatch into the corridor. | Walking all the way, the joint included. |
+| 6 | The host swims into the placed outpost's room and walks through the hatch into the corridor. | Walking all the way, the joint included. |
 | 7 | Turn Save In PIE on. Swim out of the greybox, stop, and end play. Play again. | The player is back where they were and swims at once. The log has no `waits for the terrain under it` line for them. |
 | 8 | Open `Lvl_ThirdPerson`. | Everything walks as before, and Crouch does nothing. |
 | 9 | Open the settings screen's Controls tab. Rebind Crouch, apply, and swim. Then Reset to Defaults and Apply. | Crouch (C) is listed after Jump. The new key moves a swimmer down, and C no longer does. |

@@ -1,6 +1,5 @@
 #include "RafMegastructure.h"
 #include "Raf.h"
-#include "RafSaveComponent.h"
 #include "RafSaveSubsystem.h"
 #include "RafWorldGenerator.h"
 #include "Components/SceneComponent.h"
@@ -50,14 +49,11 @@ void ARafMegastructure::BeginPlay()
 	}
 
 	// The generator saves it and everything attached to it, containers with a Raf Save of their own included, so the
-	// world save keeps no record of them. One on the megastructure itself would bring back a second one each load.
+	// world save keeps no record of them. That leaves out a Raf Save on the megastructure itself, which a class has
+	// for the copies placed in a level by hand.
 	if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this))
 	{
 		SaveSubsystem->RegisterSavedByOther(*this);
-	}
-	if (FindComponentByClass<URafSaveComponent>())
-	{
-		UE_LOG(LogRaf, Warning, TEXT("%s has a Raf Save, but the world generator saves megastructures by region, so the world save leaves it out. Remove it."), *GetName());
 	}
 
 	// it should stand where the plan puts a room, so say when it doesn't

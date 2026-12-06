@@ -560,7 +560,7 @@ void FRafWorldDebugViews::DrawMegastructureGrid(const ARafWorldGenerator& Genera
 
 	if (GEngine)
 	{
-		const FString Message = FString::Printf(TEXT("%s megastructure grid: %d modules, %d of %d sockets connected"), RafWorldDebug::MachineTag(World), ModuleCount, ConnectedCount, SocketCount);
+		const FString Message = FString::Printf(TEXT("%s megastructure grid: %d modules, %d of %d sockets connected"), RafMachineTag(World), ModuleCount, ConnectedCount, SocketCount);
 		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(Generator.GetUniqueID()) + 3, 0.0f, FColor::Green, Message);
 	}
 #endif
