@@ -27,7 +27,7 @@ ARafMegastructureModule::ARafMegastructureModule()
 #if WITH_EDITOR
 EDataValidationResult ARafMegastructureModule::IsDataValid(FDataValidationContext& Context) const
 {
-	const int32 ErrorsBefore = Context.GetNumErrors();
+	const uint32 ErrorsBefore = Context.GetNumErrors();
 
 	if (!Footprint.Contains(FIntVector::ZeroValue))
 	{

@@ -75,7 +75,7 @@ void ARafModularMegastructure::SpawnModules()
 #if WITH_EDITOR
 EDataValidationResult ARafModularMegastructure::IsDataValid(FDataValidationContext& Context) const
 {
-	const int32 ErrorsBefore = Context.GetNumErrors();
+	const uint32 ErrorsBefore = Context.GetNumErrors();
 
 	// every module's cells and sockets, in the megastructure's cells
 	TMap<FIntVector, int32> ModuleByCell;
