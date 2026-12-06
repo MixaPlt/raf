@@ -6,7 +6,7 @@
 
 class ARafMegastructureModule;
 
-/** One module of a modular megastructure's layout: which module, and where it stands */
+/** One module of a modular megastructure's layout: which module, and where it stands on the megastructure's grid */
 USTRUCT(BlueprintType)
 struct FRafMegastructureModulePlacement
 {
@@ -16,14 +16,18 @@ struct FRafMegastructureModulePlacement
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Module")
 	TSubclassOf<ARafMegastructureModule> ModuleClass;
 
-	/** Where the module stands, relative to the megastructure */
+	/** The grid cell the module's origin cell goes on. Cell (0,0,0) is on the megastructure's origin. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Module")
-	FTransform Transform;
+	FIntVector Cell = FIntVector::ZeroValue;
+
+	/** How many quarter turns of yaw the module is turned, about its origin cell */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Module", meta=(ClampMin="0", ClampMax="3"))
+	int32 Turns = 0;
 };
 
 /**
- *  A megastructure built from modules (ARafMegastructureModule). Its Layout lists them; a Blueprint sets it by hand
- *  until generation fills it.
+ *  A megastructure built from modules (ARafMegastructureModule). Its Layout lists them, each on a cell of the
+ *  megastructure's grid (MegastructureGrid.md); a Blueprint sets it by hand until generation fills it.
  *
  *  The server spawns the modules when it begins play, each attached to a mount of its own, Module_<index>, so the
  *  megastructure's saved state keeps each module's under that name. The modules replicate, so clients and late
@@ -33,6 +37,13 @@ UCLASS(Abstract)
 class ARafModularMegastructure : public ARafMegastructure
 {
 	GENERATED_BODY()
+
+public:
+
+#if WITH_EDITOR
+	/** Reports modules that share a cell or leave cell (0,0,0) empty, and warns of sockets that meet without connecting, when the Blueprint is saved */
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
 
 protected:
 

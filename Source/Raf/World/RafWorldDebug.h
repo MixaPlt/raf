@@ -6,8 +6,8 @@ class ARafWorldGenerator;
 class FRafTerrainField;
 
 /**
- *  The world generator's debug views, raf.World.Debug, raf.World.DebugCaves, raf.World.DebugCaveGraph and
- *  raf.World.DebugMegastructures, and what they keep between frames.
+ *  The world generator's debug views, raf.World.Debug, raf.World.DebugCaves, raf.World.DebugCaveGraph,
+ *  raf.World.DebugMegastructures and raf.World.DebugMegastructureGrid, and what they keep between frames.
  *  ARafWorldGenerator holds one and draws it every frame; each view draws only while its console variable is on.
  */
 class FRafWorldDebugViews
@@ -30,6 +30,9 @@ private:
 
 	/** Draws the pockets the megastructure plan carves around the local player, for raf.World.DebugMegastructures */
 	void DrawMegastructures(const ARafWorldGenerator& Generator);
+
+	/** Draws the megastructure modules this machine has on their grid, with their sockets, for raf.World.DebugMegastructureGrid */
+	void DrawMegastructureGrid(const ARafWorldGenerator& Generator) const;
 
 	/** Points inside the caves for raf.World.DebugCaves, found around CaveCenter in CaveField */
 	TArray<FVector> CavePoints;

@@ -5,7 +5,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 ## Using them
 
 - **Open the console** with the backtick key (`` ` ``) in a PIE window or a development build. Shipping builds have no console, and the commands, `raf.World.DebugBiomes`, `raf.World.BiomeView`, and the Inventory, Save and Water variables are compiled out of them.
-- **Variables** (`raf.<System>.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugMegastructures`, `raf.World.DebugBiomes`, `raf.World.BiomeView` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
+- **Variables** (`raf.<System>.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugMegastructures`, `raf.World.DebugMegastructureGrid`, `raf.World.DebugBiomes`, `raf.World.BiomeView` and `raf.World.Seed`) take a value: `raf.Interaction.Debug 1` turns one on, `0` turns it off, and the name alone prints the current value. All of them start off (0).
 - **Each PIE window's console acts for that window's player** and that window's world. So a command that reads "this machine" shows what that window's machine has, and one that says "host only" must run in the listen server's window.
 - **Drive every window from one console** with `raf.Debug.ExecOn <PIE instance> <command>`: instance 0 is the listen server's window, 1 the first client's, and so on.
 - **Where results go.** Commands reply in the console. `raf.World.ChunkHash`, `HashArea`, `TestCaveCells`, `Layers`, `Verify`, `Megastructures`, `GoToMegastructure`, `TestMegastructureState` and `RebuildBiomes`, `raf.Save.Info`, `raf.Water.List`, and `raf.Inventory.ListAll`, `ListDrops` and `PickUpNearest` also write their results to `LogRaf` with `[host]` or `[client]` in front, and `raf.Inventory.List` writes to `LogRaf` naming the machine in its first line, so the results of every window end up in one log (the editor log, which each computer's file in `DevMachines/` locates, or `GetLogEntries` through Unreal MCP). The rest, such as `raf.VehicleParts.List`, reply only in the console, apart from the host-only `raf.Inventory.Give` and `raf.Debug.Noclip`, which log what they did to `LogRaf` without a tag.
@@ -44,6 +44,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.World.DebugCaves` | Variable | Any | Draws points just inside the cave walls around the local player. |
 | `raf.World.DebugCaveGraph` | Variable | Any | Draws the exact cave graph around the local player, where the caves look it up (1) or bent back into the world (2). |
 | `raf.World.DebugMegastructures` | Variable | Any | Draws the pockets the megastructure plan carves for rooms around the local player. |
+| `raf.World.DebugMegastructureGrid` | Variable | Any | Draws the megastructure modules this machine has on their grid, with their sockets. |
 | `raf.World.DebugBiomes` | Variable | Local player | Shows the depth, zone, biomes and surfaces at the view. |
 | `raf.World.BiomeView <0-4>` | Variable | Any | Paints the terrain with surfaces, or debug colors per surface, biome, zone or cave. |
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
@@ -253,6 +254,10 @@ Draws the exact cave graph (the cave graph layer, see the World README's Layers)
 ### `raf.World.DebugMegastructures` (0/1)
 
 Draws the pockets the megastructure plan carves for rooms (see the World README's Megastructures) within 4 km of this window's view, through the rock: green where this machine has the room, magenta where it doesn't yet, and grey where a room gave way to a closer neighbour's and carves nothing. A line on screen gives how many rooms there are, how many this machine has, and how far away the nearest is, in which region. The rooms are found again each time the view moves 100 m. Both machines draw the same boxes, since the plan comes from the seed; the server spawns rooms within Megastructure Spawn Radius of players, and clients get them through replication.
+
+### `raf.World.DebugMegastructureGrid` (0/1)
+
+Draws the megastructure modules this machine has on their grid (`Source/Raf/World/MegastructureGrid.md`), through walls: each cell as a blue box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it's open, with a line toward a shaft's side. A line on screen counts the modules and how many sockets connect. A module placed in a level by hand is drawn on a grid of its own.
 
 ### `raf.World.DebugBiomes` (0/1)
 

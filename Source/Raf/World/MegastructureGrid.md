@@ -1,13 +1,13 @@
 # Megastructure grid (design)
 
-A design for the grid that modular megastructures' modules stand on, and for how a module describes its connection points. Nothing here is built yet. It extends `ARafModularMegastructure` and `ARafMegastructureModule` (README, Megastructures), whose **Layout** is a list of free transforms today. Generation, which will read this data, is out of scope for now (the user's call, 2026-12-05). Generated structures are megastructures, not "buildings": players will build by hand later, and that name is theirs (the user's call, 2026-12-05).
+A design for the grid that modular megastructures' modules stand on, and for how a module describes its connection points. All of Building it is built. It extends `ARafModularMegastructure` and `ARafMegastructureModule` (README, Megastructures), whose **Layout** was a list of free transforms. Generation, which will read this data, is out of scope for now (the user's call, 2026-12-05). Generated structures are megastructures, not "buildings": players will build by hand later, and that name is theirs (the user's call, 2026-12-05).
 
 The user's answers are under Decided. Sources are listed at the end.
 
 ## Grid
 
-- **Cell:** a 4 × 4 × 4 m cube (400 uu), the same size as the terrain's cells, though not aligned to them (the user's call, 2026-12-05). Floor to floor is 4 m: 3.6 m inside, like the greybox room, under 0.2 m of ceiling and over 0.2 m of floor.
-- **Coordinates:** integer `FIntVector` cells in the megastructure's own space. Cell (0,0,0) is centered on the megastructure's origin in X and Y, with its floor, the surface players walk on, at Z = 0. A cell's floor center is `Cell * 400`, and the cell reaches from 20 cm under its floor to 380 cm over it.
+- **Cell:** a 4 × 4 × 4 m cube (400 uu), the same size as the terrain's cells, though not aligned to them (the user's call, 2026-12-05). Floor to floor is 4 m.
+- **Coordinates:** integer `FIntVector` cells in the megastructure's own space. Cell (0,0,0) is centered on the megastructure's origin in X and Y, with its floor, the surface players walk on, at Z = 0. A cell's floor center is `Cell * 400`, and the cell reaches from 100 cm under its floor to 300 cm over it, which puts a wall hatch's center on the center of the cell's face, so the airlock's barrel, 3.9 m across around its hatch, fits a cell (the user's call, 2026-12-06).
 - **Turns:** quarter turns of yaw only, 0 to 3, as megastructures already stand. Nothing tilts, so up stays up and the cells stay boxes aligned with the megastructure.
 - **Faces:** a cell has six, `ERafGridFace`: `PosX`, `NegX`, `PosY`, `NegY`, `Up`, `Down`. A quarter turn maps `PosX → PosY → NegX → NegY → PosX` and leaves `Up` and `Down` alone. Turning a cell offset is `(X, Y) → (−Y, X)`, integers only.
 - **Integers only:** footprints, sockets and placements are cells, faces and turns, never floats, so adjacency checks are exact. Only the server holds the layout; modules replicate their transforms as now. A transform is made from them only when a module is spawned: `Location = Cell * 400`, `Yaw = Turns * 90`.
@@ -36,21 +36,21 @@ struct FRafMegastructureSocket
 };
 ```
 
-- **Types are assets.** `URafMegastructureSocketType` is a small data asset, one per kind of opening, in `Content/World/Megastructures/Sockets/`: `DA_Socket_Hatch` (in walls: round, 2 m across, walked through) and `DA_Socket_Shaft` (in floors and ceilings: round, 1 m across, climbed through on a ladder, `Source/Raf/Climbing`), with more kinds later: doors first, then vehicle docks (the user's calls; docks are left out of this first stage, 2026-12-06). Each kind has its own opening, so a new kind is a new asset and modules modelled to it, with no code. Assets, not names (the user's call, 2026-12-06): a reference can't be misspelled, and the asset is the one place that holds what every opening of that type shares:
-  - **Opening:** the hole's shape, size and place on the face, and which faces it may be on (the user's calls, 2026-12-06):
+- **Types are assets.** `URafMegastructureSocketType` is a small data asset, one per kind of opening, in `Content/World/Megastructures/Sockets/`: `DA_Socket_Hatch` (in walls: round, 2 m across, walked through) and `DA_Socket_Shaft` (in floors and ceilings: round, 1 m across, climbed through on a ladder, `Source/Raf/Climbing`), with more kinds later: doors first, then vehicle docks (the user's calls; docks are left out of this first stage, 2026-12-06). Each kind has its own opening, so a new kind is a new asset and modules modelled to it, with no code. Assets, not names (the user's call, 2026-12-06): a reference can't be misspelled, and the asset holds what code reads of a type: which faces it may be on and whether it has a side. The opening itself is modelled:
+  - **Opening:** the hole's shape, size and place on the face (the user's calls, 2026-12-06):
 
     | Type | Faces | Opening | Side |
     |---|---|---|---|
     | Hatch | `PosX`, `NegX`, `PosY`, `NegY` | round, 2 m across, centered across the face, its bottom level with the floor, as the current airlock's connection hole | no |
     | Shaft | `Up`, `Down` | round, 1 m across, centered on the face | yes: where its ladder stands |
 
-    Every socket of one type has exactly this hole, so any two modules with matching sockets meet without gaps, and their air volumes reach through the hole and overlap (`Source/Raf/Water/README.md`): each module's air reaches a little past the cell face at each socket, as the airlock's reaches 17 cm out of its hole, so neighbours' air never just meets on the face. Modules are modelled to it in Blender; nothing in code reads the opening, so the asset holds only the allowed faces and Has a side.
+    Every socket of one type has exactly this hole, so any two modules with matching sockets meet without gaps, and their air volumes reach through the hole and overlap (`Source/Raf/Water/README.md`): each module's air reaches a little past the cell face at each socket, as the airlock's reaches 17 cm out of its hole, so neighbours' air never just meets on the face. Modules are modelled to it in Blender.
   - **Has a side:** whether its sockets name one (Shafts have a side, below).
 - **Shafts have a side.** The hole is round, but its ladder isn't: it stands at one edge, and climbers hang on its other side and step off past it at the top (`Source/Raf/Climbing/README.md`). Two modules can be turned differently, so each shaft socket names the edge the ladder stands at, and the two must agree (the user's call, 2026-12-06):
   - **`Side`** is one of the four wall faces. It turns with the module, as faces do.
-  - **The module below,** with the `Up` socket, has the ladder: at the hole's `Side` edge, 45 cm from the hole's center, from its floor to the cell's top. Its Raf Ladder's X points away from `Side`, and its **Height** is 400, the floor above. The character's capsule is 84 cm across (`ARafCharacter`) and hangs 45 cm off the ladder, so it climbs centered in the hole with 8 cm each side: climbing through needs a test.
+  - **The module below,** with the `Up` socket, has the ladder: at the hole's `Side` edge, 45 cm from the hole's center, from its floor to the cell's top. Its Raf Ladder's X points away from `Side`, and its **Height** is 400, the floor above. A climber hangs its capsule's radius plus 3 cm off the ladder. `BP_ThirdPersonCharacter`'s capsule is 70 cm across, so it climbs 7 cm off the hole's center, 8 cm clear of the rim on the ladder's side, and gets through (tested 2026-12-06); the C++ default, 84 cm, would climb centered with 8 cm each side. The ladder's prompt reaches two capsule widths, 140 cm, so players must be able to stand that close to it.
   - **The module above,** with the `Down` socket, has the landing and no ladder: its floor stays clear from the hole out to 1.1 m from the hole's center on the `Side` side, where climbers step off.
-- **Authoring.** The sockets are an array on the module's class defaults, edited in the Blueprint's Details. To see them, `raf.World.DebugMegastructureGrid 1` draws cells and sockets in PIE, with a line to a shaft's side: green where connected, red where not. Drawing them in the Blueprint editor's viewport can come later, if the first modules need it. A check on save (`IsDataValid`) reports a footprint without (0,0,0) or with a cell twice, a socket on a cell outside the footprint, a socket on a face shared by two of the module's own cells, two sockets on the same face, a socket on a face its type doesn't allow, a shaft whose Side isn't a wall face, and a missing Type.
+- **Authoring.** The sockets are an array on the module's class defaults, edited in the Blueprint's Details. To see them, `raf.World.DebugMegastructureGrid 1` draws cells and sockets in PIE, with a line to a shaft's side: green where connected, red where not. Drawing them in the Blueprint editor's viewport can come later, if the first modules need it. A check when the Blueprint compiles or saves (`IsDataValid`) reports a footprint without (0,0,0) or with a cell twice, a socket on a cell outside the footprint, a socket on a face shared by two of the module's own cells, two sockets on the same face, a socket on a face its type doesn't allow, a shaft whose Side isn't a wall face, and a missing Type.
 
 ## Connecting
 
@@ -69,15 +69,15 @@ Every other face where two modules touch is a wall. A socket that faces a wall, 
 | Where | `FTransform Transform` | `FIntVector Cell`: where the module's origin cell goes |
 | Turn | (in the transform) | `int32 Turns`, 0 to 3 |
 
-The megastructure then knows which cell each module fills and which sockets meet, without floats. A hand-made layout (`BP_TestOutpost`) is checked the same way on save: two modules in the same cell, or no module on cell (0,0,0), where `raf.World.GoToMegastructure` lands players, is an error, a socket that meets another type, or a shaft another side, is a warning, and the debug view shows the rest.
+The megastructure then knows which cell each module fills and which sockets meet, without floats. A hand-made layout (`BP_TestOutpost`) is checked the same way: two modules in the same cell, or no module on cell (0,0,0), where `raf.World.GoToMegastructure` lands players, is an error, a socket that meets another type, or a shaft another side, is a warning, and the debug view shows the rest.
 
 ## Building it
 
 1. `ERafGridFace`, the turn helpers, `FRafMegastructureSocket` and `URafMegastructureSocketType`, in a new `RafMegastructureGrid.h/.cpp`.
 2. Footprint and sockets on `ARafMegastructureModule`, with `IsDataValid`.
 3. A greybox hatch module set made to the grid in Blender (`raf-blender` skill): a corridor, a corner, a T, a room and a shaft.
-4. Grid placements on `ARafModularMegastructure`, with the layout check and `raf.World.DebugMegastructureGrid`. Every module is on cells, with no free placements (the user's call, 2026-12-06), so `BP_TestOutpost` is laid out by hand from the greybox set, which tests it. Until step 5 it has no door or saved state, so the README's 2-player door and save steps and `raf.World.TestMegastructureState` wait for the airlock.
-5. Remake `SM_Outpost_Airlock` to whole cells with the wall hatch, and add it to `BP_TestOutpost` (the user's calls, 2026-12-05 and 2026-12-06).
+4. Grid placements on `ARafModularMegastructure`, with the layout check and `raf.World.DebugMegastructureGrid`. Every module is on cells, with no free placements (the user's call, 2026-12-06), so `BP_TestOutpost` is laid out by hand from the greybox set, which tests it.
+5. Put `BP_ResearchOutpost_AirlockExit` on cells and add it to `BP_TestOutpost` (the user's calls, 2026-12-05 and 2026-12-06). Its mesh is as it was: the cell was placed around its hatch instead. It fills 3 × 3 × 2 cells (the user's call, 2026-12-06): three in a row for the barrel, its porch and the door's swing, with its hatch on the first cell's `NegX` face, and the cells on both sides and above, which hold the posts and the top on its hull. The pumps still reach 37 cm under its cells.
 
 Files: the new `RafMegastructureGrid.h/.cpp`, `RafMegastructureModule.h/.cpp`, `RafModularMegastructure.h/.cpp`, `RafWorldDebug.cpp`, this file, `README.md`, `.claude/rules/World.md` and `Source/Raf/ConsoleCommands.md`.
 
@@ -85,9 +85,9 @@ Files: the new `RafMegastructureGrid.h/.cpp`, `RafMegastructureModule.h/.cpp`, `
 
 - **Cell:** 4 m cubes.
 - **Scope:** the grid and connection points first; no generation yet.
-- **The airlock:** remade to the grid's rules, after the grid works; no module stays off the grid (2026-12-06).
+- **The airlock:** on the grid, with no module off it; the cell is placed so that its hatch is at the center of a cell's face (2026-12-06).
 - **Size:** megastructures about 60 m across (15 cells).
-- **Mounting:** depends on the megastructure; the first hangs from the cave's ceiling.
+- **Mounting:** depends on the megastructure; the first is placed by hand above the surface for tests (2026-12-06).
 - **Vehicles:** dock on certain modules only; docks are left out of this first stage (2026-12-06).
 - **Socket types:** data assets (2026-12-06).
 - **Unconnected openings:** stay open; no caps for now (2026-12-06).
