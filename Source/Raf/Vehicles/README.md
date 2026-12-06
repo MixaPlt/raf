@@ -31,6 +31,7 @@ The collision presets are defined in `Config/DefaultEngine.ini`:
 
 Rules:
 - **The hull uses simple collision only.** Any static mesh works, as long as its simple collision (boxes, spheres, capsules, convex hulls) outlines the vehicle. A mesh set to "Use Complex Collision As Simple" can't simulate. `RafVehicle` logs a warning at play start if the hull has no usable simple collision.
+- **The hull sleeps late:** its Sleep Family is Sensitive. At the default threshold a slowly turning hull falls asleep and loses its velocity, so self-righting only creeps.
 - **C++ subclasses can change the hull's type.** It's a `UStaticMeshComponent` by default. Pass another primitive class (box, sphere, capsule) to `ObjectInitializer.SetDefaultSubobjectClass<T>(ARafVehicle::HullComponentName)` in the subclass constructor, as `RafGreyboxVehicle` does. Blueprints can't change it. Because the type can change, `GetHull()` returns a `UPrimitiveComponent*`.
 - **Query-only children follow the hull without being welded into its body.** That's why passenger collision can use complex (per-polygon) collision without changing the vehicle's mass or physics.
 - **Children with physics collision are welded into the hull body.** Give extra hull shapes the `VehicleHull` preset. Everything else should be `VehiclePassenger`, `AirVolume` (an air volume's shapes) or `NoCollision`, otherwise characters push the vehicle around. `RafVehicle` logs a warning at play start for any such component.

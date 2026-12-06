@@ -37,6 +37,8 @@ ARafVehicle::ARafVehicle(const FObjectInitializer& ObjectInitializer)
 	Hull = CreateDefaultSubobject<UPrimitiveComponent, UStaticMeshComponent>(HullComponentName);
 	Hull->SetCollisionProfileName(HullCollisionProfile);
 	Hull->SetSimulatePhysics(true);
+	// at the default threshold a slowly turning hull falls asleep and loses its velocity, so self-righting only creeps
+	Hull->BodyInstance.SleepFamily = ESleepFamily::Sensitive;
 	Hull->SetGenerateOverlapEvents(false);
 	Hull->SetCanEverAffectNavigation(false);
 	SetRootComponent(Hull);

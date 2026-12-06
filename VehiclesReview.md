@@ -4,13 +4,13 @@ Scope: `Source/Raf/Vehicles`, `Source/Raf/VehicleParts`, the riding and seat cod
 
 ## Status
 
-Fixes landed in [MixaPlt/raf#45](https://github.com/MixaPlt/raf/pull/45) (squash-merged as `0057628`), all tested in two-player PIE:
+Fixes landed in [MixaPlt/raf#45](https://github.com/MixaPlt/raf/pull/45) (1, 2, cleanups) [MixaPlt/raf#49](https://github.com/MixaPlt/raf/pull/49) (3, 4) and [MixaPlt/raf#51](https://github.com/MixaPlt/raf/pull/51) (3's slow righting), all tested in two-player PIE. The rest lands as three PRs: 7, then 5, then 6 and 8 together (the user's call, 2026-12-06).
 
 | Point | Status |
 |---|---|
 | 1. Overlap queries | Fixed: the vehicle and its attachments turn overlap events off at BeginPlay. |
 | 2. Parts looked up every tick | Fixed: parts and resolved links are cached until `MarkPartsDirty`. |
-| 3. Self-righting | Fixed: `URafVehicleUprightComponent`. |
+| 3. Self-righting | Fixed: `URafVehicleUprightComponent`, and hulls sleep late so it doesn't creep. |
 | 4. Broken links | Fixed: they read 0, and `DefaultThrottle` defaults to 0. |
 | 5–6 | Open, decided (see Decisions). |
 | 7. Movement component split | Open. |
@@ -45,6 +45,7 @@ Engine path: `FPhysScene_Chaos` sync → `MoveComponent` → `UPrimitiveComponen
 
 - Staying upright is gameplay, so it should move out of the test component. Drift and delayed gravity stay there as test tools.
 - The subs' tuned values have to be moved by hand.
+- **Follow-up (fixed in #51):** righting was slow because hulls fall asleep. Below the engine's default sleep threshold (about 3°/s) a hull sleeps and loses its velocity, so the torque only nudged it a frame at a time, about 5% of the tilt per second. With the hull's Sleep Family on Sensitive (1/20 of the threshold), a sub levels from 30° to within 1° in 6.5 s (PIE, 2026-12-06). `ARafVehicle` sets it (the user's call).
 
 ### 4. A broken link runs an engine at its input's default, and `BP_Thruster`'s default is full throttle
 
