@@ -1,0 +1,6 @@
+[submodule "Content"]
+	path = Content
+	url = ../raf-content.git
+[submodule "SourceArt"]
+	path = SourceArt
+	url = ../raf-sourceart.git
