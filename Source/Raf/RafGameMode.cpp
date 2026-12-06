@@ -39,11 +39,10 @@ void ARafGameMode::InitGame(const FString& MapName, const FString& Options, FStr
 	if (WorldName.IsEmpty() && GetWorld()->IsPlayInEditor())
 	{
 		const URafSaveEditorSettings* const EditorSettings = GetDefault<URafSaveEditorSettings>();
-		const FString PIEWorld = EditorSettings->PIEWorld.TrimStartAndEnd();
-		if (EditorSettings->bSaveInPIE && !PIEWorld.IsEmpty())
+		if (EditorSettings->bSaveInPIE && !EditorSettings->PIEWorld.TrimStartAndEnd().IsEmpty())
 		{
 			const FString MapShortName = FPackageName::GetShortName(UWorld::RemovePIEPrefix(GetWorld()->GetOutermost()->GetName()));
-			WorldName = FString::Printf(TEXT("%s_%s"), *PIEWorld, *MapShortName);
+			WorldName = EditorSettings->GetPIEWorldName(MapShortName);
 			bPIEWorld = true;
 		}
 	}

@@ -31,6 +31,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.Save.Debug` | Variable | Host | Shows the world save's state and labels saved actors. |
 | `raf.Save.Now` | Command | Host | Saves the world now. |
 | `raf.Save.Info` | Command | Host | Logs the world save's contents. |
+| `raf.Save.DeletePIEWorld` | Command | Editor | Deletes the world PIE continues in a map. |
 | `raf.Settings.Debug` | Variable | Local player | Prints settings applies, reverts and rebinds on screen. |
 | `raf.UI.Debug` | Variable | Local player | Prints inventory screen and in-game menu state changes on screen. |
 | `raf.Vehicles.Debug` | Variable | Any | Shows which vehicle each character rides, its base and its stay-based-in-air height. |
@@ -156,7 +157,7 @@ Prints session events (hosting, joining, leaving, network failures) on screen to
 
 ## Save
 
-Source: `Source/Raf/Save/RafSaveDebug.cpp`. See `Source/Raf/Save/README.md`. Only the host has the world save, so these run in the listen server's window (instance 0 with `raf.Debug.ExecOn`); on a client they say so.
+Source: `Source/Raf/Save/RafSaveDebug.cpp`. See `Source/Raf/Save/README.md`. Only the host has the world save, so these run in the listen server's window, apart from the editor's `raf.Save.DeletePIEWorld` (instance 0 with `raf.Debug.ExecOn`); on a client they say so.
 
 ### `raf.Save.Debug` (0/1)
 
@@ -169,6 +170,10 @@ Saves the world at once. `LogRaf` says when the file is written.
 ### `raf.Save.Info`
 
 Logs the world save to `LogRaf`: status, file, last save, every saved actor (ID, class for spawned ones, position, speed, saved objects), destroyed placed actors and player records.
+
+### `raf.Save.DeletePIEWorld [Map]`
+
+In the editor's console, with PIE stopped: deletes the world PIE continues in the open map (`PIE_<map>`), or in the named one (`raf.Save.DeletePIEWorld Lvl_WorldGenTest`), so the next PIE there starts a new world. `LogRaf` says what it deleted.
 
 ## Settings
 
@@ -264,7 +269,7 @@ raf.World.BiomeView 0
 
 ### `raf.World.Seed <seed>`
 
-The seed the server uses for the next new world, instead of the world generator's Fixed Seed or a random one. 0 (the default) means no override. A saved world keeps its own seed, and PIE continues the map's saved world by default, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or delete `Saved/SaveGames/Worlds/PIE_<map>`. Set it before starting PIE.
+The seed the server uses for the next new world, instead of the world generator's Fixed Seed or a random one. 0 (the default) means no override. A saved world keeps its own seed, and PIE continues the map's saved world by default, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or run `raf.Save.DeletePIEWorld`. Set it before starting PIE.
 
 ### `raf.World.ChunkHash [X Y [Z]] [far]`
 

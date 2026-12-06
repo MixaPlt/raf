@@ -1,5 +1,5 @@
 // Development tools for the world save: a readout on the host's screen and console commands. None of this exists
-// in shipping builds.
+// in shipping builds, and raf.Save.DeletePIEWorld only in the editor.
 
 #include "RafSaveSubsystem.h"
 #include "RafSaveComponent.h"
@@ -10,11 +10,17 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/HUD.h"
+#include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/DelayedAutoRegister.h"
 #include "Misc/OutputDevice.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Raf.h"
+
+#if WITH_EDITOR
+#include "RafSaveEditorSettings.h"
+#endif
 
 #if !UE_BUILD_SHIPPING
 
@@ -204,6 +210,53 @@ namespace RafSaveDebug
 		TEXT("raf.Save.Info"),
 		TEXT("raf.Save.Info: logs the world save's state to LogRaf: the world, its file, the saved actors and player records. Host only."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&Info));
+
+#if WITH_EDITOR
+	void DeletePIEWorld(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		// PIE writes its world when it ends, which would bring the file back
+		for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		{
+			if (Context.WorldType == EWorldType::PIE)
+			{
+				Ar.Log(TEXT("raf.Save.DeletePIEWorld: stop PIE first"));
+				return;
+			}
+		}
+
+		FString MapShortName = Args.IsEmpty() ? FString() : Args[0];
+		if (MapShortName.IsEmpty())
+		{
+			if (!World || World->WorldType != EWorldType::Editor)
+			{
+				Ar.Log(TEXT("raf.Save.DeletePIEWorld: no map open in the editor; name one, such as Lvl_WorldGenTest"));
+				return;
+			}
+			MapShortName = FPackageName::GetShortName(World->GetOutermost()->GetName());
+		}
+
+		const FString WorldId = URafSaveSubsystem::MakeWorldId(GetDefault<URafSaveEditorSettings>()->GetPIEWorldName(MapShortName));
+		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::GetPath(URafSaveSubsystem::GetWorldFilePath(WorldId)));
+		if (!IFileManager::Get().DirectoryExists(*Folder))
+		{
+			Ar.Logf(TEXT("raf.Save.DeletePIEWorld: no saved world '%s' (%s)"), *WorldId, *Folder);
+			return;
+		}
+
+		if (!IFileManager::Get().DeleteDirectory(*Folder, false, true))
+		{
+			UE_LOG(LogRaf, Warning, TEXT("Save: couldn't delete PIE world '%s' (%s)"), *WorldId, *Folder);
+			return;
+		}
+
+		UE_LOG(LogRaf, Display, TEXT("Save: deleted PIE world '%s' (%s)"), *WorldId, *Folder);
+	}
+
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice DeletePIEWorldCommand(
+		TEXT("raf.Save.DeletePIEWorld"),
+		TEXT("raf.Save.DeletePIEWorld [Map]: deletes the world PIE continues in the map open in the editor, or in the named map, so the next PIE there starts a new world. Editor only, with PIE stopped."),
+		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&DeletePIEWorld));
+#endif // WITH_EDITOR
 }
 
 #endif // !UE_BUILD_SHIPPING

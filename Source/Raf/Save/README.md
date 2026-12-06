@@ -13,7 +13,7 @@ The world save: the host's world keeps its state between sessions. Vehicles stay
 | `RafSaveTypes` | The records in it: `FRafSaveId`, `FRafSavedActor`, `FRafSavedObject`, `FRafSavedPlayer`, `FRafWorldInfo` (what the main menu shows about a world), and `ERafSaveVersion`. |
 | `RafSaveSettings` | Project Settings > Game > Raf Save: how long restored players and drops wait for generated terrain. |
 | `RafSaveEditorSettings` | Editor Preferences > General > Raf Save: whether PIE continues each map's own world, per user. |
-| `RafSaveDebug.cpp` | `raf.Save.Debug`, `raf.Save.Now` and `raf.Save.Info`. Not in shipping builds. |
+| `RafSaveDebug.cpp` | `raf.Save.Debug`, `raf.Save.Now`, `raf.Save.Info` and the editor's `raf.Save.DeletePIEWorld`. Not in shipping builds. |
 
 Two classes elsewhere belong to it:
 - `Source/Raf/RafLocalPlayer` (`URafLocalPlayer`) sends a test player key at login in development builds (see "Players").
@@ -149,7 +149,7 @@ The server holds a client's character, and the client's own movement follows thr
 
 ## Testing
 
-PIE continues each map's own world without any setup. To start a PIE world over, stop PIE and delete `Saved/SaveGames/Worlds/PIE_<map>`. To play fresh for a while, untick Editor Preferences > General > Raf Save > **Save In PIE**.
+PIE continues each map's own world without any setup. To start a PIE world over, stop PIE and run `raf.Save.DeletePIEWorld` in the editor's console (it deletes `Saved/SaveGames/Worlds/PIE_<map>` for the open map, or the map named after it). To play fresh for a while, untick Editor Preferences > General > Raf Save > **Save In PIE**.
 
 Debug tools, in the host's window (instance 0 with `raf.Debug.ExecOn`):
 - `raf.Save.Debug 1` shows the world, its file, the last save and the player records, and labels every saved actor with its save ID.

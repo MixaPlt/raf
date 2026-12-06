@@ -25,4 +25,10 @@ public:
 	/** Name of the worlds PIE plays, one per map: PIE plays the world PIE_Lvl_ThirdPerson in Lvl_ThirdPerson, and so on */
 	UPROPERTY(Config, EditAnywhere, Category="Play In Editor", meta=(EditCondition="bSaveInPIE"))
 	FString PIEWorld = TEXT("PIE");
+
+	/** Returns the name of the world PIE plays in a map, from the map's short name */
+	FString GetPIEWorldName(const FString& MapShortName) const
+	{
+		return FString::Printf(TEXT("%s_%s"), *PIEWorld.TrimStartAndEnd(), *MapShortName);
+	}
 };
