@@ -303,7 +303,7 @@ The chunk streamer (its queue, the near and far swap, the component names) stays
 ## Not done yet
 
 - **Pockets per type.** Megastructure Pocket Size is one setting for every room. Authored types of their own will each need their pocket in the recipe, and procedural ones their own shapes. Nothing checks that a megastructure fits its pocket (turned off 2026-12-05, the user's call): `BP_TestOutpost` is 1.2 m longer than the pocket at one end, and its hall is open water, so no rock shows.
-- **Generated layouts.** A modular megastructure's Layout is set by hand. Generating it from the seed, the connection points on modules that generation will read, and closing off unused connection holes aren't built.
+- **Generated layouts.** A modular megastructure's Layout is set by hand. Generating it from the seed, the connection points on modules that generation will read, and closing off unused connection holes aren't built. `MegastructureGrid.md` designs the 4 m grid and the connection points.
 - **An editable list of optional stages** on the generator, phase 5's plan, once there are stages to choose from.
 - **Seeds in the UI:** a seed field for new worlds. Saved worlds keep their seed already (`Source/Raf/Save`), but not yet the terrain settings they were made with.
 - **Holding players until the ground exists.** The world save holds the players and drops it restores until their ground has collision. A new player who spawns or joins far from generated terrain, or moves faster than chunks build, can still fall before their ground has collision. Players in water swim, so this matters only in air.
