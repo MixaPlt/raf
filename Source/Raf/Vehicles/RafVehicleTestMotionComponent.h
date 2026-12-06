@@ -6,9 +6,8 @@
 
 /**
  *  Debug driver for testing vehicles without driving controls.
- *  Pushes the owner's simulated root body back and forth while swinging its yaw.
- *  The self-righting runs on every machine, so clients' hulls turn upright as the server's does; the drift and
- *  delayed gravity run only where the owner has authority.
+ *  Pushes the owner's simulated root body back and forth while swinging its yaw, and can turn gravity on after a
+ *  delay. Both run only where the owner has authority. Staying upright is URafVehicleUprightComponent.
  */
 UCLASS(ClassGroup=(Raf), meta=(BlueprintSpawnableComponent))
 class URafVehicleTestMotionComponent : public UActorComponent
@@ -33,10 +32,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Test Motion", meta=(ClampMin="0.1", Units="s"))
 	float Period = 8.0f;
 
-	/** Strength of a torque that tips the vehicle back upright, like buoyancy would. 0 turns it off. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Test Motion", meta=(ClampMin="0"))
-	float UprightStrength = 0.0f;
-
 	/** Turns gravity on for the vehicle this long after play starts, to test falling. Negative means never. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Test Motion", meta=(Units="s"))
 	float EnableGravityAfter = -1.0f;
@@ -44,7 +39,7 @@ public:
 	/** Constructor */
 	URafVehicleTestMotionComponent();
 
-	/** Every machine: applies the self-righting. Authority: applies the drift and turns gravity on. */
+	/** Authority: applies the drift and turns gravity on */
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:

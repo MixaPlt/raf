@@ -176,7 +176,7 @@ void URafVehiclePartsComponent::RefreshParts()
 	CachedParts.Reset(CurrentParts.Num());
 	CachedParts.Append(CurrentParts);
 
-	// only the server applies links. One whose control or part is missing writes nothing, so the input reads its default
+	// only the server applies links. One whose control is missing still drives its input, with 0
 	ResolvedLinks.Reset();
 	const AActor* const Owner = GetOwner();
 	if (!Owner || !Owner->HasAuthority() || Links.IsEmpty())
@@ -191,7 +191,7 @@ void URafVehiclePartsComponent::RefreshParts()
 	{
 		IRafVehicleControl* const Control = RafVehiclePartsPrivate::FindControlIn(CurrentControls, Link.Control);
 		URafVehiclePartComponent* const Part = RafVehiclePartsPrivate::FindPartIn(CurrentParts, Link.Part);
-		if (Control && Part)
+		if (Part)
 		{
 			ResolvedLinks.Add({ TWeakInterfacePtr<IRafVehicleControl>(Control), Link.Output, Part, Link.Input, Link.Scale });
 		}
@@ -214,11 +214,18 @@ void URafVehiclePartsComponent::UpdateParts(float DeltaTime)
 		const IRafVehicleControl* const Control = Link.Control.Get();
 		URafVehiclePartComponent* const Part = Link.Part.Get();
 
-		float Value = 0.0f;
-		if (Control && Part && Control->GetOutputValue(Link.Output, Value))
+		if (!Part)
 		{
-			Part->AddInputValue(Link.Input, Value * Link.Scale);
+			continue;
 		}
+
+		// a broken link (control or output gone) stops what it drives rather than leaving the input at its default
+		float Value = 0.0f;
+		if (!Control || !Control->GetOutputValue(Link.Output, Value))
+		{
+			Value = 0.0f;
+		}
+		Part->AddInputValue(Link.Input, Value * Link.Scale);
 	}
 
 	for (const TWeakObjectPtr<URafVehiclePartComponent>& Part : CachedParts)

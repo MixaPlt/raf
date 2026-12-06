@@ -14,8 +14,9 @@ Physics-driven vehicles that characters can ride inside or on top of. Example: a
 | `ABP_Unarmed` (`Content/Characters/Mannequins/Anims/Unarmed`) | Not in this folder: plays the sitting clip and fits it to the seat (see "Sitting pose"). |
 | `MM_Sit_Idle` (`Content/Characters/Mannequins/Anims/Sit`) | The sitting clip, retargeted from Mixamo's Sitting Idle. |
 | `MM_Hand_Grip`, `MM_Hand_Flat` (same folder) | One-frame finger poses for both hands: a fist around a stick, and an open hand. |
-| `RafVehicleTestMotionComponent` | Debug driver: pushes the vehicle back and forth and swings its yaw, with optional self-righting and delayed gravity. The self-righting runs on every machine; the drift and delayed gravity only on the server. |
-| `RafGreyboxVehicle` | Test vehicle: a floating room built from engine cubes, with a sliding door at the back, a ceiling light, an air volume (`Source/Raf/Water`) and a test motion component. The door is the interaction system's test interactable: players open and close it with Interact. A shelf in the front left corner has the test ladder (`Source/Raf/Climbing`), and a console on the front wall the test helm (`Helm`, see "Seats"). Its hull is a box (`UBoxComponent`) swapped in from C++, with gravity off and water-like drag, and the test motion drifts it back and forth and keeps it upright. `BP_GreyboxVehicle` (`Content/Vehicles`) is the one to place, and the current prototype of the submarine: it mounts four `BP_Thruster` attachments, two pushing forward and two vertical, each with its own switch, and a `BP_DuctedThruster` outside each side wall, links the helm to its engines, and turns the test motion's drifting off. |
+| `RafVehicleUprightComponent` | Tips the vehicle back upright, like buoyancy would, with a torque of `Strength` per radian of tilt. Runs on every machine. Vehicles opt in. |
+| `RafVehicleTestMotionComponent` | Debug driver: pushes the vehicle back and forth and swings its yaw, with optional delayed gravity. Runs only on the server. |
+| `RafGreyboxVehicle` | Test vehicle: a floating room built from engine cubes, with a sliding door at the back, a ceiling light, an air volume (`Source/Raf/Water`), an upright component and a test motion component. The door is the interaction system's test interactable: players open and close it with Interact. A shelf in the front left corner has the test ladder (`Source/Raf/Climbing`), and a console on the front wall the test helm (`Helm`, see "Seats"). Its hull is a box (`UBoxComponent`) swapped in from C++, with gravity off and water-like drag, the test motion drifts it back and forth, and the upright component keeps it level. `BP_GreyboxVehicle` (`Content/Vehicles`) is the one to place, and the current prototype of the submarine: it mounts four `BP_Thruster` attachments, two pushing forward and two vertical, each with its own switch, and a `BP_DuctedThruster` outside each side wall, links the helm to its engines, and turns the test motion's drifting off. |
 
 ## How it works
 
@@ -91,7 +92,7 @@ The hull simulates on every machine, and the server's physics state (location, r
   - A client moves the last state it received forward at that state's velocity and steers its hull towards it. It blends the velocities over about one update interval and eases out the remaining offset over at least 0.1 s plus the round trip.
   - It leaves the hull alone within 1 cm and 1.5° of the received state, and snaps it only when the hull gets stuck.
   - Clients see their vehicle about one one-way latency behind the server's.
-- **The vehicle's own forces run on every machine.** Parts push each machine's copy of the hull from their replicated state (`Source/Raf/VehicleParts/README.md`), and the test motion's self-righting runs everywhere too. Between updates, a client's hull moves as the server's does, so there's little to correct. Forces that only the server applies, like the test motion's drift and delayed gravity, reach clients only through correction, a little late.
+- **The vehicle's own forces run on every machine.** Parts push each machine's copy of the hull from their replicated state (`Source/Raf/VehicleParts/README.md`), and so does the upright component's torque. Between updates, a client's hull moves as the server's does, so there's little to correct. Forces that only the server applies, like the test motion's drift and delayed gravity, reach clients only through correction, a little late.
 - **Finer replicated movement.** Rotation replicates as 16-bit components, and location and velocities to one decimal. The engine's defaults step rotation by 1.4°, which is about 12 cm at 5 m from the center, and round angular velocity to whole degrees per second.
 
 **A joining client** loads the vehicle where the level places it. The server sends the hull's state to every new connection, moving or asleep, and the client steers its hull there within about a second. That's also how a world loaded from a save reaches clients.
@@ -147,7 +148,7 @@ BP_ResearchSub (ARafVehicle)
 │  ├─ LeftEngine     Child Actor: BP_PodThruster, bracket on the left pylon's pad, Set Owner on
 │  ├─ RightEngine    Child Actor: BP_PodThruster_Mirrored, bracket on the right pylon's pad, Set Owner on
 │  └─ VerticalThruster  Raf Thruster at the hull's center of mass, X axis up: 12 kN, Can Reverse and Is On on, Default Throttle 0. No mesh and no switch
-├─ TestMotion        self-righting only
+├─ Upright
 ├─ Parts
 └─ Save
 ```
@@ -183,7 +184,7 @@ BP_ResearchSub2 (ARafVehicle)
 │  ├─ LeftEngine, RightEngine          BP_PodThruster(_Mirrored) on the side pads
 │  ├─ LeftTailEngine, RightTailEngine  BP_DuctedThruster on the tail pillar, arms turned in
 │  └─ VerticalThruster  at the hull's centre of mass, 36 kN (three times the first sub's, the user's call, 2026-12-05)
-├─ TestMotion, Parts, Save
+├─ Upright, Parts, Save
 ```
 
 The helm drives it as the first sub, and `Forward` also drives both tail engines; they don't turn it (the user's call, 2026-12-05).

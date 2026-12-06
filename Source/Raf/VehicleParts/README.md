@@ -127,7 +127,7 @@ The vehicle asks its parts for forces, and parts don't tick on their own. Its `P
 
 Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote control's output to a part's input by ID, for example `Helm.Forward → LeftEngine.Thruster.Throttle`. That's how players will wire control panels and helms to parts (the user's call), so never wire a remote control to a part in code. A vehicle seat with a `Control Id` is the first control: its outputs `Forward`, `Right` and `Up` follow the occupant's input.
 - A remote control is a C++ component that implements `IRafVehicleControl` (Blueprints can't implement it), on the vehicle or on an actor attached to it. The `Parts` component looks for controls only there, so links to a control anywhere else only log that the vehicle doesn't have it.
-- An input with no link reads its default.
+- An input with no link reads its default. A link whose control or output is missing reads 0, so it stops what it drives.
 - A link's `Scale` multiplies the value on the way: -1 turns it around, so `Helm.Right` can drive the left and right engines in opposite directions.
 - Values from several links into one input add up, clamped to the input's range.
 - Code that changes `Links` during play calls `MarkPartsDirty`.
@@ -137,7 +137,7 @@ Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote c
 
 - **When it works:** while it's on and not broken.
 - **Thrust:** ramps towards `Throttle` over `Spool Time`. It pushes along the thruster's +X axis with up to `Max Thrust` newtons, so point its X axis the way it should push the vehicle.
-- **`Throttle` input:** reads `Default Throttle` until a link drives it. The range is 0 to 1, or -1 to 1 with `Can Reverse`.
+- **`Throttle` input:** reads `Default Throttle` (0 unless set) until a link drives it. The range is 0 to 1, or -1 to 1 with `Can Reverse`.
 - **Replication:** `Thrust Fraction` replicates. Every machine pushes the hull with it, and `On Thrust Changed` is the place for exhaust and sound.
 - **Propellers:** a Raf Propeller under a thruster spins about its X axis at `Max Speed` times the thrust fraction, backwards when the thrust is negative. `BP_DuctedThruster`'s and `BP_PodThruster`'s reach 150 RPM (the user's calls). At 60 fps the ducted thruster's 5 blades strobe above about 360 RPM, and the pod thruster's 10 above about 180. Every machine reads the replicated thrust each frame, so it follows the spool time and late joiners see it spin. Its angle isn't synced, and it skips turning while unseen. Positive thrust turns +Z towards -Y, so blades are modelled to push water backwards that way.
 
@@ -154,7 +154,7 @@ Links (`FRafVehicleLink`, in the vehicle's `Parts` component) connect a remote c
 2. Add a part component, for example **Raf Thruster**, and make it the root. Rotate parts so their X axis points the way they act.
 3. Under it, add:
    - the meshes players see and stand on, with the `VehiclePassenger` preset
-   - a **Raf Part Switch**, with its prompts. A part without one needs `Is On` ticked; a thruster also needs `Default Throttle` 0, or it pushes whenever no link drives it
+   - a **Raf Part Switch**, with its prompts. A part without one needs `Is On` ticked
    - for a thruster, optionally a **Raf Propeller** with the propeller's axis on its X axis
    - optionally an **Arrow** component along the part's X axis, so the editor shows which way the part acts. Arrows are hidden in game and have no collision.
 4. Set the part's tunables: `Max Health` and `Is On`, and for thrusters `Max Thrust`, `Spool Time`, `Can Reverse` and `Default Throttle`.

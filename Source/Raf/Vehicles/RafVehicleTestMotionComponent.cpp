@@ -21,16 +21,6 @@ void URafVehicleTestMotionComponent::TickComponent(float DeltaTime, ELevelTick T
 		return;
 	}
 
-	// the righting depends only on the current rotation, so every machine applies it and clients' hulls turn
-	// upright as the server's does instead of waiting for corrections
-	if (UprightStrength > 0.0f)
-	{
-		FVector Axis;
-		double Angle;
-		FQuat::FindBetweenNormals(Body->GetUpVector(), FVector::UpVector).ToAxisAndAngle(Axis, Angle);
-		Body->AddTorqueInRadians(Axis * Angle * UprightStrength, NAME_None, true);
-	}
-
 	// the drift and delayed gravity follow the time since play started, which differs between machines, so only
 	// the server runs them and clients follow through replicated movement
 	if (!Owner->HasAuthority())

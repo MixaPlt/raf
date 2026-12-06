@@ -13,6 +13,7 @@ class URafLadderComponent;
 class URafToggleInteractableComponent;
 class URafVehicleSeatComponent;
 class URafVehicleTestMotionComponent;
+class URafVehicleUprightComponent;
 
 /**
  *  Ready-to-place test vehicle: a closed room with a sliding door at the back, floating like a
@@ -31,6 +32,10 @@ class ARafGreyboxVehicle : public ARafVehicle
 	/** Moves the vehicle around for testing */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafVehicleTestMotionComponent> TestMotion;
+
+	/** Keeps the vehicle level, so a test run doesn't end upside down */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafVehicleUprightComponent> Upright;
 
 	/** Lights the room, which is closed apart from the doorway */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))

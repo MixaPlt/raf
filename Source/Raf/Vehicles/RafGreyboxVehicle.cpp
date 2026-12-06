@@ -4,6 +4,7 @@
 #include "RafToggleInteractableComponent.h"
 #include "RafVehicleSeatComponent.h"
 #include "RafVehicleTestMotionComponent.h"
+#include "RafVehicleUprightComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -153,9 +154,8 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	AirVolumeBox->SetGenerateOverlapEvents(false);
 	AirVolumeBox->SetCanEverAffectNavigation(false);
 
-	// move it around, and keep it level so a test run doesn't end upside down
 	TestMotion = CreateDefaultSubobject<URafVehicleTestMotionComponent>(TEXT("TestMotion"));
-	TestMotion->UprightStrength = 2.0f;
+	Upright = CreateDefaultSubobject<URafVehicleUprightComponent>(TEXT("Upright"));
 }
 
 void ARafGreyboxVehicle::OnConstruction(const FTransform& Transform)

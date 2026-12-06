@@ -12,7 +12,7 @@ class UDamageType;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FRafPartHealthChangedSignature, float, Health, float, MaxHealth);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRafPartSwitchedSignature, bool, bIsOn);
 
-/** One input of a vehicle part. Links drive it; with nothing linked, it reads its default. */
+/** One input of a vehicle part. Links drive it; with nothing linked, it reads its default, and a broken link reads 0. */
 struct FRafVehiclePartInput
 {
 	/** Name that links use, for example Throttle */

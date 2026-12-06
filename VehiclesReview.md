@@ -1,21 +1,36 @@
 # Vehicles system review (2026-12-06)
 
-Scope: `Source/Raf/Vehicles`, `Source/Raf/VehicleParts`, the riding and seat code in `RafCharacterMovementComponent` and `RafCharacter`, and how Save, World and Interaction use vehicles. Key claims checked against the UE 5.8 engine source. No code changed.
+Scope: `Source/Raf/Vehicles`, `Source/Raf/VehicleParts`, the riding and seat code in `RafCharacterMovementComponent` and `RafCharacter`, and how Save, World and Interaction use vehicles. Key claims checked against the UE 5.8 engine source.
+
+## Status
+
+Fixes landed in [MixaPlt/raf#45](https://github.com/MixaPlt/raf/pull/45) (squash-merged as `0057628`), all tested in two-player PIE:
+
+| Point | Status |
+|---|---|
+| 1. Overlap queries | Fixed: the vehicle and its attachments turn overlap events off at BeginPlay. |
+| 2. Parts looked up every tick | Fixed: parts and resolved links are cached until `MarkPartsDirty`. |
+| 3. Self-righting | Fixed: `URafVehicleUprightComponent`. |
+| 4. Broken links | Fixed: they read 0, and `DefaultThrottle` defaults to 0. |
+| 5–6 | Open, decided (see Decisions). |
+| 7. Movement component split | Open. |
+| 8. Docs | Partly fixed: the two stale README lines. Moving per-vehicle details into their own docs is open. |
+| Small cleanups | Fixed: all four. `GetNetTag` had nine copies, now one `RafMachineTag` in `Raf.h`. |
 
 ## Fix before scaling
 
-### 1. Moving vehicles run overlap queries every frame, on every machine
+### 1. Moving vehicles run overlap queries every frame, on every machine (fixed)
 
 When physics moves the hull, the engine updates overlaps for every component attached under it, attachments included. Each component that has collision and Generate Overlap Events (on by default for meshes and boxes) runs one scene query per collision shape. Nothing aboard needs overlap events: air volumes are found by object queries and interactables by traces.
 
 - The greybox's 10 collidable pieces and its ladder volume all have it on ([RafGreyboxVehicle.cpp:187](Source/Raf/Vehicles/RafGreyboxVehicle.cpp:187)).
 - If the second sub's Shell has it on, that's 57 queries a frame for its 57 convex hulls alone.
-- **Fix:** turn it off for vehicle and attachment components in `OnConstruction`, where navigation is already turned off ([RafVehicle.cpp:60](Source/Raf/Vehicles/RafVehicle.cpp:60)). Once no component under the hull has it on, the engine skips the whole update.
+- **Fix:** turn it off for vehicle and attachment components. Done at BeginPlay rather than in `OnConstruction`, since placed actors don't rerun construction outside the editor. Once no component under the hull has it on, the engine skips the whole update.
 - Also keep collision in few meshes, as the research sub's Shell does. Every collidable component moves its physics body each frame too.
 
 Engine path: `FPhysScene_Chaos` sync → `MoveComponent` → `UPrimitiveComponent::UpdateOverlapsImpl`, which visits all attach children; `FBodyInstance::OverlapMulti` queries once per shape.
 
-### 2. Parts, controls and links are looked up again every tick
+### 2. Parts, controls and links are looked up again every tick (fixed)
 
 [RafVehiclePartsComponent.cpp:129](Source/Raf/VehicleParts/RafVehiclePartsComponent.cpp:129)
 
@@ -58,13 +73,13 @@ Engine path: `FPhysScene_Chaos` sync → `MoveComponent` → `UPrimitiveComponen
 
 [RafCharacterMovementComponent.cpp](Source/Raf/RafCharacterMovementComponent.cpp) is 898 lines of riding, seats, climbing and water, outside all four systems' folders. Split it into one .cpp per system, each in its system's folder: same class, same behaviour, and each rules file's paths match its code.
 
-### 8. The docs will grow with every vehicle
+### 8. The docs will grow with every vehicle (stale lines fixed)
 
 - [README.md:154](Source/Raf/Vehicles/README.md:154) says `Up` drives nothing and the sub has no vertical thrusters, against the component tree above it, the rules file and Testing.
 - The Files table's greybox row leaves out its two ducted thrusters.
 - About a fifth of the README describes individual subs, and so does a 264-word bullet in the always-loaded rules file ([Vehicles.md:24](.claude/rules/Vehicles.md:24)). Move them to one doc per vehicle, as `VehicleStyle.md` already is.
 
-## Small cleanups
+## Small cleanups (fixed)
 
 - `URafVehicleSeatUserComponent` ticks on every machine while its character is seated, but only the owner sends input ([RafVehicleSeatUserComponent.cpp:95](Source/Raf/Vehicles/RafVehicleSeatUserComponent.cpp:95)). Tick only where locally controlled.
 - `URafVehiclePassengerComponent` ticks for every character on every machine to fire `OnVehicleChanged` ([RafVehiclePassengerComponent.cpp:29](Source/Raf/Vehicles/RafVehiclePassengerComponent.cpp:29)); nothing in C++ or the assets listens to it yet.
@@ -86,11 +101,11 @@ The crewmate gap the rules file already lists is still the first riding fix befo
 
 ## Not verified
 
-Unreal MCP wasn't connected, so which Blueprint components have Generate Overlap Events on is unchecked (asset scans show some overrides, not which). Nothing was profiled: costs come from engine source, not measurements.
+Unreal MCP wasn't connected during the review, so which Blueprint components had Generate Overlap Events on was unchecked; the fix turns it off for all of them anyway. Nothing was profiled: costs come from engine source, not measurements.
 
-## Decisions for the user
+## Decisions (the user's calls, 2026-12-06)
 
-1. **Self-righting (3):** a property on the vehicle, its own component, or a part that can break, like ballast?
-2. **Broken links (4):** should an input with a broken link read 0? Should `DefaultThrottle` default to 0?
-3. **Seats (5):** should sitting be predicted, so it's instant?
-4. **Visibility (6):** how far away should players see other vehicles?
+1. **Self-righting (3):** its own component, which vehicles opt into. The three subs' tuned values move to it.
+2. **Broken links (4):** an input with a broken link reads 0, and `DefaultThrottle` defaults to 0. Check every vehicle for thrusters that rely on the old default of 1 first.
+3. **Seats (5):** predicted like ladders, with seat input inside the moves at full strength for forward and turn together. After the split (7).
+4. **Visibility (6):** vehicles keep the 150 m range. Riders stay relevant while their vehicle is, and attachments update less often.

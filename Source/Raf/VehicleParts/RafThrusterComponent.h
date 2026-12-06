@@ -42,7 +42,7 @@ public:
 
 	/** Throttle while no link drives the Throttle input */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Thruster|Unlinked Inputs", meta=(ClampMin="-1", ClampMax="1"))
-	float DefaultThrottle = 1.0f;
+	float DefaultThrottle = 0.0f;
 
 	/** Returns the current thrust as a fraction of MaxThrust, negative while pushing backwards */
 	UFUNCTION(BlueprintPure, Category="Thruster")
