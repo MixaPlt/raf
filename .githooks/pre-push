@@ -1,0 +1,23 @@
+#!/bin/sh
+# This repo is public; assets live in the private submodules. Refuse commits
+# that hold Content/ or SourceArt/ as folders, before Git LFS uploads anything.
+# Turn on once per clone: git config core.hooksPath .githooks
+remote="$1"
+input=$(cat)
+zero=0000000000000000000000000000000000000000
+
+for tip in $(printf '%s\n' "$input" | awk '{print $2}'); do
+	[ "$tip" = "$zero" ] && continue
+	for commit in $(git rev-list "$tip" --not --remotes="$remote"); do
+		for dir in Content SourceArt; do
+			if [ "$(git cat-file -t "$commit:$dir" 2>/dev/null)" = tree ]; then
+				echo "pre-push: commit $commit holds $dir/ as files. Assets go to the private submodules, not to this repo." >&2
+				exit 1
+			fi
+		done
+	done
+done
+
+if command -v git-lfs >/dev/null 2>&1 && [ -n "$input" ]; then
+	printf '%s\n' "$input" | git lfs pre-push "$@"
+fi
