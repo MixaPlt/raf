@@ -1,11 +1,11 @@
 ---
 name: raf-headless
-description: Checking Raf's runtime behaviour without the editor window or PIE - a temporary probe command run headless with -ExecCmds, a headless listen server and client pair for replication and prediction, and headless runs while an editor is open. Use when a change needs a runtime check you can run yourself. Every run still needs the user's OK (AGENTS.md).
+description: Checking Raf's runtime behaviour without the editor window or PIE - a temporary probe command run headless with -ExecCmds, a headless listen server and client pair for replication and prediction, and headless runs while an editor is open. Use when a change needs a runtime check you can run yourself.
 ---
 
 # Headless runs in Raf
 
-The game runs headless from the editor binary and quits when its commands are done. `Source/Raf/World/Generation.md`'s "Without opening the editor" has the command line, and your `DevMachines/` file the paths. Ask the user before each run: AGENTS.md's rule on starting the editor covers these.
+The game runs headless from the editor binary and quits when its commands are done. `Source/Raf/World/Generation.md`'s "Without opening the editor" has the command line, and your `DevMachines/` file the paths.
 
 ## Running
 

@@ -57,7 +57,6 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 ## Building and testing
 
 - **Your machine:** before building, checking for the editor or reading the log, read your OS's file in `DevMachines/` (only that one), and update it when the machine's setup changes.
-- **Starting the editor needs the user's OK** in this conversation: the editor itself, `-game` runs and headless runs alike. Building is fine.
 - **Engine source** is in the installed engine's `Engine/Source`. Read it to confirm APIs: 5.8 deprecated several.
 - **Which build:** check whether the editor is open.
   - Closed: build `RafEditor`. Never while the editor runs: it can't take new classes or layout changes, and the build may hot-reload into it.
