@@ -203,7 +203,7 @@ Give each submarine segment and each room an air volume:
 
 In a level with a world generator, a segment or room without one is full of water.
 
-A megastructure module (`Source/Raf/World/README.md`) carries its own air volume, under its root. Its shapes reach its connection holes, so the air of two joined modules touches.
+A megastructure module (`Source/Raf/World/Megastructures.md`) carries its own air volume, under its root. Its shapes reach its connection holes, so the air of two joined modules touches.
 
 Flooding will rely on these rules, so they hold from the first volume:
 1. **One air volume per space that doors can close off:** each submarine segment and each room, not one for a whole submarine. A volume will have one water level.

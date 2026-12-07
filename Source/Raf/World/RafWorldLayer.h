@@ -44,7 +44,7 @@ struct FRafLayerStats
  *  settings and earlier layers, so it comes out the same whichever machine or thread builds it, in whatever order, and
  *  it never changes once built. The stages of a layer are the ordered steps that build one piece. A layer keeps its
  *  pieces in a TRafLayerCache, built on demand by whatever needs them. The tools see every layer through this
- *  interface (raf.World.Layers, raf.World.Verify). See the World README's "Plan: generation by layers".
+ *  interface (raf.World.Layers, raf.World.Verify). See Generation.md.
  */
 class IRafWorldLayer
 {

@@ -9,6 +9,6 @@ The Mac Raf is developed on, a laptop. AGENTS.md's build rules ("Which build") u
 - **Is the editor open?** It is if `pgrep -fl UnrealEditor` shows an `UnrealEditor` process without `-game` in its command line (ignore `UnrealEditorServices` and build tools).
 - **Editor log:** `~/Library/Logs/Unreal Engine/RafEditor/Raf.log`. The project's `Saved/Logs` doesn't exist here.
 - **No Live Coding:** Unreal Build Tool enables it only on 64-bit Windows, so a C++ change reaches the editor, and so PIE, only through the editor build. Building `RafEditor` while an editor of this engine runs hot-reloads into it, which isn't safe, so the editor must be closed first.
-- **Headless terrain checks:** the World README's "Without opening the editor" has the command.
+- **Headless terrain checks:** `Source/Raf/World/Generation.md`'s "Without opening the editor" has the command.
 - **Log noise:** `LogAudioMixerAudioUnit: Warning: Error querying Sample Rate` at every PIE start comes from CoreAudio, not Raf.
 - **It's a laptop.** It sleeps when the lid closes, which kills builds, workflows and subagents mid-run, so keep long runs short and ask the user to keep the lid open. Its Low Power energy mode slows PIE's terrain building 5-15x and makes timings noisy, so check `pmset -g custom` before comparing performance.

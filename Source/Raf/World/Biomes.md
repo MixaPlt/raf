@@ -1,6 +1,6 @@
 # Biomes
 
-The ocean's biomes: depth zones that hold everywhere, biomes that two world maps pick within each zone, biomes of their own in caves, and the surfaces that cover the seafloor. They're part of the world's generation (`README.md`, Layers): the recipe holds them and the terrain field hands them out, as it does the ground. Every machine works them out from the world seed and the biome library, so nothing about them replicates. These are the user's design decisions:
+The ocean's biomes: depth zones that hold everywhere, biomes that two world maps pick within each zone, biomes of their own in caves, and the surfaces that cover the seafloor. They're part of the world's generation (`Generation.md`, Layers): the recipe holds them and the terrain field hands them out, as it does the ground. Every machine works them out from the world seed and the biome library, so nothing about them replicates. These are the user's design decisions:
 - the world is underwater, and biomes change with depth as well as across the world
 - depth zones (shallows, twilight, midnight and abyss, for example) hold everywhere, and within a zone horizontal maps pick one of its biomes
 - caves have biomes of their own
