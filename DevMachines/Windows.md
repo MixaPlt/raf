@@ -9,4 +9,4 @@ The Windows PC Raf is developed on. AGENTS.md's build rules ("Which build") use 
 - **Is the editor open?** It is if `Get-Process UnrealEditor -ErrorAction SilentlyContinue` returns anything.
 - **Editor log:** `Saved/Logs/Raf.log` in the project.
 - **Live Coding** is available. While the editor runs with it on, it blocks the editor build.
-- **Headless terrain checks:** `UnrealEditor.exe` in `Engine\Binaries\Win64` takes the arguments in the World README's "Without opening the editor".
+- **Headless terrain checks:** `UnrealEditor.exe` in `Engine\Binaries\Win64` takes the arguments in `Source/Raf/World/Generation.md`'s "Without opening the editor".

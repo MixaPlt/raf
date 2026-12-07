@@ -1,6 +1,6 @@
 # Megastructure grid (design)
 
-A design for the grid that modular megastructures' modules stand on, and for how a module describes its connection points. All of Building it is built. It extends `ARafModularMegastructure` and `ARafMegastructureModule` (README, Megastructures), whose **Layout** was a list of free transforms. Generation, which will read this data, is out of scope for now (the user's call, 2026-12-05). Generated structures are megastructures, not "buildings": players will build by hand later, and that name is theirs (the user's call, 2026-12-05).
+A design for the grid that modular megastructures' modules stand on, and for how a module describes its connection points. All of Building it is built. It extends `ARafModularMegastructure` and `ARafMegastructureModule` (`Megastructures.md`), whose **Layout** was a list of free transforms. Generation, which will read this data, is out of scope for now (the user's call, 2026-12-05). Generated structures are megastructures, not "buildings": players will build by hand later, and that name is theirs (the user's call, 2026-12-05).
 
 The user's answers are under Decided. Sources are listed at the end.
 

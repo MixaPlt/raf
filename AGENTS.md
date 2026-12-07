@@ -6,15 +6,15 @@ Raf is a co-op game about underwater research: players crew a physics-driven sub
 
 ## Working rules
 
-- **Plan first.** Before adding a class or touching more than one header/source pair, list the files, the behavior that must stay the same, and how you'll verify it. Change only what the task needs: no drive-by renames, reformatting or refactors.
+- **Plan first.** Before adding a class or touching more than one header/source pair, list the files, the behavior that must stay the same, and how you'll verify it. Change only what the task needs: no drive-by renames, reformatting or refactors, and no features, debug tooling or polish the task didn't ask for.
 - **Keep it simple.** Take the simplest solution that works, and don't overthink. Write comments, docs, commit messages and replies laconically: short sentences, only what the reader needs, no notes about edge cases of behavior that works.
-- **Design is the user's call.** Ask about anything players would notice that the task leaves open (feel, tuning, controls, what a feature does); choose implementation details yourself and say what you chose. Decisions recorded as the user's call in rules files and READMEs stand until the user changes them.
+- **Design is the user's call.** Ask about anything players would notice that the task leaves open (feel, tuning, controls, what a feature does); choose implementation details yourself and say what you chose. Decisions recorded as the user's call in rules files and READMEs stand until the user changes them. Check the user's suggestions too: say what one costs or breaks before applying it.
 - **Tunables are properties:** `EditAnywhere` `UPROPERTY`s with `Units` and `ClampMin`, not literals.
 - **Reflected names are an API:** assets refer by name to `UCLASS`, `USTRUCT`, `UENUM`, `UPROPERTY`, `UFUNCTION`, default subobject and `BindWidget` names, and to Blueprint members; so do saves (see Save). Rename or remove one only when asked, then add a `[CoreRedirects]` entry where one applies and list the assets to re-save.
 - **New C++ defaults don't reach overrides:** Blueprints, placed actors and saved worlds keep their values. Name the ones to check.
 - **Hands off** engine files and the generated `Binaries/`, `Intermediate/`, `Saved/` and `DerivedDataCache/`; reading them is fine. Assets change only through Unreal MCP.
 - **Three repos.** This one is public and holds the code. `Content/` and `SourceArt/` are private submodules (`raf-content`, `raf-sourceart`) in Git LFS, without branches or PRs: commit assets inside the submodule, push to its `master`, then move the pointer in your code PR (`git update-index --cacheinfo 160000,<commit>,Content` works where the submodule isn't checked out). Never add assets to this repo: `.githooks/pre-push` refuses them.
-- **Docs change with the code:** the system's README and rules file (its `paths` included) in the same change; this file only for a new system or a general rule.
+- **Docs change with the code:** the system's README and rules file (its `paths` included) in the same change; this file only for a new system or a general rule. Rules for a tool few sessions use go in that tool's skill.
 - **Worktrees.** Each session works in its own git worktree under `.claude/worktrees/`. The main checkout is the open editor's, so never switch branches or reset there. Unreal MCP and PIE act on it, not on your worktree, so `Content/` changes are committed there. A new worktree's `Content/` and `SourceArt/` are empty: `Scripts/worktree-assets.sh` fills them from the main checkout when you need them (a C++ build doesn't). Never use a bare `git stash` (every worktree shares one stash list), and commit only your own changes.
 
 ## Code layout
@@ -23,7 +23,7 @@ Raf is a co-op game about underwater research: players crew a physics-driven sub
 - **Flat includes** (`#include "RafVehicle.h"`): add every new folder to `PublicIncludePaths` in `Raf.Build.cs`.
 - **Naming:** `Raf` after the engine prefix (`ARafVehicle`, `IRafInteractable`), and file names without the prefix (`RafVehicle.h`). Console variables and commands are `raf.<System>.<Name>`; tools for several systems go in `raf.Debug`.
 - **Features are components** (`URafVehiclePassengerComponent`, `URafInteractorComponent`), not more code in `ARafCharacter`.
-- **Comments:** a `/** */` on every `UPROPERTY` and `UFUNCTION` (the editor's tooltip); inline comments say why.
+- **Comments:** a `/** */` on every `UPROPERTY` and `UFUNCTION` (the editor's tooltip); inline comments say why. Don't rework existing comments in passing: tell the user about a wrong one.
 - **Logging** goes to `LogRaf` (`Raf.h`): log rejected and unexpected cases. Lines every machine writes start with `RafMachineTag` (`[host]` or `[client]`). A new system gets a `raf.<System>.Debug` variable for debug drawing. List every console variable and command in `Source/Raf/ConsoleCommands.md`.
 - **Input:** `ARafCharacter` binds Enhanced Input actions to public `Do*` functions (`DoMove`, `DoInteract`…), so touch UI can call them too. An action that must work without the pawn's input, like `DoGameMenu`, binds on `ARafPlayerController`.
 
