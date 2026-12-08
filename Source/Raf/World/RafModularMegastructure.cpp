@@ -13,12 +13,6 @@
 
 namespace
 {
-	// the socket on a cell's face, if any
-	const FRafMegastructureSocket* FindSocket(const TArray<FRafMegastructureSocket>& Sockets, const FIntVector& Cell, ERafGridFace Face)
-	{
-		return Sockets.FindByPredicate([&](const FRafMegastructureSocket& Socket) { return Socket.Cell == Cell && Socket.Face == Face; });
-	}
-
 	FString GetFaceName(ERafGridFace Face)
 	{
 		return StaticEnum<ERafGridFace>()->GetNameStringByValue(static_cast<int64>(Face));
@@ -28,13 +22,81 @@ namespace
 	// of the face: named from the cell on the face's negative side.
 	FName MakeInsertMountName(FIntVector Cell, ERafGridFace Face)
 	{
-		if (Face == ERafGridFace::NegX || Face == ERafGridFace::NegY || Face == ERafGridFace::Down)
+		if (!RafMegastructureGrid::IsPositiveFace(Face))
 		{
 			Cell += RafMegastructureGrid::GetFaceOffset(Face);
 			Face = RafMegastructureGrid::GetOppositeFace(Face);
 		}
 		return *FString::Printf(TEXT("Insert_%d_%d_%d_%s"), Cell.X, Cell.Y, Cell.Z, *GetFaceName(Face));
 	}
+
+	// the type of a face's socket, or null where there's none
+	const URafMegastructureSocketType* GetSocketType(const FRafPlacedLayout::FSocket& Socket)
+	{
+		return Socket.Module != INDEX_NONE ? Socket.Socket.Type.Get() : nullptr;
+	}
+}
+
+FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement>& Layout, const TArray<FRafMegastructureInsertPlacement>& Inserts)
+{
+	using namespace RafMegastructureGrid;
+
+	for (int32 Index = 0; Index < Layout.Num(); ++Index)
+	{
+		const FRafMegastructureModulePlacement& Placement = Layout[Index];
+		const ARafMegastructureModule* const Module = Placement.ModuleClass ? Placement.ModuleClass->GetDefaultObject<ARafMegastructureModule>() : nullptr;
+		if (!Module)
+		{
+			continue;
+		}
+		++ModuleCount;
+		for (const FIntVector& Offset : Module->GetFootprint())
+		{
+			ModuleByCell.FindOrAdd(Placement.Cell + TurnCell(Offset, Placement.Turns), Index);
+		}
+		for (const FRafMegastructureSocket& Socket : Module->GetSockets())
+		{
+			const FRafMegastructureSocket Placed = PlaceSocket(Socket, Placement.Cell, Placement.Turns);
+			FSocket& Entry = Faces.FindOrAdd(GetFaceKey(Placed.Cell, Placed.Face)).Sockets[IsPositiveFace(Placed.Face) ? 0 : 1];
+			if (Entry.Module == INDEX_NONE)
+			{
+				Entry.Socket = Placed;
+				Entry.Module = Index;
+			}
+		}
+	}
+
+	for (int32 Index = 0; Index < Inserts.Num(); ++Index)
+	{
+		const FRafMegastructureInsertPlacement& Placement = Inserts[Index];
+		if (!Placement.InsertClass)
+		{
+			continue;
+		}
+		FFace& Face = Faces.FindOrAdd(GetFaceKey(Placement.Cell, Placement.Face));
+		if (Face.InsertIndex == INDEX_NONE)
+		{
+			Face.InsertIndex = Index;
+			Face.Insert = Placement.InsertClass->GetDefaultObject<ARafMegastructureInsert>();
+			++InsertCount;
+		}
+	}
+}
+
+const FRafMegastructureSocket* FRafPlacedLayout::FFace::GetSocket(ERafGridFace Face) const
+{
+	const FSocket& Entry = Sockets[RafMegastructureGrid::IsPositiveFace(Face) ? 0 : 1];
+	return Entry.Module != INDEX_NONE ? &Entry.Socket : nullptr;
+}
+
+bool FRafPlacedLayout::FFace::IsConnected() const
+{
+	return Sockets[0].Module != INDEX_NONE && Sockets[1].Module != INDEX_NONE && RafMegastructureGrid::Connect(Sockets[0].Socket, Sockets[1].Socket, Insert);
+}
+
+bool FRafPlacedLayout::FFace::InsertFits() const
+{
+	return Insert && Insert->Fits(GetSocketType(Sockets[0]), GetSocketType(Sockets[1]));
 }
 
 void ARafModularMegastructure::BeginPlay()
@@ -76,6 +138,7 @@ void ARafModularMegastructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ARafModularMegastructure::SpawnModules()
 {
+	TSet<FName> MountNames;
 	for (int32 Index = 0; Index < Layout.Num(); ++Index)
 	{
 		const FRafMegastructureModulePlacement& Placement = Layout[Index];
@@ -85,10 +148,17 @@ void ARafModularMegastructure::SpawnModules()
 			continue;
 		}
 
-		// A mount of its own, since the megastructure's saved state names a module's after its mount. It replicates,
-		// so clients have it to attach the module to. It stays at the root, so the module's place relative to it is
-		// its place on the megastructure's grid.
-		USceneComponent* const Mount = NewObject<USceneComponent>(this, *FString::Printf(TEXT("Module_%d"), Index));
+		// A mount of its own, named after the module's origin cell, since the megastructure's saved state names a
+		// module's after its mount. It replicates, so clients have it to attach the module to. It stays at the root, so
+		// the module's place relative to it is its place on the megastructure's grid.
+		const FName MountName = *FString::Printf(TEXT("Module_%d_%d_%d"), Placement.Cell.X, Placement.Cell.Y, Placement.Cell.Z);
+		if (MountNames.Contains(MountName))
+		{
+			UE_LOG(LogRaf, Warning, TEXT("%s: module %d of its layout has its origin on the same cell as an earlier one, so it's left out."), *GetName(), Index);
+			continue;
+		}
+		MountNames.Add(MountName);
+		USceneComponent* const Mount = NewObject<USceneComponent>(this, MountName);
 		Mount->SetupAttachment(Root);
 		Mount->SetIsReplicated(true);
 		Mount->RegisterComponent();
@@ -112,47 +182,44 @@ void ARafModularMegastructure::SpawnInserts()
 {
 	using namespace RafMegastructureGrid;
 
-	const TArray<FRafMegastructureSocket> Sockets = GatherSockets();
-	TSet<FName> MountNames;
+	const FRafPlacedLayout Placed = PlaceLayout();
 	for (int32 Index = 0; Index < Inserts.Num(); ++Index)
 	{
 		const FRafMegastructureInsertPlacement& Placement = Inserts[Index];
-		const ARafMegastructureInsert* const Insert = Placement.InsertClass ? Placement.InsertClass->GetDefaultObject<ARafMegastructureInsert>() : nullptr;
-		if (!Insert)
+		if (!Placement.InsertClass)
 		{
 			UE_LOG(LogRaf, Warning, TEXT("%s: insert %d has no class, so it's left out."), *GetName(), Index);
 			continue;
 		}
 
-		FIntVector Cell = Placement.Cell;
-		ERafGridFace Face = Placement.Face;
-		const FRafMegastructureSocket* Near = FindSocket(Sockets, Cell, Face);
-		const FRafMegastructureSocket* Far = FindSocket(Sockets, Cell + GetFaceOffset(Face), GetOppositeFace(Face));
-		if (!Insert->Fits(Near ? Near->Type.Get() : nullptr, Far ? Far->Type.Get() : nullptr))
-		{
-			UE_LOG(LogRaf, Warning, TEXT("%s: insert %d, %s, doesn't fit the sockets on face %s of cell %s, so it's left out."),
-				*GetName(), Index, *GetNameSafe(Placement.InsertClass), *GetFaceName(Face), *Cell.ToString());
-			continue;
-		}
-		const FName MountName = MakeInsertMountName(Cell, Face);
-		if (MountNames.Contains(MountName))
+		// the layout placed every insert with a class, the first on each face
+		const FRafPlacedLayout::FFace& PlacedFace = Placed.Faces.FindChecked(GetFaceKey(Placement.Cell, Placement.Face));
+		if (PlacedFace.InsertIndex != Index)
 		{
 			UE_LOG(LogRaf, Warning, TEXT("%s: insert %d stands on the same face as an earlier one, so it's left out."), *GetName(), Index);
 			continue;
 		}
-		MountNames.Add(MountName);
+		if (!PlacedFace.InsertFits())
+		{
+			UE_LOG(LogRaf, Warning, TEXT("%s: insert %d, %s, doesn't fit the sockets on face %s of cell %s, so it's left out."),
+				*GetName(), Index, *GetNameSafe(Placement.InsertClass), *GetFaceName(Placement.Face), *Placement.Cell.ToString());
+			continue;
+		}
 
 		// an adapter stands with its Type on its back, whichever side the layout names
-		if (Insert->IsAdapter() && Near->Type != Insert->GetType())
+		FIntVector Cell = Placement.Cell;
+		ERafGridFace Face = Placement.Face;
+		if (PlacedFace.Insert->IsAdapter() && PlacedFace.GetSocket(Face)->Type != PlacedFace.Insert->GetType())
 		{
 			Cell += GetFaceOffset(Face);
 			Face = GetOppositeFace(Face);
-			Swap(Near, Far);
 		}
+		const FRafMegastructureSocket* const Near = PlacedFace.GetSocket(Face);
+		const FRafMegastructureSocket* const Far = PlacedFace.GetSocket(GetOppositeFace(Face));
 
 		// A mount of its own, named after the face, so its saved state stays with the face when the list is reordered.
 		// It replicates and stays at the root, as a module's does.
-		USceneComponent* const Mount = NewObject<USceneComponent>(this, MountName);
+		USceneComponent* const Mount = NewObject<USceneComponent>(this, MakeInsertMountName(Placement.Cell, Placement.Face));
 		Mount->SetupAttachment(Root);
 		Mount->SetIsReplicated(true);
 		Mount->RegisterComponent();
@@ -172,31 +239,15 @@ void ARafModularMegastructure::SpawnInserts()
 	}
 }
 
-TArray<FRafMegastructureSocket> ARafModularMegastructure::GatherSockets() const
-{
-	TArray<FRafMegastructureSocket> Sockets;
-	for (const FRafMegastructureModulePlacement& Placement : Layout)
-	{
-		if (const ARafMegastructureModule* const Module = Placement.ModuleClass ? Placement.ModuleClass->GetDefaultObject<ARafMegastructureModule>() : nullptr)
-		{
-			for (const FRafMegastructureSocket& Socket : Module->GetSockets())
-			{
-				Sockets.Add(RafMegastructureGrid::PlaceSocket(Socket, Placement.Cell, Placement.Turns));
-			}
-		}
-	}
-	return Sockets;
-}
-
 #if WITH_EDITOR
 EDataValidationResult ARafModularMegastructure::IsDataValid(FDataValidationContext& Context) const
 {
-	const uint32 ErrorsBefore = Context.GetNumErrors();
+	using namespace RafMegastructureGrid;
 
-	// every module's cells and sockets, in the megastructure's cells
-	TMap<FIntVector, int32> ModuleByCell;
-	TArray<FRafMegastructureSocket> Sockets;
-	TArray<int32> SocketModules;
+	const uint32 ErrorsBefore = Context.GetNumErrors();
+	const FRafPlacedLayout Placed = PlaceLayout();
+
+	// a cell an earlier module fills is that one's
 	for (int32 Index = 0; Index < Layout.Num(); ++Index)
 	{
 		const FRafMegastructureModulePlacement& Placement = Layout[Index];
@@ -208,78 +259,55 @@ EDataValidationResult ARafModularMegastructure::IsDataValid(FDataValidationConte
 		}
 		for (const FIntVector& Offset : Module->GetFootprint())
 		{
-			const FIntVector Cell = Placement.Cell + RafMegastructureGrid::TurnCell(Offset, Placement.Turns);
-			if (const int32* const Other = ModuleByCell.Find(Cell))
+			const FIntVector Cell = Placement.Cell + TurnCell(Offset, Placement.Turns);
+			const int32 Other = Placed.ModuleByCell.FindChecked(Cell);
+			if (Other != Index)
 			{
-				Context.AddError(FText::Format(LOCTEXT("SharedCell", "Modules {0} and {1} of the layout both fill cell {2}."), *Other, Index, FText::FromString(Cell.ToString())));
+				Context.AddError(FText::Format(LOCTEXT("SharedCell", "Modules {0} and {1} of the layout both fill cell {2}."), Other, Index, FText::FromString(Cell.ToString())));
 			}
-			else
-			{
-				ModuleByCell.Add(Cell, Index);
-			}
-		}
-		for (const FRafMegastructureSocket& Socket : Module->GetSockets())
-		{
-			Sockets.Add(RafMegastructureGrid::PlaceSocket(Socket, Placement.Cell, Placement.Turns));
-			SocketModules.Add(Index);
 		}
 	}
 
 	// raf.World.GoToMegastructure lands players on the megastructure's origin
-	if (Layout.Num() > 0 && !ModuleByCell.Contains(FIntVector::ZeroValue))
+	if (Layout.Num() > 0 && !Placed.ModuleByCell.Contains(FIntVector::ZeroValue))
 	{
 		Context.AddError(LOCTEXT("NoOriginModule", "No module of the layout fills cell (0,0,0), the megastructure's origin."));
 	}
 
 	// each insert on a face of its own, with sockets of its types
-	TMap<FName, int32> InsertByFace;
 	for (int32 Index = 0; Index < Inserts.Num(); ++Index)
 	{
 		const FRafMegastructureInsertPlacement& Placement = Inserts[Index];
-		const ARafMegastructureInsert* const Insert = Placement.InsertClass ? Placement.InsertClass->GetDefaultObject<ARafMegastructureInsert>() : nullptr;
-		if (!Insert)
+		if (!Placement.InsertClass)
 		{
 			Context.AddError(FText::Format(LOCTEXT("NoInsertClass", "Insert {0} has no class."), Index));
 			continue;
 		}
 		const FText Where = FText::Format(LOCTEXT("InsertFace", "face {0} of cell {1}"), FText::FromString(GetFaceName(Placement.Face)), FText::FromString(Placement.Cell.ToString()));
-		const FName Face = MakeInsertMountName(Placement.Cell, Placement.Face);
-		if (const int32* const Other = InsertByFace.Find(Face))
+		const FRafPlacedLayout::FFace& PlacedFace = Placed.Faces.FindChecked(GetFaceKey(Placement.Cell, Placement.Face));
+		if (PlacedFace.InsertIndex != Index)
 		{
-			Context.AddError(FText::Format(LOCTEXT("SharedFace", "Inserts {0} and {1} both stand on {2}."), *Other, Index, Where));
-			continue;
+			Context.AddError(FText::Format(LOCTEXT("SharedFace", "Inserts {0} and {1} both stand on {2}."), PlacedFace.InsertIndex, Index, Where));
 		}
-		InsertByFace.Add(Face, Index);
-
-		const FRafMegastructureSocket* const Near = FindSocket(Sockets, Placement.Cell, Placement.Face);
-		const FRafMegastructureSocket* const Far = FindSocket(Sockets, Placement.Cell + RafMegastructureGrid::GetFaceOffset(Placement.Face), RafMegastructureGrid::GetOppositeFace(Placement.Face));
-		if (!Near && !Far)
+		else if (!PlacedFace.GetSocket(Placement.Face) && !PlacedFace.GetSocket(GetOppositeFace(Placement.Face)))
 		{
 			Context.AddError(FText::Format(LOCTEXT("InsertNoSocket", "Insert {0} stands on {1}, where no module has a socket."), Index, Where));
 		}
-		else if (!Insert->Fits(Near ? Near->Type.Get() : nullptr, Far ? Far->Type.Get() : nullptr))
+		else if (!PlacedFace.InsertFits())
 		{
 			Context.AddError(FText::Format(LOCTEXT("InsertMismatch", "Insert {0}, {1}, doesn't fit the sockets on {2}: their types aren't its own."),
 				Index, FText::FromString(Placement.InsertClass->GetName()), Where));
 		}
 	}
 
-	// each pair that meets is found once, from its first socket
-	for (int32 A = 0; A < Sockets.Num(); ++A)
+	// sockets that meet, once per face
+	for (const TPair<FIntVector, FRafPlacedLayout::FFace>& Pair : Placed.Faces)
 	{
-		for (int32 B = A + 1; B < Sockets.Num(); ++B)
+		const FRafPlacedLayout::FFace& PlacedFace = Pair.Value;
+		if (PlacedFace.Sockets[0].Module != INDEX_NONE && PlacedFace.Sockets[1].Module != INDEX_NONE && !PlacedFace.IsConnected())
 		{
-			if (!RafMegastructureGrid::Meet(Sockets[A], Sockets[B]))
-			{
-				continue;
-			}
-			const int32* const InsertIndex = InsertByFace.Find(MakeInsertMountName(Sockets[A].Cell, Sockets[A].Face));
-			const ARafMegastructureInsert* const Insert = InsertIndex ? Inserts[*InsertIndex].InsertClass->GetDefaultObject<ARafMegastructureInsert>() : nullptr;
-			if (!RafMegastructureGrid::Connect(Sockets[A], Sockets[B], Insert))
-			{
-				Context.AddWarning(FText::Format(LOCTEXT("NoConnection", "Sockets of modules {0} and {1} meet at cell {2} but don't connect: their types or sides differ, and no adapter joins them."),
-					SocketModules[A], SocketModules[B], FText::FromString(Sockets[A].Cell.ToString())));
-			}
+			Context.AddWarning(FText::Format(LOCTEXT("NoConnection", "Sockets of modules {0} and {1} meet at cell {2} but don't connect: their types or sides differ, and no adapter joins them."),
+				PlacedFace.Sockets[0].Module, PlacedFace.Sockets[1].Module, FText::FromString(PlacedFace.Sockets[0].Socket.Cell.ToString())));
 		}
 	}
 

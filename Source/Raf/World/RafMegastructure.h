@@ -2,35 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "RafSaveTypes.h"
 #include "RafMegastructure.generated.h"
 
-/**
- *  What players changed in one region's megastructure, kept by the world generator and saved with the world: the
- *  state the world save keeps for an actor, apart from its transform, which the megastructure plan decides
- */
-USTRUCT()
-struct FRafMegastructureState
-{
-	GENERATED_BODY()
+class ARafMegastructure;
 
-	/** The region of the megastructure plan the megastructure stands in, which identifies it (see FRafMegastructures) */
-	UPROPERTY(SaveGame)
-	FIntVector Region = FIntVector::ZeroValue;
-
-	/** The megastructure's own SaveGame fields, written by URafWorldSaveGame::WriteFields */
-	UPROPERTY(SaveGame)
-	TArray<uint8> Fields;
-
-	/**
-	 *  The SaveGame fields of its components and of the actors attached to it, such as containers, switches or
-	 *  creatures, those with a Raf Save of their own included, but not pawns that players control, by key: a
-	 *  component's name, an attached actor's mount, and that actor's components after it (Mount.Component). Only actors
-	 *  the megastructure's class makes again, each on a mount of its own, get theirs back.
-	 */
-	UPROPERTY(SaveGame)
-	TArray<FRafSavedObject> Objects;
-};
+/** Broadcast on the server when a megastructure reports a change to its state */
+DECLARE_MULTICAST_DELEGATE_OneParam(FRafMegastructureStateChanged, ARafMegastructure& /* Megastructure */);
 
 /**
  *  A megastructure in the caves. The world generator spawns one on the server where the megastructure plan
@@ -41,10 +18,11 @@ struct FRafMegastructureState
  *  actor's apart from its transform: the SaveGame fields of the megastructure, of its components and of the actors
  *  attached to it, such as containers or switches (ARafWorldGenerator::StoreMegastructureState). It brings that up to
  *  date whenever the world is saved, saves it with the world, and hands it back to the megastructure it spawns for
- *  the region, right after it begins play (ReadState). A world brings back every megastructure it has spawned when it
- *  loads, so what players left inside has a floor, and always gets the generator's current class, standing where the
- *  plan puts it. A subclass builds the structure, and may call NotifyStateChanged on the server to send a change to
- *  clients at once. The first is ARafGreyboxRoom.
+ *  the region, right after it begins play (URafSaveSubsystem::ReadActorState). A world brings back every megastructure
+ *  it has spawned when it loads, so what players left inside has a floor, and always gets the generator's current
+ *  class, standing where the plan puts it. A subclass builds the structure, and may call NotifyStateChanged on the
+ *  server to send a change to clients at once and to whoever keeps its state (OnStateChanged). The first is
+ *  ARafGreyboxRoom.
  *
  *  A placeable subclass (ARafModularMegastructure) can also stand in a level by hand, outside the plan. The generator
  *  doesn't know that one: its class has a Raf Save, and the world save keeps its state like any placed actor's.
@@ -71,26 +49,17 @@ public:
 	/** Returns whether the world generator spawned it for the megastructure plan, on the server */
 	bool IsPlanned() const { return bPlanned; }
 
-	/** Sets OutState to its state as the world save keeps an actor's, apart from its transform, under its region */
-	void WriteState(FRafMegastructureState& OutState);
-
-	/**
-	 *  Restores State's fields into it, its components and the actors attached to it, then runs IRafSaveable's
-	 *  OnRafLoaded on it and on each restored object, and broadcasts OnLoaded on the Raf Saves of the restored attached
-	 *  actors that have one, as the world save does for the actors it restores (URafSaveSubsystem::ReadActorState). The
-	 *  world generator calls it on the server right after FinishSpawning, once BeginPlay has set the defaults and
-	 *  attached actors exist, in the same frame, so the state replicates with the spawn.
-	 */
-	void ReadState(const FRafMegastructureState& State);
-
 	/** Replicates the region */
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Broadcast on the server by NotifyStateChanged. The world generator binds it for the megastructures it spawns, to keep their state at once. */
+	FRafMegastructureStateChanged OnStateChanged;
 
 protected:
 
 	/**
 	 *  On the server, for a megastructure the generator spawned: has the world save leave it and what's attached to it to
-	 *  the generator (URafSaveSubsystem::RegisterSavedByOther), and checks that it fits the pocket the plan carved for it
+	 *  the generator (URafSaveSubsystem::RegisterSavedByOther)
 	 */
 	virtual void BeginPlay() override;
 
@@ -98,8 +67,8 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/**
-	 *  On the server, sends a change to clients at once and, for a megastructure the generator spawned, has the generator
-	 *  keep its state now; the generator also brings every megastructure's state up to date whenever the world is saved
+	 *  On the server, sends a change to clients at once and broadcasts OnStateChanged; the generator also brings every
+	 *  megastructure's state up to date whenever the world is saved
 	 */
 	void NotifyStateChanged();
 
@@ -113,6 +82,6 @@ private:
 	UPROPERTY(VisibleInstanceOnly, Replicated, Category="Megastructure")
 	FIntVector Region = FIntVector::ZeroValue;
 
-	/** Whether the world generator spawned it for the plan (SetRegion), on the server; only those report their state */
+	/** Whether the world generator spawned it for the plan (SetRegion), on the server; the world save leaves those to the generator */
 	bool bPlanned = false;
 };

@@ -1,7 +1,5 @@
 #include "RafMegastructure.h"
-#include "Raf.h"
 #include "RafSaveSubsystem.h"
-#include "RafWorldGenerator.h"
 #include "Components/SceneComponent.h"
 #include "Net/UnrealNetwork.h"
 
@@ -28,17 +26,6 @@ void ARafMegastructure::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME_CONDITION(ARafMegastructure, Region, COND_InitialOnly);
 }
 
-void ARafMegastructure::WriteState(FRafMegastructureState& OutState)
-{
-	OutState.Region = Region;
-	URafSaveSubsystem::WriteActorState(*this, OutState.Fields, OutState.Objects);
-}
-
-void ARafMegastructure::ReadState(const FRafMegastructureState& State)
-{
-	URafSaveSubsystem::ReadActorState(*this, State.Fields, State.Objects);
-}
-
 void ARafMegastructure::BeginPlay()
 {
 	Super::BeginPlay();
@@ -54,19 +41,6 @@ void ARafMegastructure::BeginPlay()
 	if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this))
 	{
 		SaveSubsystem->RegisterSavedByOther(*this);
-	}
-
-	// it should stand where the plan puts a room, so say when it doesn't
-	const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(GetWorld());
-	const TSharedPtr<const FRafTerrainField> Field = Generator ? Generator->GetTerrainField() : nullptr;
-	if (!Field.IsValid())
-	{
-		return;
-	}
-	const TSharedRef<const FRafMegastructures::FRegion> Plan = Field->GetCaves().GetMegastructures().GetRegion(Region);
-	if (!Plan->HasRoom())
-	{
-		UE_LOG(LogRaf, Warning, TEXT("%s stands in megastructure region (%d, %d, %d), which the plan gives no room."), *GetName(), Region.X, Region.Y, Region.Z);
 	}
 }
 
@@ -86,9 +60,6 @@ void ARafMegastructure::NotifyStateChanged()
 	{
 		return;
 	}
-	if (ARafWorldGenerator* const Generator = bPlanned ? ARafWorldGenerator::Find(GetWorld()) : nullptr)
-	{
-		Generator->StoreMegastructureState(*this);
-	}
+	OnStateChanged.Broadcast(*this);
 	ForceNetUpdate();
 }

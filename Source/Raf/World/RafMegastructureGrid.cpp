@@ -56,6 +56,17 @@ FIntVector RafMegastructureGrid::GetFaceOffset(ERafGridFace Face)
 	}
 }
 
+bool RafMegastructureGrid::IsPositiveFace(ERafGridFace Face)
+{
+	return Face == ERafGridFace::PosX || Face == ERafGridFace::PosY || Face == ERafGridFace::Up;
+}
+
+FIntVector RafMegastructureGrid::GetFaceKey(const FIntVector& Cell, ERafGridFace Face)
+{
+	// the face's center in half cells, which the cells on both sides share
+	return Cell * 2 + GetFaceOffset(Face);
+}
+
 ERafGridFace RafMegastructureGrid::TurnFace(ERafGridFace Face, int32 Turns)
 {
 	if (!IsWallFace(Face))
@@ -96,11 +107,15 @@ bool RafMegastructureGrid::Meet(const FRafMegastructureSocket& A, const FRafMega
 	return B.Cell == A.Cell + GetFaceOffset(A.Face) && B.Face == GetOppositeFace(A.Face);
 }
 
-FVector RafMegastructureGrid::GetFaceCenter(const FIntVector& Cell, ERafGridFace Face)
+FVector RafMegastructureGrid::GetCellCenter(const FIntVector& Cell)
 {
 	// a cell reaches from FloorHeight under its floor to the next cell's, so its center is over its floor
-	const FIntVector CellCenter = Cell * CellSize + FIntVector(0, 0, CellSize / 2 - FloorHeight);
-	return FVector(CellCenter + GetFaceOffset(Face) * (CellSize / 2));
+	return FVector(Cell * CellSize + FIntVector(0, 0, CellSize / 2 - FloorHeight));
+}
+
+FVector RafMegastructureGrid::GetFaceCenter(const FIntVector& Cell, ERafGridFace Face)
+{
+	return GetCellCenter(Cell) + FVector(GetFaceOffset(Face) * (CellSize / 2));
 }
 
 FTransform RafMegastructureGrid::MakeFaceTransform(const FIntVector& Cell, ERafGridFace Face, ERafGridFace Side)

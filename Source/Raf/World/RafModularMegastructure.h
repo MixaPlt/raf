@@ -47,12 +47,65 @@ struct FRafMegastructureInsertPlacement
 };
 
 /**
+ *  A modular megastructure's Layout and Inserts placed on its grid, worked out once for spawning, the layout check and
+ *  the debug view: the module that fills each cell, and the sockets and insert on each face. Entries without a class
+ *  are left out, and where two modules fill one cell, or two inserts stand on one face, the first in its list wins.
+ */
+struct FRafPlacedLayout
+{
+	/** A module's socket in the megastructure's cells */
+	struct FSocket
+	{
+		/** The socket, moved and turned with its module */
+		FRafMegastructureSocket Socket;
+
+		/** Its module's index in the layout; INDEX_NONE where there's no socket */
+		int32 Module = INDEX_NONE;
+	};
+
+	/** What a face between two cells holds */
+	struct FFace
+	{
+		/** Its sockets: the one on the cell whose PosX, PosY or Up face it is, then the one on the cell across */
+		FSocket Sockets[2];
+
+		/** The insert standing on it, by its index in Inserts; INDEX_NONE for none */
+		int32 InsertIndex = INDEX_NONE;
+
+		/** That insert's class defaults */
+		const ARafMegastructureInsert* Insert = nullptr;
+
+		/** Returns the socket on the cell whose face Face it is, or null */
+		const FRafMegastructureSocket* GetSocket(ERafGridFace Face) const;
+
+		/** Returns whether it has a socket on both sides and they connect, through its insert if any (RafMegastructureGrid::Connect) */
+		bool IsConnected() const;
+
+		/** Returns whether its insert fits the sockets on its two sides */
+		bool InsertFits() const;
+	};
+
+	/** Places Layout and Inserts on the grid */
+	FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement>& Layout, const TArray<FRafMegastructureInsertPlacement>& Inserts);
+
+	/** The module filling each cell, by its index in the layout */
+	TMap<FIntVector, int32> ModuleByCell;
+
+	/** Each face with a socket or an insert, by RafMegastructureGrid::GetFaceKey */
+	TMap<FIntVector, FFace> Faces;
+
+	/** How many modules and inserts it placed */
+	int32 ModuleCount = 0;
+	int32 InsertCount = 0;
+};
+
+/**
  *  A megastructure built from modules (ARafMegastructureModule). Its Layout lists them, each on a cell of the
  *  megastructure's grid (MegastructureGrid.md); a Blueprint sets it by hand until generation fills it.
  *
- *  The server spawns the modules when it begins play, each attached to a mount of its own, Module_<index>, so the
- *  megastructure's saved state keeps each module's under that name, and then its Inserts, each on a mount named after
- *  its face. They replicate, so clients and late joiners get them without knowing the layout.
+ *  The server spawns the modules when it begins play, each attached to a mount of its own named after its origin cell,
+ *  Module_<x>_<y>_<z>, so the megastructure's saved state keeps each module's under that name, and then its Inserts,
+ *  each on a mount named after its face. They replicate, so clients and late joiners get them with their state.
  */
 UCLASS(Abstract)
 class ARafModularMegastructure : public ARafMegastructure
@@ -61,6 +114,9 @@ class ARafModularMegastructure : public ARafMegastructure
 
 public:
 
+	/** Returns its Layout and Inserts placed on its grid. Every machine has them: they're the Blueprint's, or the level's for a copy placed by hand. */
+	FRafPlacedLayout PlaceLayout() const { return FRafPlacedLayout(Layout, Inserts); }
+
 #if WITH_EDITOR
 	/** Reports modules that share a cell or leave cell (0,0,0) empty and inserts that don't fit their face, and warns of sockets that meet without connecting, when the Blueprint is saved */
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
@@ -68,7 +124,7 @@ public:
 
 protected:
 
-	/** The modules it is built from. A module's index names its saved state, so reordering the list loses that. */
+	/** The modules it is built from. A module's origin cell names its saved state, so moving a module loses that. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructure")
 	TArray<FRafMegastructureModulePlacement> Layout;
 
@@ -89,9 +145,6 @@ private:
 
 	/** Spawns each insert that fits its face on a mount named after the face */
 	void SpawnInserts();
-
-	/** Returns the layout's sockets in the megastructure's cells */
-	TArray<FRafMegastructureSocket> GatherSockets() const;
 
 	/** The modules the server spawned */
 	UPROPERTY(Transient)

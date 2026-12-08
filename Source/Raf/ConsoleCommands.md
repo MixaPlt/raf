@@ -44,7 +44,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.World.DebugCaves` | Variable | Any | Draws points just inside the cave walls around the local player. |
 | `raf.World.DebugCaveGraph` | Variable | Any | Draws the exact cave graph around the local player, where the caves look it up (1) or bent back into the world (2). |
 | `raf.World.DebugMegastructures` | Variable | Any | Draws the pockets the megastructure plan carves for rooms around the local player. |
-| `raf.World.DebugMegastructureGrid` | Variable | Any | Draws the megastructure modules this machine has on their grid, with their sockets and inserts. |
+| `raf.World.DebugMegastructureGrid` | Variable | Any | Draws each modular megastructure's layout on its grid, with its sockets and inserts. |
 | `raf.World.DebugBiomes` | Variable | Local player | Shows the depth, zone, biomes and surfaces at the view. |
 | `raf.World.BiomeView <0-4>` | Variable | Any | Paints the terrain with surfaces, or debug colors per surface, biome, zone or cave. |
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
@@ -257,7 +257,7 @@ Draws the pockets the megastructure plan carves for rooms (see `Source/Raf/World
 
 ### `raf.World.DebugMegastructureGrid` (0/1)
 
-Draws the megastructure modules this machine has on their grid (`Source/Raf/World/MegastructureGrid.md`), through walls: each cell as a blue box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it's open, with a line toward a shaft's side and a yellow circle inside where an insert stands on the face. A line on screen counts the modules, the inserts and how many sockets connect. A module placed in a level by hand is drawn on a grid of its own.
+Draws each modular megastructure's layout on its grid (`Source/Raf/World/MegastructureGrid.md`), through walls: each cell as a blue box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it's open, with a line toward a shaft's side and a yellow circle inside where the layout puts an insert on the face. Every machine has the layouts, so a line on screen counts how many of their modules and inserts this machine has, and how many sockets connect.
 
 ### `raf.World.DebugBiomes` (0/1)
 
@@ -342,11 +342,11 @@ raf.Debug.ExecOn 0 raf.World.GoToMegastructure 1
 ### `raf.World.TestMegastructureState`
 
 Host only, in a game that has begun play, such as PIE. Checks that a megastructure's state comes back the way the world generator saves it (see `Source/Raf/World/Megastructures.md`):
-- It spawns two of Megastructure Class far above the seafloor and attaches one to the other, as a container would be. It also attaches a plain pawn to the outer one on a mount of its own, as a creature might be, and gives the attached room and the pawn a Raf Save of their own.
-- It turns every toggle in both rooms on and the pawn's Can Be Damaged off, writes their state as the generator does, and puts it through a SaveGame archive. It checks that the world save leaves the attached ones to the outer one once that is registered as saved by another.
+- It spawns two of Megastructure Class far above the seafloor, or without one, two of the first modular megastructure in the level (`BP_TestOutpost` in `Lvl_WorldGenTest`), or else two greybox rooms. It attaches one to the other, as a container would be. It also attaches a plain pawn to the outer one on a mount of its own, as a creature might be, and gives the attached one and the pawn a Raf Save of their own.
+- It turns every toggle in both on, their modules' and inserts' included, and the pawn's Can Be Damaged off, writes their state as the generator does, and puts it through a SaveGame archive. It checks that the world save leaves the attached ones to the outer one once that is registered as saved by another.
 - It destroys them, spawns and attaches them again, and reads the state back. Every toggle must be on again, with its load hook having moved what it's attached to (the greybox room's door). The pawn's field must be back, and both Raf Saves must have broadcast On Loaded once.
 
-Its line lists the objects saved by key, such as `DoorToggle`, `Root.DoorToggle` for the attached room's, and `TestPawnMount` for the pawn. It removes them after. They're outside the megastructure plan, so the generator neither saves nor counts them.
+Its line lists the objects saved by key, such as `DoorToggle`, `Root.DoorToggle` for the attached room's, and `TestPawnMount` for the pawn, or for the outpost `Module_-1_0_0.DoorToggle` (the airlock's door) and `Insert_0_2_0_PosY.DoorToggle` (the square door). It removes them after. They're outside the megastructure plan, so the generator neither saves nor counts them.
 
 ```
 raf.Debug.ExecOn 0 raf.World.TestMegastructureState
