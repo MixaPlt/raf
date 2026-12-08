@@ -37,6 +37,7 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 ### Files and units
 
 - **Files** belong in this repository, in `SourceArt/<System>/` at its root: one `SM_<Name>.blend` per model, with one `SM_` object and FBX per mesh beside it (`SM_<Name>.fbx`, `SM_<Name>_Rotor.fbx`). Git LFS takes both. Never under `Content/`: the editor imports new files there by itself. They go on the branch that gets the Unreal assets made from them (AGENTS.md's Worktrees); list them for the user to commit. The scripts below are in `SourceArt/Tools/`, each with its usage at the top.
+- **Keep your tools there too:** on a long modelling task, a check or render script you'll run again goes in `SourceArt/Tools/`, with its usage at the top, not in the scratchpad, which a context reset or a reboot loses.
 - **Scale:** model in metres at real size with the scene's unit scale at 1.0, and keep the FBX exporter's default scale: 1 m arrives as 100 cm.
 - **Axes:** Blender's +X arrives as Unreal's +X (forward) and +Y as -Y, so face a mesh's front along +X.
 - **Pivot:** Blender's world origin becomes the mesh's pivot, since Unreal bakes object transforms into the mesh.
@@ -44,8 +45,9 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 ### Building
 
 - **From a concept sheet,** measure each view in pixels and scale it to a real size, checked against a character (its capsule is 70 cm across and 180 cm tall) and the space the mesh goes in.
+- **From a reference mesh,** such as a generated `.glb`: the raf-remodel skill.
 - **Script a model built from shapes:** keep the script in the `.blend` as a text block, `build_<model>.py`, so a later session changes numbers and rebuilds instead of reshaping by hand. `SM_ResearchSub_Seat.blend`'s `build_seat.py` is the example.
-- **Vehicles and their parts** follow `Source/Raf/Vehicles/VehicleStyle.md`: paths, metal sheets, screws along the paths, colours.
+- **Style:** every model follows `Source/Raf/ModelStyle.md`; vehicles and their parts also follow `Source/Raf/Vehicles/VehicleStyle.md`: paths, metal sheets, screws along the paths, colours.
 - **Rounded hard-surface parts:** a 2D curve outline, filled and extruded, with Bevel Depth for the rounded edges; holes are more outlines in the same curve. Keep three points of an outline off one straight line, and the straight pieces between rounded corners longer than about a millimetre: the fill makes slivers there.
 - **Normals:** Unreal draws only the front of a face, and Blender's viewport shows both, so an inside-out part looks fine until import. Reverse the faces of a part mirrored in a script; the check finds closed parts that are inside out, and the render sheet hides back faces too. An open part, such as a raised plate with no back, passes the check while facing inward and then draws as a tray sunk into the surface: orient open parts in the script, and compare each one's area-weighted normal with the outward direction.
 - **Megastructure modules** are the hull with its own detail, plus handrails (the user's call, 2026-12-06): no props inside the room, nothing between the hull's faces, and hatch collars as short stubs reaching the cell face. Read a generated reference for its form and hull detail only, and ask before adding anything that stands inside.
@@ -53,7 +55,7 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
   - Call `f.normal_update()` on faces whose vertices a matrix moved before `bmesh.ops.bevel`, which goes by the old normals: after a 180° turn it bevels outward and leaves the box inside out.
   - Loop over `list(coll.all_objects)` when the loop adds or removes meshes: a live loop stops early without an error.
   - EXACT booleans crack or flip faces where edges of one part lie on the other's vertex lines or faces. Turn a lathe half a segment off a cutter's lines, keep a walkable floor as a separate plate over a hull floor sunk 5 cm, and check for non-manifold edges after each boolean.
-- **Moving parts** (rotor, hatch, lever) turn about their pivot: put the axis or hinge at the origin, and keep the model's other meshes on that origin so they sit at zero offset in the Blueprint. A part modelled in place instead sets its collection's Instance Offset on the axis, and the export makes that the pivot (`SM_ResearchOutpost_AirlockExit_Door`); the Blueprint puts the component there.
+- **Moving parts** (rotor, hatch, lever) turn about their pivot: put the axis or hinge at the origin, and keep the model's other meshes on that origin so they sit at zero offset in the Blueprint. A part modelled in place instead sets its collection's Instance Offset on the axis, and the export makes that the pivot (`SM_ResearchOutpost_AirlockExit_Door`); the Blueprint puts the component there. `swing_check.py` turns such a part about that pivot and lists what it hits.
 - **Collision:** convex hulls named `UCX_SM_<Name>_00`, `_01`… in the same export become simple collision. Vehicle hulls need it (Vehicles rules), and so do attachment meshes, which players stand on: character movement sweeps against simple collision. Whether a moving part blocks players is the user's call. Build a hull from a few points, such as an outline's control points, and delete what `bmesh.ops.convex_hull` leaves over (`geom_interior`, `geom_unused`). For a mesh that uses complex collision as simple, a `SM_<Name>_Collision` collection linking only the parts that collide exports a material-less copy to set as its Complex Collision Mesh, so small details don't collide.
 
 ### Budget
@@ -69,7 +71,10 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 ### Review
 
 - **The user approves a mesh before it goes to Unreal** (the user's call, 2026-12-03): import nothing until they do.
+- **Check the parts** before showing them: `Blender -b <file.blend> --python SourceArt/Tools/check_model.py [-- <collection>]` finds inside-out and loose pieces, tube ends in the open, tubes coming out through a collar's or plate's wall, and a build script that no longer rebuilds the file unchanged.
 - **Show a render sheet** of the checked model: `Blender -b <file.blend> --python SourceArt/Tools/render_sheet.py -- <out.png> [<collection>…]`. Name the model's other collections (window, previews) to show it whole. Compare the sheet with the concept view by view, then send it with the size and triangle count. Against a reference mesh, also compare depth renders from the same orthographic cameras with the outlines overlaid: solid renders side by side hide a wrong profile.
+- **Close-ups** show joints the sheet is too small for: `render_closeups.py` (`ends` shoots both ends of every tube), and `sheet.sh` puts renders side by side with labels.
+- **Show a rough form first:** for a change the user judges by eye, such as a new shape, recess or seam, show a quick rough version, or two variants, before adding detail.
 
 ### Importing
 
