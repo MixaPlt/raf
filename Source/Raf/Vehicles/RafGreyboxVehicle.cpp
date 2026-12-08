@@ -2,6 +2,7 @@
 #include "RafAirVolumeComponent.h"
 #include "RafLadderComponent.h"
 #include "RafToggleInteractableComponent.h"
+#include "RafToggleMoverComponent.h"
 #include "RafVehicleSeatComponent.h"
 #include "RafVehicleTestMotionComponent.h"
 #include "RafVehicleUprightComponent.h"
@@ -64,8 +65,7 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	// Open, it lies against the inside of the right pillar
 	constexpr float DoorThickness = 10.0f;
 	const float DoorX = -Length * 0.5f + DoorThickness * 0.5f;
-	DoorClosedLocation = FVector(DoorX, 0.0f, 0.0f);
-	DoorOpenLocation = FVector(DoorX, DoorWidth, 0.0f);
+	const FVector DoorOpenLocation(DoorX, DoorWidth, 0.0f);
 	Door = AddPiece(TEXT("Door"), Cube, DoorOpenLocation, FVector(DoorThickness, DoorWidth, Height));
 
 	// players open and close it through the interaction system. It starts open, so players can walk in
@@ -74,6 +74,12 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	DoorToggle->PromptWhenOn = NSLOCTEXT("RafGreyboxVehicle", "CloseDoor", "close door");
 	DoorToggle->PromptWhenOff = NSLOCTEXT("RafGreyboxVehicle", "OpenDoor", "open door");
 	DoorToggle->SetIsOn(true);
+
+	DoorMover = CreateDefaultSubobject<URafToggleMoverComponent>(TEXT("DoorMover"));
+	FRafToggleMoverPart& DoorPart = DoorMover->Parts.AddDefaulted_GetRef();
+	DoorPart.Component = Door->GetFName();
+	DoorPart.ClosedLocation = FVector(DoorX, 0.0f, 0.0f);
+	DoorPart.OpenLocation = DoorOpenLocation;
 
 	// a solid shelf in the front left corner, with a ladder up its back face. Standing on it leaves 210 cm under the roof
 	constexpr float ShelfHeight = 150.0f;
@@ -162,26 +168,7 @@ void ARafGreyboxVehicle::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
-	UpdateDoor();
-}
-
-void ARafGreyboxVehicle::BeginPlay()
-{
-	Super::BeginPlay();
-
-	// the state replicates through the toggle, so every machine moves its own copy of the door
-	DoorToggle->OnToggled.AddDynamic(this, &ARafGreyboxVehicle::OnDoorToggled);
-	UpdateDoor();
-}
-
-void ARafGreyboxVehicle::OnDoorToggled(bool bIsOpen)
-{
-	UpdateDoor();
-}
-
-void ARafGreyboxVehicle::UpdateDoor()
-{
-	Door->SetRelativeLocation(DoorToggle->IsOn() ? DoorOpenLocation : DoorClosedLocation);
+	DoorMover->SnapToState();
 }
 
 UStaticMeshComponent* ARafGreyboxVehicle::AddPiece(FName Name, UStaticMesh* Cube, const FVector& Center, const FVector& Size)
