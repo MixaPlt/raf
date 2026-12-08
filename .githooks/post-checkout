@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fills Content/ and SourceArt/ in a new worktree: `git worktree add` runs this
+# hook with a null previous HEAD. A failure leaves them empty but never blocks
+# the worktree.
+[ "$1" = 0000000000000000000000000000000000000000 ] || exit 0
+
+if ! sh Scripts/worktree-assets.sh; then
+	echo "post-checkout: Content/ and SourceArt/ not filled. Run Scripts/worktree-assets.sh." >&2
+fi
+exit 0
