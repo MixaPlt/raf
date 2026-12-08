@@ -1,4 +1,24 @@
 #include "RafMegastructureGrid.h"
+#include "RafMegastructureInsert.h"
+
+namespace
+{
+	// the wall faces in the order a quarter turn of yaw takes them
+	constexpr ERafGridFace WallOrder[4] = { ERafGridFace::PosX, ERafGridFace::PosY, ERafGridFace::NegX, ERafGridFace::NegY };
+
+	// how many quarter turns take PosX to a wall face; none for Up and Down
+	int32 GetWallTurns(ERafGridFace Face)
+	{
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			if (WallOrder[Index] == Face)
+			{
+				return Index;
+			}
+		}
+		return 0;
+	}
+}
 
 bool URafMegastructureSocketType::AllowsFace(ERafGridFace Face) const
 {
@@ -43,14 +63,7 @@ ERafGridFace RafMegastructureGrid::TurnFace(ERafGridFace Face, int32 Turns)
 		return Face;
 	}
 
-	// the wall faces in the order a quarter turn of yaw takes them
-	static constexpr ERafGridFace Order[4] = { ERafGridFace::PosX, ERafGridFace::PosY, ERafGridFace::NegX, ERafGridFace::NegY };
-	int32 Index = 0;
-	while (Order[Index] != Face)
-	{
-		++Index;
-	}
-	return Order[(Index + Turns) & 3];
+	return WallOrder[(GetWallTurns(Face) + Turns) & 3];
 }
 
 FIntVector RafMegastructureGrid::TurnCell(const FIntVector& Cell, int32 Turns)
@@ -83,7 +96,29 @@ bool RafMegastructureGrid::Meet(const FRafMegastructureSocket& A, const FRafMega
 	return B.Cell == A.Cell + GetFaceOffset(A.Face) && B.Face == GetOppositeFace(A.Face);
 }
 
-bool RafMegastructureGrid::Connect(const FRafMegastructureSocket& A, const FRafMegastructureSocket& B)
+FVector RafMegastructureGrid::GetFaceCenter(const FIntVector& Cell, ERafGridFace Face)
 {
-	return Meet(A, B) && A.Type && A.Type == B.Type && (!A.Type->bHasSide || A.Side == B.Side);
+	// a cell reaches from FloorHeight under its floor to the next cell's, so its center is over its floor
+	const FIntVector CellCenter = Cell * CellSize + FIntVector(0, 0, CellSize / 2 - FloorHeight);
+	return FVector(CellCenter + GetFaceOffset(Face) * (CellSize / 2));
+}
+
+FTransform RafMegastructureGrid::MakeFaceTransform(const FIntVector& Cell, ERafGridFace Face, ERafGridFace Side)
+{
+	// nothing tilts: on a floor or ceiling, up stays up
+	const ERafGridFace Forward = IsWallFace(Face) ? Face : Side;
+	return FTransform(FRotator(0.0, GetWallTurns(Forward) * 90.0, 0.0), GetFaceCenter(Cell, Face));
+}
+
+bool RafMegastructureGrid::Connect(const FRafMegastructureSocket& A, const FRafMegastructureSocket& B, const ARafMegastructureInsert* Insert)
+{
+	if (!Meet(A, B) || !A.Type || !B.Type)
+	{
+		return false;
+	}
+	if (A.Type == B.Type)
+	{
+		return !A.Type->bHasSide || A.Side == B.Side;
+	}
+	return Insert && Insert->IsAdapter() && Insert->Fits(A.Type, B.Type);
 }

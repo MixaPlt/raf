@@ -44,7 +44,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | `raf.World.DebugCaves` | Variable | Any | Draws points just inside the cave walls around the local player. |
 | `raf.World.DebugCaveGraph` | Variable | Any | Draws the exact cave graph around the local player, where the caves look it up (1) or bent back into the world (2). |
 | `raf.World.DebugMegastructures` | Variable | Any | Draws the pockets the megastructure plan carves for rooms around the local player. |
-| `raf.World.DebugMegastructureGrid` | Variable | Any | Draws the megastructure modules this machine has on their grid, with their sockets. |
+| `raf.World.DebugMegastructureGrid` | Variable | Any | Draws the megastructure modules this machine has on their grid, with their sockets and inserts. |
 | `raf.World.DebugBiomes` | Variable | Local player | Shows the depth, zone, biomes and surfaces at the view. |
 | `raf.World.BiomeView <0-4>` | Variable | Any | Paints the terrain with surfaces, or debug colors per surface, biome, zone or cave. |
 | `raf.World.Seed <seed>` | Variable | Host | Seed for the next new world. |
@@ -257,7 +257,7 @@ Draws the pockets the megastructure plan carves for rooms (see `Source/Raf/World
 
 ### `raf.World.DebugMegastructureGrid` (0/1)
 
-Draws the megastructure modules this machine has on their grid (`Source/Raf/World/MegastructureGrid.md`), through walls: each cell as a blue box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it's open, with a line toward a shaft's side. A line on screen counts the modules and how many sockets connect. A module placed in a level by hand is drawn on a grid of its own.
+Draws the megastructure modules this machine has on their grid (`Source/Raf/World/MegastructureGrid.md`), through walls: each cell as a blue box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it's open, with a line toward a shaft's side and a yellow circle inside where an insert stands on the face. A line on screen counts the modules, the inserts and how many sockets connect. A module placed in a level by hand is drawn on a grid of its own.
 
 ### `raf.World.DebugBiomes` (0/1)
 
