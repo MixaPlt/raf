@@ -71,7 +71,7 @@ namespace RafWorldDebug
 	TAutoConsoleVariable<bool> CVarDebugMegastructureGrid(
 		TEXT("raf.World.DebugMegastructureGrid"),
 		false,
-		TEXT("Draws the megastructure modules this machine has on their grid, through walls: each cell as a box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it doesn't, with a line toward a shaft's side and a yellow circle inside it where an insert stands on the face. Lists the counts on screen."));
+		TEXT("Draws each modular megastructure's layout on its grid, through walls: each cell as a box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it doesn't, with a line toward a shaft's side and a yellow circle inside it where the layout puts an insert on the face. Lists on screen how many of the layouts' modules and inserts this machine has, and how many sockets connect."));
 
 	/** How far from the local player's view raf.World.DebugCaves draws the caves */
 	constexpr double CaveDebugRadius = 15000.0;
@@ -486,105 +486,80 @@ void FRafWorldDebugViews::DrawMegastructureGrid(const ARafWorldGenerator& Genera
 
 	const UWorld* const World = Generator.GetWorld();
 
-	// The modules by the grid they stand on: their megastructure's, or their own for one placed in a level by hand.
-	// Modules replicate their transforms, not their cells, so every machine reads each cell and turn back from them.
-	struct FPlacedModule
-	{
-		const ARafMegastructureModule* Module = nullptr;
-		FIntVector Cell = FIntVector::ZeroValue;
-		int32 Turns = 0;
-	};
-	TMap<const AActor*, TArray<FPlacedModule>> Grids;
+	// the modules and inserts this machine has, by the megastructure that owns them
+	TMap<const AActor*, int32> ModulesHere;
+	TMap<const AActor*, int32> InsertsHere;
 	for (TActorIterator<ARafMegastructureModule> It(World); It; ++It)
 	{
-		const AActor* const Megastructure = Cast<ARafModularMegastructure>(It->GetOwner());
-		const AActor* const GridActor = Megastructure ? Megastructure : *It;
-		const FTransform Relative = It->GetActorTransform().GetRelativeTransform(GridActor->GetActorTransform());
-		const FVector Cells = Relative.GetLocation() / CellSize;
-		FPlacedModule& Placed = Grids.FindOrAdd(GridActor).AddDefaulted_GetRef();
-		Placed.Module = *It;
-		Placed.Cell = FIntVector(FMath::RoundToInt32(Cells.X), FMath::RoundToInt32(Cells.Y), FMath::RoundToInt32(Cells.Z));
-		Placed.Turns = FMath::RoundToInt32(Relative.Rotator().Yaw / 90.0) & 3;
+		++ModulesHere.FindOrAdd(It->GetOwner());
 	}
-
-	// The inserts by their megastructure and the face they stand on, as their root's place on its grid in whole cm,
-	// which is the face's center
-	TMap<const AActor*, TMap<FIntVector, const ARafMegastructureInsert*>> InsertsByGrid;
-	int32 InsertCount = 0;
 	for (TActorIterator<ARafMegastructureInsert> It(World); It; ++It)
 	{
-		if (const AActor* const Megastructure = Cast<ARafModularMegastructure>(It->GetOwner()))
-		{
-			const FVector Relative = Megastructure->GetActorTransform().InverseTransformPosition(It->GetActorLocation());
-			InsertsByGrid.FindOrAdd(Megastructure).Add(FIntVector(FMath::RoundToInt32(Relative.X), FMath::RoundToInt32(Relative.Y), FMath::RoundToInt32(Relative.Z)), *It);
-			++InsertCount;
-		}
+		++InsertsHere.FindOrAdd(It->GetOwner());
 	}
 
+	// each megastructure's layout, which every machine has; how many of its modules and inserts are here shows what replicated
 	const double HalfCell = CellSize * 0.5;
 	int32 ModuleCount = 0;
+	int32 PlacedModuleCount = 0;
+	int32 InsertCount = 0;
+	int32 PlacedInsertCount = 0;
 	int32 SocketCount = 0;
 	int32 ConnectedCount = 0;
-	TArray<FRafMegastructureSocket> Sockets;
-	for (const TPair<const AActor*, TArray<FPlacedModule>>& Grid : Grids)
+	for (TActorIterator<ARafModularMegastructure> It(World); It; ++It)
 	{
-		const FTransform GridTransform = Grid.Key->GetActorTransform();
-		const TMap<FIntVector, const ARafMegastructureInsert*>* const GridInserts = InsertsByGrid.Find(Grid.Key);
+		const FRafPlacedLayout Placed = It->PlaceLayout();
+		const FTransform GridTransform = It->GetActorTransform();
+		ModuleCount += ModulesHere.FindRef(*It);
+		InsertCount += InsertsHere.FindRef(*It);
+		PlacedModuleCount += Placed.ModuleCount;
+		PlacedInsertCount += Placed.InsertCount;
 
-		// a cell reaches from under its floor, where its origin is, to the next floor up
-		const auto GetCellCenter = [&](const FIntVector& Cell)
+		for (const TPair<FIntVector, int32>& Cell : Placed.ModuleByCell)
 		{
-			return FVector(Cell) * CellSize + FVector(0.0, 0.0, HalfCell - FloorHeight);
-		};
-
-		Sockets.Reset();
-		for (const FPlacedModule& Placed : Grid.Value)
-		{
-			++ModuleCount;
-			for (const FIntVector& Offset : Placed.Module->GetFootprint())
-			{
-				const FVector Center = GetCellCenter(Placed.Cell + TurnCell(Offset, Placed.Turns));
-				DrawDebugBox(World, GridTransform.TransformPosition(Center), FVector(HalfCell), GridTransform.GetRotation(), FColor(90, 160, 255), false, -1.0f, SDPG_Foreground, 2.0f);
-			}
-			for (const FRafMegastructureSocket& Socket : Placed.Module->GetSockets())
-			{
-				Sockets.Add(PlaceSocket(Socket, Placed.Cell, Placed.Turns));
-			}
+			DrawDebugBox(World, GridTransform.TransformPosition(GetCellCenter(Cell.Key)), FVector(HalfCell), GridTransform.GetRotation(), FColor(90, 160, 255), false, -1.0f, SDPG_Foreground, 2.0f);
 		}
 
-		for (const FRafMegastructureSocket& Socket : Sockets)
+		for (const TPair<FIntVector, FRafPlacedLayout::FFace>& Pair : Placed.Faces)
 		{
-			const FVector FaceCenter = GetFaceCenter(Socket.Cell, Socket.Face);
-			const ARafMegastructureInsert* const* const FoundInsert = GridInserts ? GridInserts->Find(FIntVector(FMath::RoundToInt32(FaceCenter.X), FMath::RoundToInt32(FaceCenter.Y), FMath::RoundToInt32(FaceCenter.Z))) : nullptr;
-			const ARafMegastructureInsert* const Insert = FoundInsert ? *FoundInsert : nullptr;
-			const bool bConnected = Sockets.ContainsByPredicate([&](const FRafMegastructureSocket& Other) { return Connect(Socket, Other, Insert); });
-			++SocketCount;
-			ConnectedCount += bConnected ? 1 : 0;
+			const FRafPlacedLayout::FFace& Face = Pair.Value;
+			const bool bConnected = Face.IsConnected();
+			for (const FRafPlacedLayout::FSocket& Entry : Face.Sockets)
+			{
+				if (Entry.Module == INDEX_NONE)
+				{
+					continue;
+				}
+				const FRafMegastructureSocket& Socket = Entry.Socket;
+				++SocketCount;
+				ConnectedCount += bConnected ? 1 : 0;
 
-			// a circle on the face, a little inside the cell so two that meet both show
-			const FVector Normal(GetFaceOffset(Socket.Face));
-			const FVector Center = GetCellCenter(Socket.Cell) + Normal * (HalfCell - 5.0);
-			const FVector AxisA = IsWallFace(Socket.Face) ? FVector::UpVector : FVector::ForwardVector;
-			const FVector AxisB = FVector::CrossProduct(Normal, AxisA);
-			const FColor Color = bConnected ? FColor::Green : FColor::Red;
-			const FVector WorldCenter = GridTransform.TransformPosition(Center);
-			DrawDebugCircle(World, WorldCenter, 60.0, 24, Color, false, -1.0f, SDPG_Foreground, 3.0f,
-				GridTransform.TransformVectorNoScale(AxisA), GridTransform.TransformVectorNoScale(AxisB), false);
-			if (Insert)
-			{
-				DrawDebugCircle(World, WorldCenter, 40.0, 24, FColor::Yellow, false, -1.0f, SDPG_Foreground, 3.0f,
+				// a circle on the face, a little inside the cell so two that meet both show
+				const FVector Normal(GetFaceOffset(Socket.Face));
+				const FVector Center = GetCellCenter(Socket.Cell) + Normal * (HalfCell - 5.0);
+				const FVector AxisA = IsWallFace(Socket.Face) ? FVector::UpVector : FVector::ForwardVector;
+				const FVector AxisB = FVector::CrossProduct(Normal, AxisA);
+				const FColor Color = bConnected ? FColor::Green : FColor::Red;
+				const FVector WorldCenter = GridTransform.TransformPosition(Center);
+				DrawDebugCircle(World, WorldCenter, 60.0, 24, Color, false, -1.0f, SDPG_Foreground, 3.0f,
 					GridTransform.TransformVectorNoScale(AxisA), GridTransform.TransformVectorNoScale(AxisB), false);
-			}
-			if (Socket.Type && Socket.Type->bHasSide)
-			{
-				DrawDebugLine(World, WorldCenter, GridTransform.TransformPosition(Center + FVector(GetFaceOffset(Socket.Side)) * 100.0), Color, false, -1.0f, SDPG_Foreground, 3.0f);
+				if (Face.Insert)
+				{
+					DrawDebugCircle(World, WorldCenter, 40.0, 24, FColor::Yellow, false, -1.0f, SDPG_Foreground, 3.0f,
+						GridTransform.TransformVectorNoScale(AxisA), GridTransform.TransformVectorNoScale(AxisB), false);
+				}
+				if (Socket.Type && Socket.Type->bHasSide)
+				{
+					DrawDebugLine(World, WorldCenter, GridTransform.TransformPosition(Center + FVector(GetFaceOffset(Socket.Side)) * 100.0), Color, false, -1.0f, SDPG_Foreground, 3.0f);
+				}
 			}
 		}
 	}
 
 	if (GEngine)
 	{
-		const FString Message = FString::Printf(TEXT("%s megastructure grid: %d modules, %d inserts, %d of %d sockets connected"), RafMachineTag(World), ModuleCount, InsertCount, ConnectedCount, SocketCount);
+		const FString Message = FString::Printf(TEXT("%s megastructure grid: %d of %d modules and %d of %d inserts here, %d of %d sockets connected"),
+			RafMachineTag(World), ModuleCount, PlacedModuleCount, InsertCount, PlacedInsertCount, ConnectedCount, SocketCount);
 		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(Generator.GetUniqueID()) + 3, 0.0f, FColor::Green, Message);
 	}
 #endif
@@ -1886,14 +1861,15 @@ namespace RafWorldDebug
 
 	/**
 	 *  Checks that a megastructure's state comes back the way the world generator saves it: two megastructures of
-	 *  Megastructure Class, one attached to the other, and a pawn attached to the outer one on a mount of its own, with
-	 *  every toggle in both megastructures turned on and the pawn's Can Be Damaged turned off, written out
-	 *  (ARafMegastructure::WriteState), destroyed, spawned again, attached again and read back (ReadState). Every toggle
-	 *  must come back on, with its load hook run, which moves the greybox room's door, and the pawn's field must come
-	 *  back. The attached megastructure and the pawn have a Raf Save of their own, as a container and a creature would,
-	 *  so the state must take them in, the save must leave them to the outer one once that is registered as saved by
-	 *  another, and each Raf Save's OnLoaded must be broadcast once. The state goes through a SaveGame archive in
-	 *  between, as the world save writes it. Needs a game that has begun play.
+	 *  Megastructure Class, else of the first modular megastructure in the level, else the greybox room, one attached to
+	 *  the other, and a pawn attached to the outer one on a mount of its own, with every toggle in both megastructures and
+	 *  their modules and inserts turned on and the pawn's Can Be Damaged turned off, written out
+	 *  (URafSaveSubsystem::WriteActorState, as the generator writes it), destroyed, spawned again, attached again and read
+	 *  back (ReadActorState). Every toggle must come back on, with its load hook run, which moves the greybox room's door,
+	 *  and the pawn's field must come back. The attached megastructure and the pawn have a Raf Save of their own, as a
+	 *  container and a creature would, so the state must take them in, the save must leave them to the outer one once
+	 *  that is registered as saved by another, and each Raf Save's OnLoaded must be broadcast once. The state goes
+	 *  through a SaveGame archive in between, as the world save writes it. Needs a game that has begun play.
 	 */
 	void TestMegastructureState(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
@@ -1911,8 +1887,14 @@ namespace RafWorldDebug
 			Report(false, TEXT("it needs a game that has begun play, since load hooks run only there. Run it in PIE, with raf.Debug.ExecOn 0."));
 			return;
 		}
+		// Megastructure Class, else a modular megastructure placed in the level, whose modules and inserts hold its state
 		const ARafWorldGenerator* const Generator = ARafWorldGenerator::Find(World);
-		UClass* const Class = (Generator && Generator->MegastructureClass) ? Generator->MegastructureClass.Get() : ARafGreyboxRoom::StaticClass();
+		UClass* Class = (Generator && Generator->MegastructureClass) ? Generator->MegastructureClass.Get() : nullptr;
+		if (!Class)
+		{
+			const TActorIterator<ARafModularMegastructure> Placed(World);
+			Class = Placed ? Placed->GetClass() : ARafGreyboxRoom::StaticClass();
+		}
 
 		// far above the seafloor, where nothing else is; outside the plan, so they report nothing to the generator
 		const FVector Place(0.0, 0.0, 5000000.0);
@@ -1958,12 +1940,15 @@ namespace RafWorldDebug
 			}
 			return Set;
 		};
+		// the outer one's, and those of everything attached to it: the inner one, and both ones' modules and inserts
 		const auto GetToggles = [](const FTestSet& Set)
 		{
+			TArray<AActor*> Actors{ Set.Outer };
+			Set.Outer->GetAttachedActors(Actors, false, true);
 			TArray<URafToggleInteractableComponent*> Toggles;
-			for (ARafMegastructure* const Megastructure : { Set.Outer, Set.Inner })
+			for (const AActor* const Actor : Actors)
 			{
-				TInlineComponentArray<URafToggleInteractableComponent*> Found(Megastructure);
+				TInlineComponentArray<URafToggleInteractableComponent*> Found(Actor);
 				Toggles.Append(Found);
 			}
 			return Toggles;
@@ -2017,7 +2002,7 @@ namespace RafWorldDebug
 		// one of the pawn's own SaveGame fields, which starts on
 		First.Pawn->SetCanBeDamaged(false);
 		FRafMegastructureState Written;
-		First.Outer->WriteState(Written);
+		URafSaveSubsystem::WriteActorState(*First.Outer, Written.Fields, Written.Objects);
 
 		// registered as saved by another, as a planned megastructure is, the outer one takes the others' records away
 		bool bLeftToOuter = false;
@@ -2069,7 +2054,7 @@ namespace RafWorldDebug
 		USceneComponent* const PawnProbe = AddLoadedProbe(*Second.Pawn);
 		const bool bInnerProbeWasActive = InnerProbe && InnerProbe->IsActive();
 		const bool bPawnProbeWasActive = PawnProbe && PawnProbe->IsActive();
-		Second.Outer->ReadState(State);
+		URafSaveSubsystem::ReadActorState(*Second.Outer, State.Fields, State.Objects);
 		int32 NotOn = 0;
 		int32 NotMoved = 0;
 		for (int32 Index = 0; Index < After.Num(); ++Index)
@@ -2095,7 +2080,7 @@ namespace RafWorldDebug
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice TestMegastructureStateCommand(
 		TEXT("raf.World.TestMegastructureState"),
-		TEXT("raf.World.TestMegastructureState: host only. Checks that a megastructure's state comes back the way the world generator saves it: spawns two of Megastructure Class far above the seafloor, attaches one to the other and a plain pawn to the outer one, gives those two a Raf Save of their own, turns every toggle in both megastructures on and the pawn's Can Be Damaged off, writes their state, puts it through a SaveGame archive as the world save does, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again, its load hook moved what it's attached to (the greybox room's door), the pawn's field came back, and both Raf Saves broadcast On Loaded once. Then removes them. Needs a game that has begun play, such as PIE. They're outside the megastructure plan, so the generator neither saves nor counts them."),
+		TEXT("raf.World.TestMegastructureState: host only. Checks that a megastructure's state comes back the way the world generator saves it: spawns two of Megastructure Class, else of the first modular megastructure in the level, else the greybox room, far above the seafloor, attaches one to the other and a plain pawn to the outer one, gives those two a Raf Save of their own, turns every toggle in both megastructures and their modules and inserts on and the pawn's Can Be Damaged off, writes their state, puts it through a SaveGame archive as the world save does, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again, its load hook moved what it's attached to (the greybox room's door), the pawn's field came back, and both Raf Saves broadcast On Loaded once. Then removes them. Needs a game that has begun play, such as PIE. They're outside the megastructure plan, so the generator neither saves nor counts them."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&TestMegastructureState));
 }
 

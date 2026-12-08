@@ -87,6 +87,12 @@ namespace RafMegastructureGrid
 	/** Returns the cell offset to the neighbour across Face */
 	FIntVector GetFaceOffset(ERafGridFace Face);
 
+	/** Returns whether Face looks along its axis (PosX, PosY, Up) rather than back along it */
+	bool IsPositiveFace(ERafGridFace Face);
+
+	/** Returns a key for the face between a cell and its neighbour across Face, the same from either side */
+	FIntVector GetFaceKey(const FIntVector& Cell, ERafGridFace Face);
+
 	/** Returns Face after Turns quarter turns of yaw */
 	ERafGridFace TurnFace(ERafGridFace Face, int32 Turns);
 
@@ -101,6 +107,9 @@ namespace RafMegastructureGrid
 
 	/** Returns whether two sockets in the megastructure's cells face each other across one face */
 	bool Meet(const FRafMegastructureSocket& A, const FRafMegastructureSocket& B);
+
+	/** Returns the center of a cell in its megastructure */
+	FVector GetCellCenter(const FIntVector& Cell);
 
 	/** Returns the center of a cell's face in its megastructure, where an insert on that face stands */
 	FVector GetFaceCenter(const FIntVector& Cell, ERafGridFace Face);
