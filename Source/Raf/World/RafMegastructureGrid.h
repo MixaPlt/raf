@@ -4,6 +4,8 @@
 #include "Engine/DataAsset.h"
 #include "RafMegastructureGrid.generated.h"
 
+class ARafMegastructureInsert;
+
 /** A face of a cell of the megastructure grid. A quarter turn takes PosX to PosY, NegX, NegY and back. */
 UENUM(BlueprintType)
 enum class ERafGridFace : uint8
@@ -100,6 +102,15 @@ namespace RafMegastructureGrid
 	/** Returns whether two sockets in the megastructure's cells face each other across one face */
 	bool Meet(const FRafMegastructureSocket& A, const FRafMegastructureSocket& B);
 
-	/** Returns whether two sockets in the megastructure's cells connect: they meet, with the same type and, if it has one, the same side */
-	bool Connect(const FRafMegastructureSocket& A, const FRafMegastructureSocket& B);
+	/** Returns the center of a cell's face in its megastructure, where an insert on that face stands */
+	FVector GetFaceCenter(const FIntVector& Cell, ERafGridFace Face);
+
+	/** Returns where an insert on a cell's face stands: X across a wall face, away from the cell, or toward Side on a floor or ceiling */
+	FTransform MakeFaceTransform(const FIntVector& Cell, ERafGridFace Face, ERafGridFace Side);
+
+	/**
+	 *  Returns whether two sockets in the megastructure's cells connect: they meet, with the same type and, if it has
+	 *  one, the same side, or Insert, the insert on their face if any, is an adapter for their two types
+	 */
+	bool Connect(const FRafMegastructureSocket& A, const FRafMegastructureSocket& B, const ARafMegastructureInsert* Insert = nullptr);
 }

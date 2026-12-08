@@ -7,6 +7,7 @@
 #include "RafCaveSites.h"
 #include "RafGreyboxRoom.h"
 #include "RafMegastructure.h"
+#include "RafMegastructureInsert.h"
 #include "RafMegastructureModule.h"
 #include "RafModularMegastructure.h"
 #include "RafPlayerController.h"
@@ -70,7 +71,7 @@ namespace RafWorldDebug
 	TAutoConsoleVariable<bool> CVarDebugMegastructureGrid(
 		TEXT("raf.World.DebugMegastructureGrid"),
 		false,
-		TEXT("Draws the megastructure modules this machine has on their grid, through walls: each cell as a box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it doesn't, with a line toward a shaft's side. Lists the counts on screen."));
+		TEXT("Draws the megastructure modules this machine has on their grid, through walls: each cell as a box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it doesn't, with a line toward a shaft's side and a yellow circle inside it where an insert stands on the face. Lists the counts on screen."));
 
 	/** How far from the local player's view raf.World.DebugCaves draws the caves */
 	constexpr double CaveDebugRadius = 15000.0;
@@ -506,6 +507,20 @@ void FRafWorldDebugViews::DrawMegastructureGrid(const ARafWorldGenerator& Genera
 		Placed.Turns = FMath::RoundToInt32(Relative.Rotator().Yaw / 90.0) & 3;
 	}
 
+	// The inserts by their megastructure and the face they stand on, as their root's place on its grid in whole cm,
+	// which is the face's center
+	TMap<const AActor*, TMap<FIntVector, const ARafMegastructureInsert*>> InsertsByGrid;
+	int32 InsertCount = 0;
+	for (TActorIterator<ARafMegastructureInsert> It(World); It; ++It)
+	{
+		if (const AActor* const Megastructure = Cast<ARafModularMegastructure>(It->GetOwner()))
+		{
+			const FVector Relative = Megastructure->GetActorTransform().InverseTransformPosition(It->GetActorLocation());
+			InsertsByGrid.FindOrAdd(Megastructure).Add(FIntVector(FMath::RoundToInt32(Relative.X), FMath::RoundToInt32(Relative.Y), FMath::RoundToInt32(Relative.Z)), *It);
+			++InsertCount;
+		}
+	}
+
 	const double HalfCell = CellSize * 0.5;
 	int32 ModuleCount = 0;
 	int32 SocketCount = 0;
@@ -514,6 +529,7 @@ void FRafWorldDebugViews::DrawMegastructureGrid(const ARafWorldGenerator& Genera
 	for (const TPair<const AActor*, TArray<FPlacedModule>>& Grid : Grids)
 	{
 		const FTransform GridTransform = Grid.Key->GetActorTransform();
+		const TMap<FIntVector, const ARafMegastructureInsert*>* const GridInserts = InsertsByGrid.Find(Grid.Key);
 
 		// a cell reaches from under its floor, where its origin is, to the next floor up
 		const auto GetCellCenter = [&](const FIntVector& Cell)
@@ -538,7 +554,10 @@ void FRafWorldDebugViews::DrawMegastructureGrid(const ARafWorldGenerator& Genera
 
 		for (const FRafMegastructureSocket& Socket : Sockets)
 		{
-			const bool bConnected = Sockets.ContainsByPredicate([&](const FRafMegastructureSocket& Other) { return Connect(Socket, Other); });
+			const FVector FaceCenter = GetFaceCenter(Socket.Cell, Socket.Face);
+			const ARafMegastructureInsert* const* const FoundInsert = GridInserts ? GridInserts->Find(FIntVector(FMath::RoundToInt32(FaceCenter.X), FMath::RoundToInt32(FaceCenter.Y), FMath::RoundToInt32(FaceCenter.Z))) : nullptr;
+			const ARafMegastructureInsert* const Insert = FoundInsert ? *FoundInsert : nullptr;
+			const bool bConnected = Sockets.ContainsByPredicate([&](const FRafMegastructureSocket& Other) { return Connect(Socket, Other, Insert); });
 			++SocketCount;
 			ConnectedCount += bConnected ? 1 : 0;
 
@@ -551,6 +570,11 @@ void FRafWorldDebugViews::DrawMegastructureGrid(const ARafWorldGenerator& Genera
 			const FVector WorldCenter = GridTransform.TransformPosition(Center);
 			DrawDebugCircle(World, WorldCenter, 60.0, 24, Color, false, -1.0f, SDPG_Foreground, 3.0f,
 				GridTransform.TransformVectorNoScale(AxisA), GridTransform.TransformVectorNoScale(AxisB), false);
+			if (Insert)
+			{
+				DrawDebugCircle(World, WorldCenter, 40.0, 24, FColor::Yellow, false, -1.0f, SDPG_Foreground, 3.0f,
+					GridTransform.TransformVectorNoScale(AxisA), GridTransform.TransformVectorNoScale(AxisB), false);
+			}
 			if (Socket.Type && Socket.Type->bHasSide)
 			{
 				DrawDebugLine(World, WorldCenter, GridTransform.TransformPosition(Center + FVector(GetFaceOffset(Socket.Side)) * 100.0), Color, false, -1.0f, SDPG_Foreground, 3.0f);
@@ -560,7 +584,7 @@ void FRafWorldDebugViews::DrawMegastructureGrid(const ARafWorldGenerator& Genera
 
 	if (GEngine)
 	{
-		const FString Message = FString::Printf(TEXT("%s megastructure grid: %d modules, %d of %d sockets connected"), RafMachineTag(World), ModuleCount, ConnectedCount, SocketCount);
+		const FString Message = FString::Printf(TEXT("%s megastructure grid: %d modules, %d inserts, %d of %d sockets connected"), RafMachineTag(World), ModuleCount, InsertCount, ConnectedCount, SocketCount);
 		GEngine->AddOnScreenDebugMessage(static_cast<uint64>(Generator.GetUniqueID()) + 3, 0.0f, FColor::Green, Message);
 	}
 #endif

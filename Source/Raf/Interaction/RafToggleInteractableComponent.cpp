@@ -12,7 +12,7 @@ void URafToggleInteractableComponent::SetIsOn(bool bNewIsOn)
 {
 	// clients get the state through replication. Actors have authority while they're constructed,
 	// so calling this from a constructor sets the starting state
-	const AActor* const Owner = GetOwner();
+	AActor* const Owner = GetOwner();
 	if ((Owner && !Owner->HasAuthority()) || bIsOn == bNewIsOn)
 	{
 		return;
@@ -20,6 +20,12 @@ void URafToggleInteractableComponent::SetIsOn(bool bNewIsOn)
 
 	bIsOn = bNewIsOn;
 	OnToggled.Broadcast(bIsOn);
+
+	// actors like megastructure modules update once a second, so send the change now
+	if (Owner)
+	{
+		Owner->ForceNetUpdate();
+	}
 
 	WarnIfStateCannotReplicate();
 }
