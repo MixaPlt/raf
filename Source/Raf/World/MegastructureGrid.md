@@ -10,7 +10,7 @@ The user's answers are under Decided. Sources are listed at the end.
 - **Coordinates:** integer `FIntVector` cells in the megastructure's own space. Cell (0,0,0) is centered on the megastructure's origin in X and Y, with its floor, the surface players walk on, at Z = 0. A cell's floor center is `Cell * 400`, and the cell reaches from 100 cm under its floor to 300 cm over it, which puts a wall hatch's center on the center of the cell's face, so the airlock's barrel, 3.9 m across around its hatch, fits a cell (the user's call, 2026-12-06).
 - **Turns:** quarter turns of yaw only, 0 to 3, as megastructures already stand. Nothing tilts, so up stays up and the cells stay boxes aligned with the megastructure.
 - **Faces:** a cell has six, `ERafGridFace`: `PosX`, `NegX`, `PosY`, `NegY`, `Up`, `Down`. A quarter turn maps `PosX → PosY → NegX → NegY → PosX` and leaves `Up` and `Down` alone. Turning a cell offset is `(X, Y) → (−Y, X)`, integers only.
-- **Integers only:** footprints, sockets and placements are cells, faces and turns, never floats, so adjacency checks are exact. Only the server holds the layout; modules replicate their transforms as now. A transform is made from them only when a module is spawned: `Location = Cell * 400`, `Yaw = Turns * 90`.
+- **Integers only:** footprints, sockets and placements are cells, faces and turns, never floats, so adjacency checks are exact. Every machine has the layout, the Blueprint's or the level's, and only the server spawns modules, which replicate. A transform is made from them only when a module is spawned: `Location = Cell * 400`, `Yaw = Turns * 90`.
 
 ## Modules on the grid
 

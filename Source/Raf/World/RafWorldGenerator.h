@@ -9,6 +9,7 @@
 #include "RafTerrainSurfaces.h"
 #include "RafMegastructure.h"
 #include "RafSaveable.h"
+#include "RafSaveTypes.h"
 #include "RafWorldDebug.h"
 #include "RafWorldRecipe.h"
 #include "RafWorldGenerator.generated.h"
@@ -16,6 +17,33 @@
 class UMaterialInterface;
 class URafBiomeLibrary;
 class URafSaveComponent;
+
+/**
+ *  What players changed in one region's megastructure, kept by the world generator and saved with the world: the
+ *  state the world save keeps for an actor, apart from its transform, which the megastructure plan decides
+ */
+USTRUCT()
+struct FRafMegastructureState
+{
+	GENERATED_BODY()
+
+	/** The region of the megastructure plan the megastructure stands in, which identifies it (see FRafMegastructures) */
+	UPROPERTY(SaveGame)
+	FIntVector Region = FIntVector::ZeroValue;
+
+	/** The megastructure's own SaveGame fields, written by URafWorldSaveGame::WriteFields */
+	UPROPERTY(SaveGame)
+	TArray<uint8> Fields;
+
+	/**
+	 *  The SaveGame fields of its components and of the actors attached to it, such as containers, switches or
+	 *  creatures, those with a Raf Save of their own included, but not pawns that players control, by key: a
+	 *  component's name, an attached actor's mount, and that actor's components after it (Mount.Component). Only actors
+	 *  the megastructure's class makes again, each on a mount of its own, get theirs back.
+	 */
+	UPROPERTY(SaveGame)
+	TArray<FRafSavedObject> Objects;
+};
 
 /**
  *  Generates the endless, static terrain at runtime from a seed. Place one in a level, as the Blueprint
