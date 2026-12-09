@@ -13,8 +13,8 @@ const CELL = {
   props: { maxColumns: 40, floatRows: 0, floatColumns: 0, isWorking: false, view: {} },
 } as const
 
-// Stands in for the Mac, git and ps; `ps` lists the given editor command lines.
-function stubHost(on: any, editors: string[], opened: string[][] = []) {
+// Stands in for the Mac, git, ps and the editor lock; `ps` lists the given editor command lines.
+function stubHost(on: any, editors: string[], opened: string[][] = [], lock = { exitCode: 0, stderr: '' }) {
   on('session.machine', () => ({ value: { sysname: 'Darwin', release: '25.5.0', machine: 'arm64' } }))
   on('fs.read', () => ({ value: '{ "EngineAssociation": "5.8" }' }))
   on('command.register', () => ({ value: { command: 'raf-run' } }))
@@ -23,10 +23,11 @@ function stubHost(on: any, editors: string[], opened: string[][] = []) {
     if (e.argv[0] === 'open') {
       opened.push([...e.argv])
     }
+    const isLock = e.argv[0] === 'sh' && e.argv[1]?.endsWith('/Scripts/editor-lock.sh')
     return { value: {
-      exitCode: 0,
+      exitCode: isLock ? lock.exitCode : 0,
       stdout: e.argv[0] === 'git' ? `${ROOT}\n` : `${editors.join('\n')}\n`,
-      stderr: '',
+      stderr: isLock ? lock.stderr : '',
       isStdoutTruncated: false,
       isStderrTruncated: false,
     } }
@@ -89,4 +90,36 @@ test('two runs at once start one build and open one editor', async ($, on) => {
   expect(texts).toEqual([`Building RafEditor in ${ROOT}.`, 'Already building.'].sort())
   expect(builds).toBe(1)
   expect(opened.length).toBe(1)
+})
+
+test("a commandlet isn't an open editor", async ($, on) => {
+  stubHost(on, [`${EDITOR} /raf/Raf.uproject -run=pythonscript -Script=/tmp/read.py`])
+  await $.session.start({ cwd: ROOT, surface: 'desktop', isInteractive: true })
+
+  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
+})
+
+test("refuses while the editor lock is another checkout's", async ($, on) => {
+  const opened: string[][] = []
+  const refusal = 'The editor lock is held by /raf/.claude/worktrees/other since 14:05 for: PIE test.'
+  stubHost(on, [], opened, { exitCode: 1, stderr: `${refusal}\n` })
+  const toasts: string[] = []
+  on('ui.toast', (_: unknown, e: { text: string }) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  let builds = 0
+  on('process.spawn', async function* () {
+    builds += 1
+    return { value: { code: 0, signal: null } }
+  })
+  await $.session.start({ cwd: ROOT, surface: 'desktop', isInteractive: true })
+
+  const result = await $.command.run({ command: 'raf-run', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+
+  expect(result.text).toBe(refusal)
+  expect(toasts).toEqual([refusal])
+  expect(builds).toBe(0)
+  expect(opened.length).toBe(0)
+  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
 })

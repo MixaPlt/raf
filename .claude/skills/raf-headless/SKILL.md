@@ -1,6 +1,6 @@
 ---
 name: raf-headless
-description: Checking Raf's runtime behaviour without the editor window or PIE - a temporary probe command run headless with -ExecCmds, a headless listen server and client pair for replication and prediction, and headless runs while an editor is open. Use when a change needs a runtime check you can run yourself.
+description: Checking Raf's runtime behaviour and reading its assets without an editor window or PIE - a temporary probe command run headless with -ExecCmds, a headless listen server and client pair for replication and prediction, a Python commandlet that reads assets, and headless runs while an editor is open. Use when a change needs a runtime check or an asset read you can run yourself.
 ---
 
 # Headless runs in Raf
@@ -13,7 +13,7 @@ The game runs headless from the editor binary and quits when its commands are do
 - **Keep the run's files out of the project:** `-UserDir=<scratchpad>/userdir/` and `-abslog=<scratchpad>/run.log`. Terrain hashes land in `<userdir>/Saved/WorldHashes`.
 - **Wrap the command in a watchdog** whose output goes to `/dev/null`: a piped `sleep` keeps the shell waiting.
 - **A seed and a place:** `-DPCVars=raf.World.Seed=N` with a fresh `?World=` name gives the run that seed. `BugItGo X Y Z 0 0 0` then moves the character there in ghost mode, so `raf.World.Megastructures` lists the rooms around any point.
-- **The runs load Unreal MCP's plugin but never start its server,** so they don't take port 8000 from an open editor. They aren't editors: don't count them when checking whether the editor is open.
+- **The runs load Unreal MCP's plugin but never start its server,** so they don't take port 8000 from an open editor and need no editor lock. They aren't editors: don't count them when checking whether the editor is open.
 
 ## A probe command
 
@@ -33,3 +33,9 @@ Two processes test replication and prediction.
 - **Lag and corrections:** `-PktLag=75` on both gives about a 150 ms round trip. `p.NetShowCorrections 1` logs every correction with the move time, and `-LogCmds="LogNetPlayerMovement Log"` shows the engine's dropped corrections.
 - **A vehicle:** the server can spawn the C++ `ARafTestVehicle` at scale 1 high above the level and `TeleportTo` both players into it; the teleports themselves draw corrections.
 - **`Lvl_ThirdPerson`'s placed `BP_TestVehicle`** is at 0.6 scale and yawed 180°, and logs four `link … which the vehicle doesn't have` warnings at start. `Lvl_WorldGenTest`'s is at scale 1. Scale probe offsets in local space before `TransformPosition`, which applies the scale again.
+
+## Reading assets
+
+- **A Python commandlet** reads assets with no editor open: your worktree's `Raf.uproject` with `-run=pythonscript -Script=<scratchpad>/read.py -unattended -nullrhi -nosplash -nosound`, plus the `-UserDir`, `-abslog` and watchdog above. It takes about 20 s, and `print` lines land in the log as `LogPython`.
+- **In the script,** `unreal.load_asset('/Game/Input/Actions/IA_Move')` loads an asset, and `unreal.get_default_object(unreal.EditorAssetLibrary.load_blueprint_class('/Game/Vehicles/BP_TestVehicle'))` gives a Blueprint's class defaults. Read either with `get_editor_property('<snake_case name>')`.
+- **Don't save from it:** assets change only through Unreal MCP (AGENTS.md).

@@ -12,11 +12,11 @@ A Claude Code mod: a Run button right of the message box in the desktop app's Co
 ## How it works
 
 - Every session runs its own copy, so the button launches that session's checkout.
-- Click (or `/raf-run`): builds with `Build.sh RafEditor Mac Development -NoHotReloadFromIDE`, then `open -n -a UnrealEditor.app --args <checkout>/Raf.uproject`. Without `-NoHotReloadFromIDE` the build hot-reloads into any open editor of this engine.
+- Click (or `/raf-run`): takes the editor lock (`Scripts/editor-lock.sh take`, see AGENTS.md), builds with `Build.sh RafEditor Mac Development -NoHotReloadFromIDE`, then `open -n -a UnrealEditor.app --args <checkout>/Raf.uproject`. Without `-NoHotReloadFromIDE` the build hot-reloads into any open editor of this engine.
 - The engine is `/Users/Shared/Epic Games/UE_<EngineAssociation>`, from `Raf.uproject`.
-- Every 3 s it follows the session's directory and reads `ps` for editors (not `-game` runs). An editor whose command line names this checkout's `Raf.uproject` is this checkout's.
+- Every 3 s it follows the session's directory and reads `ps` for editors (not `-game` runs or commandlets). An editor whose command line names this checkout's `Raf.uproject` is this checkout's.
 - Labels: `▶ Run`, `Building m:ss`, `● Running` (click does nothing), `✕ Build failed` (errors go to the transcript; click retries).
-- Red while an editor of another checkout is open. Clicking still builds and launches.
+- Red while an editor of another checkout is open. A click then refuses, as it does while another checkout holds the lock, and a toast says why.
 
 ## Testing
 
@@ -30,10 +30,8 @@ claude plugin validate .
 claude plugin test .
 ```
 
-By hand: in a worktree session click Run. It builds, then opens an editor whose title names the worktree; another open editor is left alone. Click again: nothing new opens. With the main checkout's editor open, the button is red.
+By hand: with no editor open, click Run in a worktree session. It builds, then opens an editor whose title names the worktree. Click again: nothing new opens. In another worktree's session the button is red, and a click refuses with a toast.
 
 ## Not done yet
 
-- An editor opened without `Raf.uproject` on its command line counts as another checkout's. If it is this checkout's, a click rebuilds the binaries it has loaded.
-- Only one editor holds the Unreal MCP server's port, so MCP stays with the editor that opened first.
 - A mod reload during a build stops the build.
