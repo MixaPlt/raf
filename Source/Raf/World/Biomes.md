@@ -139,7 +139,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 - **Debug views.** `raf.World.BiomeView 3` paints the depth zones. Both windows show the same bands at the same places, the borders wavy rather than flat. `2` paints biomes, `4` caves (blue seafloor, orange caves), `1` surfaces, and `0` goes back. Magenta is ground no biome covers.
 - **At a place.** `raf.World.DebugBiomes 1` shows, at your view: the depth, zone, map values and biome, then where the view meets the terrain: the slope, ground shape, biome and surfaces, with a yellow mark. Two windows looking at the same place show the same values.
 - **Identical paint.** `raf.World.ChunkHash X Y` in both windows (`raf.Debug.ExecOn 0 …`, then 1) logs equal hashes and equal paint hashes.
-- **Aboard a moving `BP_GreyboxVehicle`.** The terrain's surfaces stay where they are as the vehicle moves over them, in both windows.
+- **Aboard a moving `BP_TestVehicle`.** The terrain's surfaces stay where they are as the vehicle moves over them, in both windows.
 - **Tuning.** Change a surface's Color during PIE and run `raf.World.RebuildBiomes` in each window: the surface changes color without the terrain flickering or anyone falling through, both windows log the same new biome hash, and `raf.World.Verify` passes.
 - **Speed.** The log line `the terrain around the players is ready` gives the time per chunk on a worker thread. Painting adds to it; it was about 4 ms without biomes.
 

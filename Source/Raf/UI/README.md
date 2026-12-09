@@ -167,7 +167,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players. The `raf.Inventory.*
 3. Drag Rope 5 onto an empty hotbar slot: while dragging, only its icon and count follow the cursor, and its slot stays highlighted until the drop. It moves. Right-drag Rope 10 onto another empty slot: 5 move. Drag one rope stack onto the other: they merge up to 10. Drag the lantern onto a rope stack: they swap.
 4. Shift+click a hotbar stack: it goes back to the inventory, topping up matching stacks first.
 5. Drag a stack out of the panel onto the world: it's tossed out in front of the character on both screens, and the slot empties once the server agrees. Letting go over the panel's background, between slots, changes nothing. `Source/Raf/Inventory/README.md` covers picking drops up.
-6. Repeat in the host's window after `raf.Inventory.Give DA_Stone 60 0`. Then try moving items aboard the moving greybox vehicle (not dropping them: drops aboard vehicles aren't handled yet).
+6. Repeat in the host's window after `raf.Inventory.Give DA_Stone 60 0`. Then try moving items aboard the moving test vehicle (not dropping them: drops aboard vehicles aren't handled yet).
 7. Opening a container needs the Inventory system's container interactable. When one opens, its grid shows next to the player's, and items drag both ways.
 
 The in-game menu, in each window. In the editor, Esc is PIE's Stop shortcut and never reaches the game, so first rebind Stop to Shift+Esc in Editor Preferences > General > Keyboard Shortcuts > Play World (a per-user setting):
@@ -177,7 +177,7 @@ The in-game menu, in each window. In the editor, Esc is PIE's Stop shortcut and 
 4. As the client: Leave Session asks first, and Cancel keeps playing. Confirm takes the client's window to the main menu, while the host plays on and logs the guest leaving.
 5. As the host, with the client connected: the question adds that everyone else goes back too. Confirm takes both windows to the main menu, and the client's says "Host has left the game."
 6. Quit Game asks, and Confirm ends the game (in PIE, the whole session).
-7. Aboard the moving `BP_GreyboxVehicle`, open the menu: the character keeps riding the vehicle, and is still aboard after Resume.
+7. Aboard the moving `BP_TestVehicle`, open the menu: the character keeps riding the vehicle, and is still aboard after Resume.
 
 `raf.UI.Debug 1` prints each state change of the local player's inventory screen and in-game menu on screen.
 
