@@ -8,7 +8,7 @@ The grid code is small (880 lines with headers) and sound: integers only, one `C
 
 ## Status
 
-1, 2, 4 and 9's cut are done on this branch: `RafEditor` builds, not yet tested in PIE. 6 runs in its own session. 5, 7 and the generator's part of 10 wait for placement (see Decisions); the rest is open.
+1, 2, 4 and 9's cut are done on this branch: `RafEditor` builds, not yet tested in PIE. 6 is done in [MixaPlt/raf#6](https://github.com/MixaPlt/raf/pull/6) (`URafToggleMoverComponent`), tested in two-player PIE. 5, 7 and the generator's part of 10 wait for placement (see Decisions); the rest is open.
 
 ## Fix before scaling
 
