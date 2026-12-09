@@ -25,7 +25,7 @@ It works for a listen server and its clients.
 ### Attachments and mounts
 
 ```
-BP_GreyboxVehicle (ARafVehicle)
+BP_TestVehicle (ARafVehicle)
 ├─ Hull
 │  ├─ LeftEngine     Child Actor component: class BP_Thruster, Set Owner on
 │  └─ RightEngine    Child Actor component: class BP_Thruster, Set Owner on
@@ -171,7 +171,7 @@ Mark the new part's replicated state `SaveGame` so it's saved with the vehicle, 
 
 ## Testing
 
-`BP_GreyboxVehicle` (`Content/Vehicles`) mounts four `BP_Thruster` attachments inside its room near the back corners, on Child Actor components: `LeftEngine` and `RightEngine` push forward, `UpEngine` pushes up on the left and `UpEngine1` pushes down on the right. `LeftSideEngine` and `RightSideEngine` mount a `BP_DuctedThruster` each outside the side walls, mount cylinder against the wall, pushing forward. Its test motion component only keeps it level, so only the engines move it. Its links carry the helm's outputs to every engine's `Throttle`: `Forward` to the four that push forward, `Right` to the side engines (the right one with `Scale` -1), and `Up` to `UpEngine` and, with `Scale` -1, `UpEngine1`. So a started engine idles until someone steers from the helm (`Source/Raf/Vehicles/README.md`).
+`BP_TestVehicle` (`Content/Vehicles`) mounts four `BP_Thruster` attachments inside its room near the back corners, on Child Actor components: `LeftEngine` and `RightEngine` push forward, `UpEngine` pushes up on the left and `UpEngine1` pushes down on the right. `LeftSideEngine` and `RightSideEngine` mount a `BP_DuctedThruster` each outside the side walls, mount cylinder against the wall, pushing forward. Its test motion component only keeps it level, so only the engines move it. Its links carry the helm's outputs to every engine's `Throttle`: `Forward` to the four that push forward, `Right` to the side engines (the right one with `Scale` -1), and `Up` to `UpEngine` and, with `Scale` -1, `UpEngine1`. So a started engine idles until someone steers from the helm (`Source/Raf/Vehicles/README.md`).
 - **Engines:** look at an engine inside the room and the prompt reads "start engine". The side engines have no switch and are always on. Start the inside ones, take the helm and hold forward: either forward engine alone pushes the vehicle forward and turns it; both together push it straight. Up and down run one vertical engine each, which tips the vehicle while it runs; the self-righting levels it again. Only the side engines reverse, so backward and turning use them.
 - **Propellers:** a side engine's propeller spins up over a second while forward is held at the helm and down when it's released, on every machine. To see it reverse, hold back.
 - **Pod thrusters:** `BP_ResearchSub` mounts `BP_PodThruster` and `BP_PodThruster_Mirrored` as `LeftEngine` and `RightEngine`, each bracket on its pylon's pad. From the pilot's seat, with nothing to start (`Source/Raf/Vehicles/README.md`), the sub moves and turns, and the propellers spin, as they did with ducted thrusters.

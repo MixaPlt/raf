@@ -14,7 +14,7 @@ ARafGreyboxRoom::ARafGreyboxRoom()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	UStaticMesh* Cube = CubeFinder.Object;
 
-	// inside dimensions of the room, as the greybox vehicle's
+	// inside dimensions of the room, as the test vehicle's
 	constexpr float Length = 1200.0f;
 	constexpr float Width = 600.0f;
 	constexpr float Height = 360.0f;

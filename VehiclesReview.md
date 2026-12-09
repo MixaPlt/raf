@@ -23,7 +23,7 @@ Fixes landed in [MixaPlt/raf#45](https://github.com/MixaPlt/raf/pull/45) (1, 2, 
 
 When physics moves the hull, the engine updates overlaps for every component attached under it, attachments included. Each component that has collision and Generate Overlap Events (on by default for meshes and boxes) runs one scene query per collision shape. Nothing aboard needs overlap events: air volumes are found by object queries and interactables by traces.
 
-- The greybox's 10 collidable pieces and its ladder volume all have it on ([RafGreyboxVehicle.cpp:187](Source/Raf/Vehicles/RafGreyboxVehicle.cpp:187)).
+- The test vehicle's 10 collidable pieces and its ladder volume all have it on ([RafTestVehicle.cpp:187](Source/Raf/Vehicles/RafTestVehicle.cpp:187)).
 - If the second sub's Shell has it on, that's 57 queries a frame for its 57 convex hulls alone.
 - **Fix:** turn it off for vehicle and attachment components. Done at BeginPlay rather than in `OnConstruction`, since placed actors don't rerun construction outside the editor. Once no component under the hull has it on, the engine skips the whole update.
 - Also keep collision in few meshes, as the research sub's Shell does. Every collidable component moves its physics body each frame too.
@@ -41,7 +41,7 @@ Engine path: `FPhysScene_Chaos` sync → `MoveComponent` → `UPrimitiveComponen
 
 ### 3. The real subs get their self-righting from the test component
 
-`BP_ResearchSub`, `BP_ResearchSub2` and the greybox keep `TestMotion` only for `UprightStrength` ([RafVehicleTestMotionComponent.cpp:26](Source/Raf/Vehicles/RafVehicleTestMotionComponent.cpp:26)).
+`BP_ResearchSub`, `BP_ResearchSub2` and the test vehicle keep `TestMotion` only for `UprightStrength` ([RafVehicleTestMotionComponent.cpp:26](Source/Raf/Vehicles/RafVehicleTestMotionComponent.cpp:26)).
 
 - Staying upright is gameplay, so it should move out of the test component. Drift and delayed gravity stay there as test tools.
 - The subs' tuned values have to be moved by hand.
@@ -77,7 +77,7 @@ Engine path: `FPhysScene_Chaos` sync → `MoveComponent` → `UPrimitiveComponen
 ### 8. The docs will grow with every vehicle (stale lines fixed)
 
 - [README.md:154](Source/Raf/Vehicles/README.md:154) says `Up` drives nothing and the sub has no vertical thrusters, against the component tree above it, the rules file and Testing.
-- The Files table's greybox row leaves out its two ducted thrusters.
+- The Files table's test vehicle row leaves out its two ducted thrusters.
 - About a fifth of the README describes individual subs, and so does a 264-word bullet in the always-loaded rules file ([Vehicles.md:24](.claude/rules/Vehicles.md:24)). Move them to one doc per vehicle, as `VehicleStyle.md` already is.
 
 ## Small cleanups (fixed)
@@ -88,7 +88,7 @@ Engine path: `FPhysScene_Chaos` sync → `MoveComponent` → `UPrimitiveComponen
   - three ways to find a part's vehicle, two repeating `ARafVehicle::FindVehicleOf`;
   - three walks up to the nearest part or thruster (switch, propeller, damage);
   - `GetNetTag`, copied in nine files across the project; one helper in `Raf.h` would replace them.
-- `ARafGreyboxVehicle::Pieces` is filled but never read ([RafGreyboxVehicle.h:69](Source/Raf/Vehicles/RafGreyboxVehicle.h:69)).
+- `ARafTestVehicle::Pieces` is filled but never read ([RafTestVehicle.h:69](Source/Raf/Vehicles/RafTestVehicle.h:69)).
 
 ## Keep
 

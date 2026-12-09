@@ -26,7 +26,7 @@ Landmarks in the caves, sometimes authored and sometimes procedural (the user's 
 ### Rooms
 
 - **Rooms.** On the server, the generator spawns the room the plan puts within **Megastructure Spawn Radius** (600 m) of a player or vehicle, as **Megastructure Class** (`ARafGreyboxRoom` by default; `BP_WorldGenerator` sets None, which spawns nothing, for now: the user's call, 2026-12-06), standing on the pocket's floor, and never removes it during play. A room needs a Raf Air Volume (`Source/Raf/Water/README.md`), or it is full of water. Keep the spawn radius at least the clients' Generation Radius plus Unload Margin, so no player sees a hall without its room. Rooms are always relevant, so every client gets them with their state, late joiners included, and builds the same hall around them. Only the first generator in a level spawns rooms.
-- **The greybox room (the user's calls).** 12 × 6 × 3.6 m inside, like the greybox vehicle's, with a lamp and a sliding door 2 m wide in its back wall. The door starts closed; any player opens and closes it with Interact, and every player sees the same state.
+- **The greybox room (the user's calls).** 12 × 6 × 3.6 m inside, like the test vehicle's, with a lamp and a sliding door 2 m wide in its back wall. The door starts closed; any player opens and closes it with Interact, and every player sees the same state.
 
 ### Modular megastructures
 

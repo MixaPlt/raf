@@ -8,14 +8,14 @@ paths:
   - "Source/Raf/VehicleParts/RafPartSwitchComponent.*"
   - "Source/Raf/Vehicles/RafVehicleSeatComponent.*"
   - "Source/Raf/Vehicles/RafVehicleSeatUserComponent.*"
-  - "Source/Raf/Vehicles/RafGreyboxVehicle.*"
+  - "Source/Raf/Vehicles/RafTestVehicle.*"
   - "Source/Raf/World/RafGreyboxRoom.*"
   - "Config/DefaultEngine.ini"
 ---
 
 # Interaction
 
-- **The user's calls:** the trace runs from the pawn's eyes along the camera direction, about 60 cm above the screen center in third person. Doors open and close in 0.6 s, easing in and out, the greybox ones included (2026-12-08).
+- **The user's calls:** the trace runs from the pawn's eyes along the camera direction, about 60 cm above the screen center in third person. Doors open and close in 0.6 s, easing in and out, the test vehicle's and greybox room's included (2026-12-08).
 - **Moving parts** such as doors are a `URafToggleMoverComponent` beside the toggle, not graphs or timers: every machine moves the listed components from the toggle's replicated state, ticking only while they move, and a state set in the frame it begins play (a load) jumps there. Never on a part welded into a vehicle's hull (`VehicleHull`): every step re-welds it and recomputes the hull's mass. Doors aboard are `VehiclePassenger`, which doesn't weld.
 - **Interface:** Blueprints implement `IRafInteractable`, so call it through the `Execute_` functions and check `Implements<URafInteractable>()`; never cast.
 - **Components:** an interactable is usually a `URafInteractableComponent` under a mesh that blocks Interaction (aboard, a `VehiclePassenger` mesh: the hull ignores the channel). It covers the component it's attached to and everything under it, and the one attached closest to a hit wins. Actors and primitives can implement the interface too.

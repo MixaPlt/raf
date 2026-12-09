@@ -1142,7 +1142,7 @@ void URafSaveSubsystem::RestoreActor(AActor& Actor, const FRafSavedActor& Record
 	}
 
 	// a body with gravity, such as a drop, would fall through terrain that isn't built yet; one without, such as the
-	// floating greybox, stays where it is anyway. A load hook may have removed the actor
+	// floating test vehicle, stays where it is anyway. A load hook may have removed the actor
 	const UPrimitiveComponent* const Root = IsValid(&Actor) ? GetSimulatingRoot(Actor) : nullptr;
 	if (Root && Root->IsGravityEnabled() && !Actor.IsActorBeingDestroyed())
 	{

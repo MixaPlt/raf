@@ -55,7 +55,7 @@ Deferred with placement in the world (see Decisions), and kept here for that wor
 
 ### 6. Doors are rebuilt in every Blueprint
 
-- Modules and inserts can't tick ([RafMegastructureModule.cpp:12](Source/Raf/World/RafMegastructureModule.cpp:12)), so the airlock and the square door each step their motion with a looping timer in their event graph (`SwingDoor` and `StepDoor`, `SlideDoor` and `StepDoor`). The greybox room's and greybox vehicle's doors jump, in C++. Four doors, three implementations, and every new door adds a graph.
+- Modules and inserts can't tick ([RafMegastructureModule.cpp:12](Source/Raf/World/RafMegastructureModule.cpp:12)), so the airlock and the square door each step their motion with a looping timer in their event graph (`SwingDoor` and `StepDoor`, `SlideDoor` and `StepDoor`). The greybox room's and test vehicle's doors jump, in C++. Four doors, three implementations, and every new door adds a graph.
 - **Fix:** one door component that moves the components it lists between closed and open relative transforms over a time, following a toggle. It snaps at BeginPlay and ticks only while moving (a component ticks even when its actor can't). A new door is then data, and vehicles can use it too.
 - Cost: a new component (Interaction); the two door Blueprints are rebuilt on it. How doors move stays the user's call.
 - Started in its own session on 2026-12-08.

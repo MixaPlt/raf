@@ -69,7 +69,7 @@ Rejected requests are logged to `LogRaf`.
 - **Late joiners** get drops, their items and their positions through normal actor replication. Picked-up level drops stay gone for them too.
 - **Saving.** Drops have a Raf Save component (`Save`), so the world save keeps what they hold and where they lie, and spawns dropped ones again. Placed drops that were picked up stay gone (see `Source/Raf/Save`).
 - Drops and pickups are logged to `LogRaf` on the server ("dropped", "picked up", "has no room").
-- **Vehicles (deferred on purpose, the user's call).** Nothing aboard a vehicle holds a drop yet: the greybox vehicle's hull is one solid box, so a drop inside it gets pushed out, and decks are query only. Don't drop items aboard for now.
+- **Vehicles (deferred on purpose, the user's call).** Nothing aboard a vehicle holds a drop yet: the test vehicle's hull is one solid box, so a drop inside it gets pushed out, and decks are query only. Don't drop items aboard for now.
 
 ### Saving
 
@@ -144,7 +144,7 @@ The same checks run from one console with 3 players, and the results are read fr
 
 ## Not done yet
 
-- **Drops aboard vehicles,** deferred on purpose (the user's call): the greybox vehicle's hull is one solid box and decks are query only, so nothing aboard holds a drop.
+- **Drops aboard vehicles,** deferred on purpose (the user's call): the test vehicle's hull is one solid box and decks are query only, so nothing aboard holds a drop.
 - **Merging nearby drops** of the same item, and **despawning** old drops.
 - **The container interactable:** an interactable component that opens its actor's inventory, and a test crate.
 - **Hotbar selection**, equipping and using items.

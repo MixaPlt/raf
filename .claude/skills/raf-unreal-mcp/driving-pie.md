@@ -16,7 +16,7 @@ More recipes for a two-player PIE test (listen server and one client, one proces
 - **Placing and aiming** without noclip: `raf.Debug.ExecOn 0 BugItGo X Y Z Pitch Yaw 0`, then `raf.Debug.ExecOn 0 Walk` (BugItGo leaves ghost mode on). `WaitFor` on a prompt ("open door") confirms the aim. ControlRotation can't be set through ObjectTools.
 - **In `raf.Debug.Noclip`** the controller possesses nothing, so `BugItGo` only turns the view; `Input.+key S` moves the spectator at the noclip speed. Ending noclip puts the character at the spectator's eyes, so end it over ground or follow with `raf.World.GoToMegastructure`.
 - **Positions:** `ActorTools.get_actor_transform` on `/Game/World/UEDPIE_0_Lvl_WorldGenTest.Lvl_WorldGenTest:PersistentLevel.BP_ThirdPersonCharacter_C_0` (the host), or ObjectTools on a character's `CollisionCylinder` `RelativeLocation`.
-- **A clear start:** with some seeds the greybox vehicle in `Lvl_WorldGenTest` spawns pushed by rock and the second player can fail to spawn. `raf.World.Seed 664949861` is clear; set it back to 0 afterwards.
+- **A clear start:** with some seeds the test vehicle in `Lvl_WorldGenTest` spawns pushed by rock and the second player can fail to spawn. `raf.World.Seed 664949861` is clear; set it back to 0 afterwards.
 
 ## Reading state
 

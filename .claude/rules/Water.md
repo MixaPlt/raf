@@ -3,7 +3,7 @@ paths:
   - "Source/Raf/Water/**"
   - "Source/Raf/RafCharacterMovementComponent.*"
   - "Source/Raf/RafCharacter.*"
-  - "Source/Raf/Vehicles/RafGreyboxVehicle.*"
+  - "Source/Raf/Vehicles/RafTestVehicle.*"
   - "Source/Raf/World/RafGreyboxRoom.*"
   - "Source/Raf/World/RafMegastructureModule.*"
   - "Source/Raf/World/RafWorldGenerator.*"

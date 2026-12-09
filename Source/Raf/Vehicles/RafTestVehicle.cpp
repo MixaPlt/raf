@@ -1,4 +1,4 @@
-#include "RafGreyboxVehicle.h"
+#include "RafTestVehicle.h"
 #include "RafAirVolumeComponent.h"
 #include "RafLadderComponent.h"
 #include "RafToggleInteractableComponent.h"
@@ -13,7 +13,7 @@
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
 
-ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializer)
+ARafTestVehicle::ARafTestVehicle(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UBoxComponent>(ARafVehicle::HullComponentName))
 {
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -71,8 +71,8 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	// players open and close it through the interaction system. It starts open, so players can walk in
 	DoorToggle = CreateDefaultSubobject<URafToggleInteractableComponent>(TEXT("DoorToggle"));
 	DoorToggle->SetupAttachment(Door);
-	DoorToggle->PromptWhenOn = NSLOCTEXT("RafGreyboxVehicle", "CloseDoor", "close door");
-	DoorToggle->PromptWhenOff = NSLOCTEXT("RafGreyboxVehicle", "OpenDoor", "open door");
+	DoorToggle->PromptWhenOn = NSLOCTEXT("RafTestVehicle", "CloseDoor", "close door");
+	DoorToggle->PromptWhenOff = NSLOCTEXT("RafTestVehicle", "OpenDoor", "open door");
 	DoorToggle->SetIsOn(true);
 
 	DoorMover = CreateDefaultSubobject<URafToggleMoverComponent>(TEXT("DoorMover"));
@@ -136,8 +136,8 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	Helm->SetupAttachment(Console);
 	Helm->SetRelativeLocation(FVector(-ConsoleDepth * 0.5f - HelmDistance, 0.0f, -ConsoleHeight * 0.5f) / (ConsoleSize / 100.0f));
 	Helm->ControlId = TEXT("Helm");
-	Helm->PromptText = NSLOCTEXT("RafGreyboxVehicle", "TakeHelm", "take the helm");
-	Helm->PromptWhenSeated = NSLOCTEXT("RafGreyboxVehicle", "LeaveHelm", "leave the helm");
+	Helm->PromptText = NSLOCTEXT("RafTestVehicle", "TakeHelm", "take the helm");
+	Helm->PromptWhenSeated = NSLOCTEXT("RafTestVehicle", "LeaveHelm", "leave the helm");
 
 	// light the room from the ceiling
 	InteriorLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("InteriorLight"));
@@ -164,14 +164,14 @@ ARafGreyboxVehicle::ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializ
 	Upright = CreateDefaultSubobject<URafVehicleUprightComponent>(TEXT("Upright"));
 }
 
-void ARafGreyboxVehicle::OnConstruction(const FTransform& Transform)
+void ARafTestVehicle::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
 	DoorMover->SnapToState();
 }
 
-UStaticMeshComponent* ARafGreyboxVehicle::AddPiece(FName Name, UStaticMesh* Cube, const FVector& Center, const FVector& Size)
+UStaticMeshComponent* ARafTestVehicle::AddPiece(FName Name, UStaticMesh* Cube, const FVector& Center, const FVector& Size)
 {
 	UStaticMeshComponent* Piece = CreateDefaultSubobject<UStaticMeshComponent>(Name);
 	Piece->SetupAttachment(GetHull());

@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "RafVehicle.h"
-#include "RafGreyboxVehicle.generated.h"
+#include "RafTestVehicle.generated.h"
 
 class UBoxComponent;
 class UPointLightComponent;
@@ -22,11 +22,11 @@ class URafVehicleUprightComponent;
  *  Players open and close the door through the interaction system, climb a ladder onto a shelf in the front left corner,
  *  and take the helm at the console on the front wall.
  *  Its hull is a box sized in code: the constructor swaps the base class's static mesh hull for a UBoxComponent.
- *  BP_GreyboxVehicle (Content/Vehicles) mounts four BP_Thruster engines, each with its own switch, and turns the test
+ *  BP_TestVehicle (Content/Vehicles) mounts four BP_Thruster engines, each with its own switch, and turns the test
  *  motion's drift off, keeping only its self-righting.
  */
 UCLASS()
-class ARafGreyboxVehicle : public ARafVehicle
+class ARafTestVehicle : public ARafVehicle
 {
 	GENERATED_BODY()
 
@@ -62,7 +62,7 @@ class ARafGreyboxVehicle : public ARafVehicle
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafLadderComponent> Ladder;
 
-	/** The helm: a seat behind the console at the front wall. BP_GreyboxVehicle's links carry its outputs to the thrusters. */
+	/** The helm: a seat behind the console at the front wall. BP_TestVehicle's links carry its outputs to the thrusters. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafVehicleSeatComponent> Helm;
 
@@ -77,7 +77,7 @@ class ARafGreyboxVehicle : public ARafVehicle
 public:
 
 	/** Constructor */
-	ARafGreyboxVehicle(const FObjectInitializer& ObjectInitializer);
+	ARafTestVehicle(const FObjectInitializer& ObjectInitializer);
 
 	/** Puts the door where its state says, so the editor shows it too */
 	virtual void OnConstruction(const FTransform& Transform) override;

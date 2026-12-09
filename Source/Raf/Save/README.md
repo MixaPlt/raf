@@ -63,7 +63,7 @@ The SaveGame fields so far:
 | `ThrustFraction` | `URafThrusterComponent` |
 | `Links` | `URafVehiclePartsComponent` (with `FRafVehicleLink`'s fields) |
 | `bInteractionEnabled` | `URafInteractableComponent` |
-| `bIsOn` | `URafToggleInteractableComponent` (the greybox doors) |
+| `bIsOn` | `URafToggleInteractableComponent` (the test vehicle's and greybox room's doors) |
 | `MegastructureStates` | `ARafWorldGenerator` (with `FRafMegastructureState`'s `Region`, `Fields` and `Objects`, and `FRafSavedObject`'s `Key` and `Data`) |
 
 Not saved: settings (saved per PC already, see `Source/Raf/Settings`), UI state, the open container, sessions, and the test motion component's drift.
@@ -94,13 +94,13 @@ The engine spawns the host's pawn before `BeginPlay`, so the order is:
 - a WorldStatic or WorldDynamic hit within **Ground Check Distance** (Project Settings > Game > Raf Save, 50 m) below them, which also counts vehicle decks
 - a character's movement is off while it waits, and a body's simulation is off; the body gets its velocities back when it's let go
 - after **Ground Wait Timeout** (15 s) they're let go anyway, with a warning, for example when the saved spot was over a deep cave
-- players restored aboard a vehicle or in water, and bodies without gravity, such as the floating greybox, never wait
+- players restored aboard a vehicle or in water, and bodies without gravity, such as the floating test vehicle, never wait
 
 The server holds a client's character, and the client's own movement follows through the server's corrections. A client's own terrain can finish a moment later than the server's, so a client may stutter briefly after it's let go.
 
 **Late actors.** A placed actor that isn't in the level when the world is restored keeps its record, and is restored when it registers (a World Partition cell loading later). Records that never find their actor, such as one renamed or deleted in the editor, or a spawned actor whose class is gone, are kept rather than lost, with a warning at load.
 
-**After a load, objects run what they run on a late join.** C++ RepNotifies don't run on the server, so `OnRafLoaded` broadcasts the change events that the RepNotifies broadcast on clients: a part's `OnSwitched` and `OnHealthChanged`, a thruster's `OnThrustChanged`, the toggle's `OnToggled` (the greybox door moves), an inventory's `OnInventoryChanged`. An inventory also fits its saved stacks to its current `SlotCount` and max stacks, adding what doesn't fit to that inventory's other slots, as `AddItem` would, and logging what's lost.
+**After a load, objects run what they run on a late join.** C++ RepNotifies don't run on the server, so `OnRafLoaded` broadcasts the change events that the RepNotifies broadcast on clients: a part's `OnSwitched` and `OnHealthChanged`, a thruster's `OnThrustChanged`, the toggle's `OnToggled` (the test vehicle's door moves), an inventory's `OnInventoryChanged`. An inventory also fits its saved stacks to its current `SlotCount` and max stacks, adding what doesn't fit to that inventory's other slots, as `AddItem` would, and logging what's lost.
 
 ### Saving
 
@@ -159,7 +159,7 @@ Debug tools, in the host's window (instance 0 with `raf.Debug.ExecOn`):
 Every load and save logs a `LogRaf` line starting with `Save:`.
 
 In PIE with Net Mode "Play As Listen Server", 2 players, in `Lvl_ThirdPerson`:
-1. **First run:** the log says `starting new world 'PIE_Lvl_ThirdPerson'`. In the host's window, `raf.Inventory.Give DA_Rope 15 1`. The client drops some rope on the ground and walks aboard `BP_GreyboxVehicle`. The host starts the left engine, closes the door, and stays on the ground.
+1. **First run:** the log says `starting new world 'PIE_Lvl_ThirdPerson'`. In the host's window, `raf.Inventory.Give DA_Rope 15 1`. The client drops some rope on the ground and walks aboard `BP_TestVehicle`. The host starts the left engine, closes the door, and stays on the ground.
 2. **Stop PIE.** The log says `saved world 'PIE_Lvl_ThirdPerson' (closing)`.
 3. **Play again.** On both screens:
    - the vehicle is where it was, still moving with the engine on, and the door is closed

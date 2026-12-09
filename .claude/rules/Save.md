@@ -9,7 +9,7 @@ paths:
   - "Source/Raf/Online/RafMainMenuWidget.*"
   - "Source/Raf/Online/RafWorldEntryWidget.*"
   - "Source/Raf/Vehicles/RafVehicle.*"
-  - "Source/Raf/Vehicles/RafGreyboxVehicle.*"
+  - "Source/Raf/Vehicles/RafTestVehicle.*"
   - "Source/Raf/Vehicles/RafVehiclePassengerComponent.*"
   - "Source/Raf/VehicleParts/RafVehiclePartComponent.*"
   - "Source/Raf/VehicleParts/RafThrusterComponent.*"

@@ -8,7 +8,7 @@ Players climb ladders: they look at one and press Interact to get on, climb with
 - **Controls:** forward climbs up and back climbs down, wherever the camera looks; sideways does nothing (2026-12-02).
 - **Getting off:** past the top, the character glides onto the landing, never jumps there; at the foot it steps off and walks; Jump lets go anywhere, with a small push away from the ladder (2026-12-02). At the top, the glide moves only while the player pushes forward, and back returns to the ladder: players never lose control (2026-12-03).
 - **No prompt while climbing:** ladders show nothing to a climber, not even a greyed-out prompt or an outline (2026-12-02).
-- **Test ladder:** built into `ARafGreyboxVehicle` in C++, up to a shelf inside the room, so it's tested aboard a moving vehicle (2026-12-02).
+- **Test ladder:** built into `ARafTestVehicle` in C++, up to a shelf inside the room, so it's tested aboard a moving vehicle (2026-12-02).
 - **Animation:** Mixamo's Climbing Ladder, played by the climb: a climber that stops holds its pose, and climbing down plays it backward. Climbing is about twice as fast as the clip's own pace (2026-12-02).
 - **Top exit:** the climb plays up to the landing, then no walk step plays while the character gets off (2026-12-03). No clip for getting on for now (2026-12-02).
 - **No debug drawing** (2026-12-03).
@@ -26,7 +26,7 @@ Elsewhere, in `Source/Raf`:
 | `RafCharacterMovementComponent` | The climbing modes, their tunables, and the move data that carries ladders between client and server. `GetRafCustomMovementMode` tells the animation Blueprint which mode it's in. |
 | `RafCharacter` | `DoMove` turns forward and back into up and down while climbing. |
 | `Interaction/RafInteractable`, `Interaction/RafInteractorComponent` | `InteractLocally`, which lets the ladder handle the press on the player's machine, and the empty prompt that hides ladders from climbers. |
-| `Vehicles/RafGreyboxVehicle` | The test ladder: a shelf in the front left corner with a ladder up its back face. |
+| `Vehicles/RafTestVehicle` | The test ladder: a shelf in the front left corner with a ladder up its back face. |
 | `ABP_Unarmed` (`Content/Characters/Mannequins/Anims/Unarmed`) | Plays the climb clip, and turns foot IK off while climbing (see Animation). |
 | `MM_Ladder_Climb` (`Content/Characters/Mannequins/Anims/Climb`) | The climb clip, retargeted from Mixamo's Climbing Ladder (see Animation). |
 
@@ -97,7 +97,7 @@ Aboard a vehicle, the box and meshes need the presets in the Vehicles README; th
 
 ## Testing
 
-`BP_GreyboxVehicle` has a 1.5 m shelf in its front left corner with a ladder up its back face. In PIE with Net Mode "Play As Listen Server" and 2 players, in a fresh or saved world:
+`BP_TestVehicle` has a 1.5 m shelf in its front left corner with a ladder up its back face. In PIE with Net Mode "Play As Listen Server" and 2 players, in a fresh or saved world:
 1. **Getting on:** walk to the ladder and look at it: the prompt says "climb ladder". Back away: about 1.7 m out from the ladder, the prompt goes. Walk back and press Interact. The client's character gets on at once, without a pause, as the host's does: it moves onto the ladder in its standing pose, then takes the climb pose. Both windows show it on the ladder.
 2. **Climbing:** hold forward: it climbs, feet stepping onto the rungs, and at the top steps onto the shelf's edge, with no walk step. Let go of forward on the way over: it stops; back returns it to the ladder. No prompt shows while it climbs. The other window sees it climb smoothly, with the same animation.
 3. **Stopping:** let go of forward halfway: the pose holds. Hold back: the animation runs backward.
