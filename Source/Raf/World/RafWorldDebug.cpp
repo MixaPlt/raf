@@ -1893,7 +1893,9 @@ namespace RafWorldDebug
 	 *  back. The attached megastructure and the pawn have a Raf Save of their own, as a container and a creature would,
 	 *  so the state must take them in, the save must leave them to the outer one once that is registered as saved by
 	 *  another, and each Raf Save's OnLoaded must be broadcast once. The state goes through a SaveGame archive in
-	 *  between, as the world save writes it. Needs a game that has begun play.
+	 *  between, as the world save writes it. Needs a game that has begun play. It all runs in the frame the
+	 *  megastructures begin play, so their Raf Toggle Movers jump the doors into place; spread over frames, it would
+	 *  read a door mid-slide.
 	 */
 	void TestMegastructureState(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
