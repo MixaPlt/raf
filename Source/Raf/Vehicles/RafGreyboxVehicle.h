@@ -11,6 +11,7 @@ class UStaticMeshComponent;
 class URafAirVolumeComponent;
 class URafLadderComponent;
 class URafToggleInteractableComponent;
+class URafToggleMoverComponent;
 class URafVehicleSeatComponent;
 class URafVehicleTestMotionComponent;
 class URafVehicleUprightComponent;
@@ -49,6 +50,10 @@ class ARafGreyboxVehicle : public ARafVehicle
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafToggleInteractableComponent> DoorToggle;
 
+	/** Slides the door open and shut, following DoorToggle */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<URafToggleMoverComponent> DoorMover;
+
 	/** Box over the ladder that interaction traces hit, since the rungs have no collision */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<UBoxComponent> LadderVolume;
@@ -77,26 +82,8 @@ public:
 	/** Puts the door where its state says, so the editor shows it too */
 	virtual void OnConstruction(const FTransform& Transform) override;
 
-protected:
-
-	/** Starts following the door's state */
-	virtual void BeginPlay() override;
-
 private:
 
 	/** Adds one box-shaped piece of the room, centred at Center relative to the hull */
 	UStaticMeshComponent* AddPiece(FName Name, UStaticMesh* Cube, const FVector& Center, const FVector& Size);
-
-	/** Moves the door when it opens or closes */
-	UFUNCTION()
-	void OnDoorToggled(bool bIsOpen);
-
-	/** Puts the door in its open or closed spot */
-	void UpdateDoor();
-
-	/** Door position, relative to the hull, while closed */
-	FVector DoorClosedLocation = FVector::ZeroVector;
-
-	/** Door position, relative to the hull, while open */
-	FVector DoorOpenLocation = FVector::ZeroVector;
 };

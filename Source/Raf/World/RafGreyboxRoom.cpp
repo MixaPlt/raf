@@ -1,6 +1,7 @@
 #include "RafGreyboxRoom.h"
 #include "RafAirVolumeComponent.h"
 #include "RafToggleInteractableComponent.h"
+#include "RafToggleMoverComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -49,8 +50,7 @@ ARafGreyboxRoom::ARafGreyboxRoom()
 
 	// the door slides sideways inside the back wall, behind the right part of it
 	const float DoorX = -Length * 0.5f + DoorThickness * 0.5f;
-	DoorClosedLocation = FVector(DoorX, 0.0f, MiddleZ);
-	DoorOpenLocation = FVector(DoorX, DoorWidth, MiddleZ);
+	const FVector DoorClosedLocation(DoorX, 0.0f, MiddleZ);
 	Door = AddPiece(TEXT("Door"), Cube, DoorClosedLocation, FVector(DoorThickness, DoorWidth, Height));
 
 	// the door is the interactable, and starts closed
@@ -58,6 +58,12 @@ ARafGreyboxRoom::ARafGreyboxRoom()
 	DoorToggle->SetupAttachment(Door);
 	DoorToggle->PromptWhenOn = NSLOCTEXT("RafGreyboxRoom", "CloseDoor", "close door");
 	DoorToggle->PromptWhenOff = NSLOCTEXT("RafGreyboxRoom", "OpenDoor", "open door");
+
+	DoorMover = CreateDefaultSubobject<URafToggleMoverComponent>(TEXT("DoorMover"));
+	FRafToggleMoverPart& DoorPart = DoorMover->Parts.AddDefaulted_GetRef();
+	DoorPart.Component = Door->GetFName();
+	DoorPart.ClosedLocation = DoorClosedLocation;
+	DoorPart.OpenLocation = FVector(DoorX, DoorWidth, MiddleZ);
 
 	// light the room from the ceiling
 	InteriorLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("InteriorLight"));
@@ -87,27 +93,20 @@ void ARafGreyboxRoom::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
-	UpdateDoor();
+	DoorMover->SnapToState();
 }
 
 void ARafGreyboxRoom::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// the state replicates through the toggle, so every machine moves its own copy of the door
+	// DoorMover moves the door on every machine
 	DoorToggle->OnToggled.AddDynamic(this, &ARafGreyboxRoom::OnDoorToggled);
-	UpdateDoor();
 }
 
 void ARafGreyboxRoom::OnDoorToggled(bool bIsOpen)
 {
-	UpdateDoor();
 	NotifyStateChanged();
-}
-
-void ARafGreyboxRoom::UpdateDoor()
-{
-	Door->SetRelativeLocation(DoorToggle->IsOn() ? DoorOpenLocation : DoorClosedLocation);
 }
 
 UStaticMeshComponent* ARafGreyboxRoom::AddPiece(FName Name, UStaticMesh* Cube, const FVector& Center, const FVector& Size)

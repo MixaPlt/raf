@@ -11,6 +11,7 @@ Players look at something and press a key to use it: doors, levers, ladders (`So
 | `RafInteractorComponent` | Lives on the pawn (already on `ARafCharacter`). Finds interactables on the local player's machine and sends interactions to the server. |
 | `RafInteractableComponent` | The usual way to make something interactable: a scene component attached to what players aim at. Use it as is with `OnInteracted`, or subclass it. |
 | `RafToggleInteractableComponent` | An interactable with a replicated on/off state, for doors, hatches, levers and lights. It sends a change to clients at once, even from actors that update rarely, such as megastructure modules. |
+| `RafToggleMoverComponent` | Moves parts of its actor, such as a door or its leaves, between closed and open places as a toggle's state changes, on every machine. |
 | `RafInteractionPromptWidget` | Base class for the HUD prompt widget. |
 
 ## How it works
@@ -62,7 +63,8 @@ To make part of a large mesh interactable, for example a ramp that's part of a v
 ## Making an interactable
 
 - **No code:** in the Blueprint editor, add a **Raf Interactable** component under the mesh players aim at. Set **Prompt Text** and bind **On Interacted** in the actor's event graph. It runs on the server only, so set replicated (RepNotify) variables there and react to them on every machine. The actor must replicate.
-- **On/off things:** use **Raf Toggle Interactable** and bind **On Toggled**, which fires on every machine when the state changes. Read **Is On** at BeginPlay for the starting state, as the greybox doors do: no event comes for it.
+- **On/off things:** use **Raf Toggle Interactable** and bind **On Toggled**, which fires on every machine when the state changes. Read **Is On** at BeginPlay for the starting state: no event comes for it.
+- **Moving parts,** such as doors and hatches: add a **Raf Toggle Mover** beside the toggle and list the components it moves in **Parts**, each with its closed and open location and rotation relative to its parent. It follows the actor's toggle, or the one **Toggle Name** names, on every machine. It jumps to the state at BeginPlay, and when the state is set in the frame it begins play, as a load does; otherwise it eases between the two over **Move Time** (0.6 s for doors, the user's call), from wherever the parts are, and ticks only while they move. The greybox doors, the airlock's door and the square door use it. Keep it off parts welded into a vehicle's hull (the `VehicleHull` preset): every step re-welds the part and recomputes the hull's mass. Doors aboard are `VehiclePassenger`, which doesn't weld.
 - **C++:** subclass `URafInteractableComponent`, override the `_Implementation` functions, and replicate state with `ReplicatedUsing`.
 - **Whole actors,** such as pickups or NPCs: implement `IRafInteractable` on the actor. Override `CanInteract`, because its generated default returns false. `ARafItemDrop` (`Source/Raf/Inventory`) is an example: it covers its whole mesh, greys out its prompt when the player's inventory is full, and adds its item to the interactor's inventories on the server.
 
@@ -96,7 +98,7 @@ While an interactable is focused, `URafInteractableComponent` renders its covere
 3. Make `WBP_InteractionPrompt` (parent `RafInteractionPromptWidget`, a TextBlock named `PromptText`, **Interact Action** set to `IA_Interact`).
 4. Place it in the HUD widget that is the **HUD Widget Class** on `BP_ThirdPersonPlayerController`. `WBP_HUD` already does both.
 
-In PIE with Net Mode "Play As Listen Server" and 2 players, look at the door from within 2.5 m. The prompt appears, and E opens or closes the door on every machine. `raf.Interaction.Debug 1` draws the trace, green while it focuses an interactable. The server logs a `LogRaf` line for each interaction it rejects.
+In PIE with Net Mode "Play As Listen Server" and 2 players, look at the door from within 2.5 m. The prompt appears, and E slides the door open or shut on every machine. `raf.Interaction.Debug 1` draws the trace, green while it focuses an interactable. The server logs a `LogRaf` line for each interaction it rejects.
 
 ## Not done yet
 
