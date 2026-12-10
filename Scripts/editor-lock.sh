@@ -16,7 +16,7 @@
 
 EDITOR_BINARY=/UnrealEditor.app/Contents/MacOS/UnrealEditor
 MCP_PORT=8000
-# How long a lock lasts while its editor is closed, so the holder can rebuild and relaunch.
+# How long a lock lasts from its last take while its editor is closed, so the holder can rebuild and relaunch.
 GRACE_SECONDS=600
 
 command=$1

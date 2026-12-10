@@ -12,7 +12,7 @@ A Claude Code mod: a Run button right of the message box in the desktop app's Co
 ## How it works
 
 - Every session runs its own copy, so the button launches that session's checkout.
-- Click (or `/raf-run`): takes the editor lock (`Scripts/editor-lock.sh take`, see AGENTS.md), builds with `Build.sh RafEditor Mac Development -NoHotReloadFromIDE`, then `open -n -a UnrealEditor.app --args <checkout>/Raf.uproject`. Without `-NoHotReloadFromIDE` the build hot-reloads into any open editor of this engine.
+- Click (or `/raf-run`): takes the editor lock (`Scripts/editor-lock.sh take`, see AGENTS.md), builds with `Build.sh RafEditor Mac Development -NoHotReloadFromIDE`, takes the lock again (a long build can outlast it), then `open -n -a UnrealEditor.app --args <checkout>/Raf.uproject`. Without `-NoHotReloadFromIDE` the build hot-reloads into any open editor of this engine.
 - The engine is `/Users/Shared/Epic Games/UE_<EngineAssociation>`, from `Raf.uproject`.
 - Every 3 s it follows the session's directory and reads `ps` for editors (not `-game` runs or commandlets). An editor whose command line names this checkout's `Raf.uproject` is this checkout's.
 - Labels: `▶ Run`, `Building m:ss`, `● Running` (click does nothing), `✕ Build failed` (errors go to the transcript; click retries).

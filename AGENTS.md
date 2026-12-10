@@ -73,7 +73,7 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 - **No content paths in C++:** C++ bases are `UCLASS(abstract)`, and Blueprint subclasses set the assets (the rules files name the few exceptions).
 - **Levels:** the game starts on `/Game/Online/Lvl_MainMenu`; Host opens Game Map, `/Game/World/Lvl_WorldGenTest` (the user's call), where the editor starts too. The global game mode is `BP_ThirdPersonGameMode`.
 - **Unreal MCP** (`unreal-mcp`) works while an editor is open: its server starts with it. Only the editor lock's holder calls its tools; a hook in `.claude/settings.json` refuses the rest. If it isn't connected, say so and give the user editor steps; don't ask them to open the editor for questions the code answers. How to call its tools: `.claude/skills/raf-unreal-mcp/SKILL.md`.
-  - Reading is free: inspect assets, properties and logs instead of asking.
+  - Reading is free: inspect assets, properties and logs instead of asking. Without the lock, read assets headless.
   - Before editing assets or a level, list the changes and ask the user to save: edits aren't always undoable. Stop on any result that isn't an explicit success. Save what you changed, and list it for the user to commit.
   - Check `IsPIERunning` before editing, and say before starting or stopping PIE: it takes over the user's viewport.
   - Don't delete or move assets unless asked.

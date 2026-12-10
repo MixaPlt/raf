@@ -110,6 +110,14 @@ async function build($: EngineInterface, root: string, engine: string, startedAt
     await refresh($)
     return
   }
+  // Again: while no editor runs, the lock lapses 10 minutes after a take, and a build can run longer.
+  const lockRefusal = await takeLock($, root)
+  if (lockRefusal !== null) {
+    await update($, run, (s): RunState => ({ ...s, phase: 'idle' }))
+    await refresh($)
+    $.ui.toast(lockRefusal)
+    return
+  }
   // `open` detaches the editor, so it outlives the session.
   const opened = await $.process.run([
     'open', '-n', '-a', `${engine}/Engine/Binaries/Mac/UnrealEditor.app`, '--args', project(root),

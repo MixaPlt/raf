@@ -13,8 +13,9 @@ const CELL = {
   props: { maxColumns: 40, floatRows: 0, floatColumns: 0, isWorking: false, view: {} },
 } as const
 
-// Stands in for the Mac, git, ps and the editor lock; `ps` lists the given editor command lines.
-function stubHost(on: any, editors: string[], opened: string[][] = [], lock = { exitCode: 0, stderr: '' }) {
+// Stands in for the Mac, git, ps and the editor lock; `ps` lists the given editor command lines,
+// and each `take` answers with the next of `locks`, the last one repeating.
+function stubHost(on: any, editors: string[], opened: string[][] = [], locks = [{ exitCode: 0, stderr: '' }]) {
   on('session.machine', () => ({ value: { sysname: 'Darwin', release: '25.5.0', machine: 'arm64' } }))
   on('fs.read', () => ({ value: '{ "EngineAssociation": "5.8" }' }))
   on('command.register', () => ({ value: { command: 'raf-run' } }))
@@ -24,10 +25,11 @@ function stubHost(on: any, editors: string[], opened: string[][] = [], lock = { 
       opened.push([...e.argv])
     }
     const isLock = e.argv[0] === 'sh' && e.argv[1]?.endsWith('/Scripts/editor-lock.sh')
+    const lock = !isLock ? null : locks.length > 1 ? locks.shift()! : locks[0]
     return { value: {
-      exitCode: isLock ? lock.exitCode : 0,
+      exitCode: lock ? lock.exitCode : 0,
       stdout: e.argv[0] === 'git' ? `${ROOT}\n` : `${editors.join('\n')}\n`,
-      stderr: isLock ? lock.stderr : '',
+      stderr: lock ? lock.stderr : '',
       isStdoutTruncated: false,
       isStderrTruncated: false,
     } }
@@ -102,7 +104,7 @@ test("a commandlet isn't an open editor", async ($, on) => {
 test("refuses while the editor lock is another checkout's", async ($, on) => {
   const opened: string[][] = []
   const refusal = 'The editor lock is held by /raf/.claude/worktrees/other since 14:05 for: PIE test.'
-  stubHost(on, [], opened, { exitCode: 1, stderr: `${refusal}\n` })
+  stubHost(on, [], opened, [{ exitCode: 1, stderr: `${refusal}\n` }])
   const toasts: string[] = []
   on('ui.toast', (_: unknown, e: { text: string }) => {
     toasts.push(e.text)
@@ -120,6 +122,32 @@ test("refuses while the editor lock is another checkout's", async ($, on) => {
   expect(result.text).toBe(refusal)
   expect(toasts).toEqual([refusal])
   expect(builds).toBe(0)
+  expect(opened.length).toBe(0)
+  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
+})
+
+test('opens no editor when the lock is taken during the build', async ($, on) => {
+  const opened: string[][] = []
+  const refusal = 'The editor lock is held by /raf/.claude/worktrees/other since 14:20 for: PIE test.'
+  stubHost(on, [], opened, [{ exitCode: 0, stderr: '' }, { exitCode: 1, stderr: `${refusal}\n` }])
+  const toasts: string[] = []
+  on('ui.toast', (_: unknown, e: { text: string }) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('process.spawn', async function* () {
+    return { value: { code: 0, signal: null } }
+  })
+  await $.session.start({ cwd: ROOT, surface: 'desktop', isInteractive: true })
+
+  const result = await $.command.run({ command: 'raf-run', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  // The build runs on after the command answers.
+  for (let i = 0; i < 100 && toasts.length === 0; i++) {
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
+
+  expect(result.text).toBe(`Building RafEditor in ${ROOT}.`)
+  expect(toasts).toEqual([refusal])
   expect(opened.length).toBe(0)
   expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
 })
