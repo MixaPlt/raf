@@ -35,12 +35,12 @@ async function findRoot($: EngineInterface, cwd: string): Promise<string | null>
   return root
 }
 
-/** Open editors (not -game runs), by command line: one opened on this checkout names its Raf.uproject. */
+/** Open editors (not -game runs or commandlets), by command line: one opened on this checkout names its Raf.uproject. */
 async function editors($: EngineInterface, root: string) {
   const { stdout } = await $.process.run(['ps', '-axww', '-o', 'command'])
   const lines = stdout
     .split('\n')
-    .filter(line => line.includes(EDITOR_BINARY) && !line.includes(' -game'))
+    .filter(line => line.includes(EDITOR_BINARY) && !line.includes(' -game') && !line.includes(' -run='))
   const isMine = (line: string) => line.includes(project(root))
 
   return { isMineOpen: lines.some(isMine), isOtherOpen: lines.some(line => !isMine(line)) }
@@ -110,6 +110,14 @@ async function build($: EngineInterface, root: string, engine: string, startedAt
     await refresh($)
     return
   }
+  // Again: while no editor runs, the lock lapses 10 minutes after a take, and a build can run longer.
+  const lockRefusal = await takeLock($, root)
+  if (lockRefusal !== null) {
+    await update($, run, (s): RunState => ({ ...s, phase: 'idle' }))
+    await refresh($)
+    $.ui.toast(lockRefusal)
+    return
+  }
   // `open` detaches the editor, so it outlives the session.
   const opened = await $.process.run([
     'open', '-n', '-a', `${engine}/Engine/Binaries/Mac/UnrealEditor.app`, '--args', project(root),
@@ -124,7 +132,17 @@ async function build($: EngineInterface, root: string, engine: string, startedAt
   await refresh($)
 }
 
-/** Starts a build and launch unless one runs or this checkout's editor is open; says what it did. */
+/** Takes the editor lock for this checkout (Scripts/editor-lock.sh); the refusal, or null once it's taken. */
+async function takeLock($: EngineInterface, root: string): Promise<string | null> {
+  const taken = await $.process.run(['sh', `${root}/Scripts/editor-lock.sh`, 'take', 'Run button'], { cwd: root })
+  // 127: a checkout from before the lock, which launches without it.
+  if (taken.exitCode === 0 || taken.exitCode === 127) {
+    return null
+  }
+  return taken.stderr.trim() || 'The editor lock is taken.'
+}
+
+/** Starts a build and launch unless one runs, this checkout's editor is open or the editor lock is another's; says what it did. */
 async function startRun($: EngineInterface): Promise<string> {
   const now = await $.clock.now()
   // Claimed in one update, with no await between the check and the write, so a second click sees 'building'.
@@ -147,6 +165,13 @@ async function startRun($: EngineInterface): Promise<string> {
     await refresh($)
     $.ui.toast(refusal)
     return refusal
+  }
+  const lockRefusal = await takeLock($, root)
+  if (lockRefusal !== null) {
+    await update($, run, (s): RunState => ({ ...s, phase: before.phase }))
+    await refresh($)
+    $.ui.toast(lockRefusal)
+    return lockRefusal
   }
   void build($, root, engine, now)
 
