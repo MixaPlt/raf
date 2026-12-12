@@ -36,7 +36,7 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 
 ### Files and units
 
-- **Files** belong in this repository, in `SourceArt/<System>/` at its root: one `SM_<Name>.blend` per model, with one `SM_` object and FBX per mesh beside it (`SM_<Name>.fbx`, `SM_<Name>_Rotor.fbx`). Git LFS takes both. Never under `Content/`: the editor imports new files there by itself. They go on the branch that gets the Unreal assets made from them (AGENTS.md's Worktrees); list them for the user to commit. The scripts below are in `SourceArt/Tools/`, each with its usage at the top.
+- **Files** belong in this repository, in a folder per model, `SourceArt/<System>/<Name>/` (the user's call, 2026-12-12): one `SM_<Name>.blend`, with one `SM_` object and FBX per mesh (`SM_<Name>.fbx`, `SM_<Name>_Rotor.fbx`) and the model's textures beside it. Git LFS takes them all. Never under `Content/`: the editor imports new files there by itself. They go on the branch that gets the Unreal assets made from them (AGENTS.md's Worktrees); list them for the user to commit. The scripts below are in `SourceArt/Tools/`, each with its usage at the top.
 - **Keep your tools there too:** on a long modelling task, a check or render script you'll run again goes in `SourceArt/Tools/`, with its usage at the top, not in the scratchpad, which a context reset or a reboot loses.
 - **Scale:** model in metres at real size with the scene's unit scale at 1.0, and keep the FBX exporter's default scale: 1 m arrives as 100 cm.
 - **Axes:** Blender's +X arrives as Unreal's +X (forward) and +Y as -Y, so face a mesh's front along +X.
