@@ -1,6 +1,6 @@
 # The research outpost
 
-Hand-modelled modules made to the grid (`README.md`), in `Content/World/Megastructures/ResearchOutpost/`, with their sources in `SourceArt/World/ResearchOutpost_AirlockExit/` and `ResearchOutpost_Intersection/`. Both are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
+Hand-modelled modules and a door made to the grid (`README.md`). The two modules are in `Content/World/Megastructures/ResearchOutpost/`, with their sources in `SourceArt/World/ResearchOutpost_AirlockExit/` and `ResearchOutpost_Intersection/`, and both are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
 
 ## The airlock exit
 
@@ -16,3 +16,10 @@ Hand-modelled modules made to the grid (`README.md`), in `Content/World/Megastru
 - **Mesh:** `SM_ResearchOutpost_Intersection`. Its bolts are baked into `T_ResearchOutpost_Intersection_N` (`build_intersection.py`, then `bake_intersection.py`, then the export). Each slot has an instance of `M_ResearchOutpost_Intersection` (colour, metallic, roughness). It collides as `SM_ResearchOutpost_Intersection_Collision`.
 - **On the grid:** its origin is the middle cell, with a hatch socket on the middle of each side and a shaft socket down from the origin cell, its Side `PosY`.
 - **Air:** boxes. Four turned 45° apart fill the round room up to the top of the wall, two more the ceiling's dome, one along each pair of hatches reaches 5 cm out of them, and one reaches 5 cm out of the shaft.
+
+## The small door
+
+`BP_Laboratory_SmallDoor` (`Content/World/Laboratory_SmallDoor/`, source in `SourceArt/World/Laboratory_SmallDoor/`) is an insert: a sliding door for a square opening (the user's calls, 2026-12-12). The laboratory in its name is the research outpost.
+- **Meshes:** the frame (`SM_Laboratory_SmallDoor_Frame`, 152 × 213 cm, with a way through 108 cm wide and 200 cm high), the leaf (`_Leaf`) and the surround (`_Surround`), a wall panel that fills the rest of the 2.4 × 2.4 m opening. All three are 20 cm deep or less, centered on the face, with their pivots on the floor, so they sit 100 cm under the root. They are low-poly shells baked by `bake_laboratory_small_door.py`, each with its own textures on an instance of `M_Laboratory_SmallDoor`; the porthole's glass is the research sub's.
+- **Door:** it starts closed. Interact on any of the three ("open door", "close door") flips `DoorToggle`, and `DoorMover` slides the leaf 108 cm away from its handle, through the surround into the wall, on every machine. It stays open until someone closes it.
+- **Collision:** boxes for the pillars, the lintel, the surround and the leaf. The threshold, 1.5 cm high, has none.
