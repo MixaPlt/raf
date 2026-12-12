@@ -106,7 +106,7 @@ Two sockets connect when they're on the same face between neighbouring cells, fa
 
 - **Making a module.** Create a Blueprint with parent **Raf Megastructure Module**, beside its meshes (`Content/World/Megastructures/<Kit>/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Leave its components Movable, and don't give it a Raf Save. Change its replicated state through a toggle, or call Force Net Update after (see Dormancy). Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**.
 - **Making an insert.** Create a Blueprint with parent **Raf Megastructure Insert** and set its **Type** (and **Other Type** for an adapter). Model it to its opening, with its root on the face's center, 1 m over the floor, and X across the face; give its meshes `BlockAll`, and no air volume or Raf Save. Like a module, it changes replicated state through a toggle. A door works like the airlock's: a Raf Toggle Interactable and a Raf Toggle Mover that moves it (`Source/Raf/Interaction/README.md`).
-- **Laying out a megastructure.** Create a Blueprint with parent **Raf Modular Megastructure**, fill its **Layout** and **Inserts**, and compile it to check them. Give it a Raf Save if it will be placed in a level.
+- **Laying out a megastructure.** Create a Blueprint with parent **Raf Modular Megastructure**, fill its **Layout** and **Inserts**, and compile it to check them. Give it a Raf Save if it will be placed in a level, with Save Transform off: a megastructure never moves, and a saved transform would undo moving it in the level.
 
 ## Testing
 
