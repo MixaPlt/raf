@@ -21,8 +21,8 @@ paths:
   - "Source/Raf/Interaction/RafToggleInteractableComponent.*"
   - "Source/Raf/World/RafWorldGenerator.*"
   - "Source/Raf/Water/RafWaterSubsystem.*"
-  - "Source/Raf/World/RafMegastructure.*"
-  - "Source/Raf/World/RafGreyboxRoom.*"
+  - "Source/Raf/Megastructures/RafMegastructure.*"
+  - "Source/Raf/Megastructures/RafGreyboxRoom.*"
   - "Source/Raf/World/RafTerrainChunkComponent.*"
   - "Config/DefaultEngine.ini"
 ---

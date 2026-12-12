@@ -199,7 +199,7 @@ void FRafTerrainCaves::GatherGraph(const FVector& Min, const FVector& Max, FGrap
 	const double PocketReach = EdgeReach + RafTerrainCavesPrivate::SegmentBoundSlack;
 	if (!Megastructures.GatherPockets(FBox(Min - FVector(PocketReach), Max + FVector(PocketReach)), OutGraph.Pockets))
 	{
-		ReportRefusedGather(FString::Printf(TEXT("would read more than %lld megastructure regions"), FRafMegastructures::MaxRegionsAtOnce), Min, Max);
+		ReportRefusedGather(FString::Printf(TEXT("would read more than %lld megastructure regions"), FRafMegastructurePlan::MaxRegionsAtOnce), Min, Max);
 		OutGraph = FGraphCells();
 		OutGraph.Min = Min;
 		OutGraph.Max = Max;
@@ -257,7 +257,7 @@ void FRafTerrainCaves::FilterGraph(const FGraphCells& Whole, const FVector& Min,
 	// GatherGraph's pockets for the smaller box, which Whole holds since the box lies inside Whole's
 	const double PocketReach = EdgeReach + RafTerrainCavesPrivate::SegmentBoundSlack;
 	const FBox PocketBox(Min - FVector(PocketReach), Max + FVector(PocketReach));
-	for (const FRafMegastructures::FPocket& Pocket : Whole.Pockets)
+	for (const FRafMegastructurePlan::FPocket& Pocket : Whole.Pockets)
 	{
 		if (FBox(Pocket.Center - Pocket.HalfSize, Pocket.Center + Pocket.HalfSize).Intersect(PocketBox))
 		{
@@ -386,9 +386,9 @@ double FRafTerrainCaves::GetDistance(const FVector& Position, double GroundHeigh
 
 	// The megastructures' pockets, measured in the world, so their walls stay flat and their floors level. Compose never
 	// gives more than EdgeReach, and Graph holds every pocket within that of its box, so the box makes no difference.
-	for (const FRafMegastructures::FPocket& Pocket : Graph.Pockets)
+	for (const FRafMegastructurePlan::FPocket& Pocket : Graph.Pockets)
 	{
-		const double PocketDistance = FRafMegastructures::GetPocketDistance(Position, Pocket);
+		const double PocketDistance = FRafMegastructurePlan::GetPocketDistance(Position, Pocket);
 		if (PocketDistance < Distance)
 		{
 			Distance = PocketDistance;

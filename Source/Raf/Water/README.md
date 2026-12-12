@@ -34,8 +34,8 @@ Elsewhere, in `Source/Raf` unless the path starts elsewhere:
 | `RafCharacterMovementComponent` | Swimming: four overrides and a cached water query (see Swimming). |
 | `RafCharacter` | The swimming controls: `CrouchAction`, `DoSwimVertical`, `DoMove` along the camera, and Braking Deceleration Swimming. |
 | `World/RafWorldGenerator.cpp` | Marks the world underwater while it plays. |
-| `Vehicles/RafTestVehicle`, `World/RafGreyboxRoom` | An `AirVolume` with an `AirVolumeBox` under it. |
-| `World/RafMegastructureModule` | The base of megastructure modules, whose Blueprints each carry an air volume (`BP_ResearchOutpost_AirlockExit`). |
+| `Vehicles/RafTestVehicle`, `Megastructures/RafGreyboxRoom` | An `AirVolume` with an `AirVolumeBox` under it. |
+| `Megastructures/RafMegastructureModule` | The base of megastructure modules, whose Blueprints each carry an air volume (`BP_ResearchOutpost_AirlockExit`). |
 | `Save/RafSaveSubsystem.cpp` | `ApplyPlayer` doesn't hold or re-base a player restored in water. |
 
 Assets:
@@ -203,7 +203,7 @@ Give each submarine segment and each room an air volume:
 
 In a level with a world generator, a segment or room without one is full of water.
 
-A megastructure module (`Source/Raf/World/Megastructures.md`) carries its own air volume, under its root. Its shapes reach its connection holes, so the air of two joined modules touches.
+A megastructure module (`Source/Raf/Megastructures/README.md`) carries its own air volume, under its root. Its shapes reach its connection holes, so the air of two joined modules touches.
 
 Flooding will rely on these rules, so they hold from the first volume:
 1. **One air volume per space that doors can close off:** each submarine segment and each room, not one for a whole submarine. A volume will have one water level.

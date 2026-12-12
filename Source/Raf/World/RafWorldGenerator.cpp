@@ -315,13 +315,13 @@ void ARafWorldGenerator::UpdateMegastructures()
 		return;
 	}
 	const URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this);
-	const FRafMegastructures& Plan = Field->GetCaves().GetMegastructures();
+	const FRafMegastructurePlan& Plan = Field->GetCaves().GetMegastructures();
 	if ((SaveSubsystem && SaveSubsystem->IsWaitingToApply()) || !Plan.IsEnabled())
 	{
 		return;
 	}
 
-	TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+	TArray<TSharedRef<const FRafMegastructurePlan::FRegion>> Near;
 	for (const FRafTerrainSource& Source : Sources)
 	{
 		if (!Plan.GetRoomsNear(Source.Location, MegastructureSpawnRadius, Near))
@@ -331,11 +331,11 @@ void ARafWorldGenerator::UpdateMegastructures()
 				bReportedRefusedRooms = true;
 				const FIntVector& Cells = Plan.GetRegionCells();
 				UE_LOG(LogRaf, Warning, TEXT("%s %s: Megastructure Spawn Radius (%.0f m) takes in more than %lld megastructure regions of %d x %d x %d cave cells, so no room spawns. Make it smaller, or Megastructure Spacing bigger. This isn't reported again."),
-					RafMachineTag(GetWorld()), *GetName(), MegastructureSpawnRadius / 100.0, FRafMegastructures::MaxRegionsAtOnce, Cells.X, Cells.Y, Cells.Z);
+					RafMachineTag(GetWorld()), *GetName(), MegastructureSpawnRadius / 100.0, FRafMegastructurePlan::MaxRegionsAtOnce, Cells.X, Cells.Y, Cells.Z);
 			}
 			continue;
 		}
-		for (const TSharedRef<const FRafMegastructures::FRegion>& Region : Near)
+		for (const TSharedRef<const FRafMegastructurePlan::FRegion>& Region : Near)
 		{
 			GetOrSpawnMegastructure(Region->Key);
 		}
@@ -352,7 +352,7 @@ ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector&
 	{
 		return nullptr;
 	}
-	const TSharedRef<const FRafMegastructures::FRegion> Plan = Field->GetCaves().GetMegastructures().GetRegion(Region);
+	const TSharedRef<const FRafMegastructurePlan::FRegion> Plan = Field->GetCaves().GetMegastructures().GetRegion(Region);
 	if (!Plan->HasRoom())
 	{
 		return nullptr;

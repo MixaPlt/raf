@@ -29,7 +29,7 @@ class FRafTerrainCaves;
  *  off the room wherever it would come near. The world generator spawns the rooms themselves near players, on the
  *  server. Safe to use from any thread.
  */
-class FRafMegastructures final : public IRafWorldLayer
+class FRafMegastructurePlan final : public IRafWorldLayer
 {
 public:
 
@@ -107,7 +107,7 @@ public:
 	 *  InCaves' bend and the ground from InGroundHeight, all of which must outlive it, and only when a region is built,
 	 *  so they needn't be ready yet.
 	 */
-	FRafMegastructures(const FRafTerrainSettings& InSettings, const FRafCaveSites& InSites, const FRafTerrainCaves& InCaves, TFunction<double(double, double)> InGroundHeight, uint64 InSeed);
+	FRafMegastructurePlan(const FRafTerrainSettings& InSettings, const FRafCaveSites& InSites, const FRafTerrainCaves& InCaves, TFunction<double(double, double)> InGroundHeight, uint64 InSeed);
 
 	/**
 	 *  Returns whether any region can hold a room: with Caves and Megastructures on, and cave cells big enough to leave
