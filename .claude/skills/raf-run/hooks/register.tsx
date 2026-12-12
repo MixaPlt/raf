@@ -105,17 +105,12 @@ async function build($: EngineInterface, root: string, engine: string, startedAt
     return
   }
 
-  if ((await editors($, root)).isMineOpen) {
+  // Again: an editor may have opened during the build.
+  const refusal = openRefusal(await editors($, root))
+  if (refusal !== null) {
     await update($, run, (s): RunState => ({ ...s, phase: 'idle' }))
     await refresh($)
-    return
-  }
-  // Again: while no editor runs, the lock lapses 10 minutes after a take, and a build can run longer.
-  const lockRefusal = await takeLock($, root)
-  if (lockRefusal !== null) {
-    await update($, run, (s): RunState => ({ ...s, phase: 'idle' }))
-    await refresh($)
-    $.ui.toast(lockRefusal)
+    $.ui.toast(refusal)
     return
   }
   // `open` detaches the editor, so it outlives the session.
@@ -132,17 +127,14 @@ async function build($: EngineInterface, root: string, engine: string, startedAt
   await refresh($)
 }
 
-/** Takes the editor lock for this checkout (Scripts/editor-lock.sh); the refusal, or null once it's taken. */
-async function takeLock($: EngineInterface, root: string): Promise<string | null> {
-  const taken = await $.process.run(['sh', `${root}/Scripts/editor-lock.sh`, 'take', 'Run button'], { cwd: root })
-  // 127: a checkout from before the lock, which launches without it.
-  if (taken.exitCode === 0 || taken.exitCode === 127) {
-    return null
-  }
-  return taken.stderr.trim() || 'The editor lock is taken.'
+/** Why no editor may open now: one is already open (AGENTS.md, Your editor); null when none is. */
+function openRefusal({ isMineOpen, isOtherOpen }: { isMineOpen: boolean; isOtherOpen: boolean }): string | null {
+  return isMineOpen ? "This checkout's editor is already open."
+    : isOtherOpen ? "Another checkout's editor is open."
+    : null
 }
 
-/** Starts a build and launch unless one runs, this checkout's editor is open or the editor lock is another's; says what it did. */
+/** Starts a build and launch unless one runs or an editor is open; says what it did. */
 async function startRun($: EngineInterface): Promise<string> {
   const now = await $.clock.now()
   // Claimed in one update, with no await between the check and the write, so a second click sees 'building'.
@@ -159,19 +151,12 @@ async function startRun($: EngineInterface): Promise<string> {
     return 'Already building.'
   }
   const engine = await enginePath($, root)
-  if (engine === null || (await editors($, root)).isMineOpen) {
-    const refusal = engine === null ? 'Not a Raf checkout.' : "This checkout's editor is already open."
+  const refusal = engine === null ? 'Not a Raf checkout.' : openRefusal(await editors($, root))
+  if (engine === null || refusal !== null) {
     await update($, run, (s): RunState => ({ ...s, phase: before.phase }))
     await refresh($)
-    $.ui.toast(refusal)
-    return refusal
-  }
-  const lockRefusal = await takeLock($, root)
-  if (lockRefusal !== null) {
-    await update($, run, (s): RunState => ({ ...s, phase: before.phase }))
-    await refresh($)
-    $.ui.toast(lockRefusal)
-    return lockRefusal
+    $.ui.toast(refusal!)
+    return refusal!
   }
   void build($, root, engine, now)
 

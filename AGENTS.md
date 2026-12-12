@@ -61,7 +61,7 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 - **Your machine:** before building, checking for the editor or reading the log, read your OS's file in `DevMachines/` (only that one), and update it when the machine's setup changes.
 - **Engine source** is in the installed engine's `Engine/Source`. Read it to confirm APIs: 5.8 deprecated several.
 - **Headless first:** check what you can in a headless run on your worktree's own build (the `raf-headless` skill): runtime and replication probes, terrain hashes, asset reads. Launch an editor only for what needs one: asset edits, checks that need rendering, and the user's PIE tests.
-- **Editor lock:** one editor runs at a time, and `Scripts/editor-lock.sh` keeps the lock that says whose. Take it (`take "<why>"`) before launching your editor; only the holder launches, drives (Unreal MCP, PIE) and closes it, and releases the lock when done. An editor no lock covers is the user's: leave it alone. When `take` refuses, ask the user. Building in your worktree, headless runs and reading the log need no lock. Your machine file has the launch and close commands.
+- **Your editor:** launch your worktree's editor only while no other checkout's editor is open; if one is, ask the user. Drive (Unreal MCP, PIE) only the editor you launched, and close it when your work is done. An editor you didn't launch isn't yours: leave it alone. Your machine file has the launch and close commands.
 - **Which build:** check whether your checkout's editor is open.
   - Closed: build `RafEditor`. Never while it runs: it can't take new classes or layout changes, and the build may hot-reload into it.
   - Open, with Live Coding available, Unreal MCP connected to it and no reflected-member or class-layout change: Live Coding (`CompileLiveCoding`).
@@ -74,8 +74,8 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 - **Names and places:** the usual prefixes (`BP_`, `WBP_`, `IA_`, `M_`, `SM_`) in `Content/<System>/`; a model's meshes and materials go in a folder named after it beside its Blueprint (`Content/Vehicles/ResearchSub/`), and input actions in `Content/Input/Actions/`.
 - **No content paths in C++:** C++ bases are `UCLASS(abstract)`, and Blueprint subclasses set the assets (the rules files name the few exceptions).
 - **Levels:** the game starts on `/Game/Online/Lvl_MainMenu`; Host opens Game Map, `/Game/World/Lvl_WorldGenTest` (the user's call), where the editor starts too. The global game mode is `BP_ThirdPersonGameMode`.
-- **Unreal MCP** (`unreal-mcp`) works while an editor is open: its server starts with it. Only the editor lock's holder calls its tools; a hook in `.claude/settings.json` refuses the rest. If it isn't connected, say so and give the user editor steps; don't ask them to open the editor for questions the code answers. How to call its tools: `.claude/skills/raf-unreal-mcp/SKILL.md`.
-  - Reading is free: inspect assets, properties and logs instead of asking. Without the lock, read assets headless.
+- **Unreal MCP** (`unreal-mcp`) works while an editor is open: its server starts with it. Call its tools only on your own editor (see Your editor). If it isn't connected, say so and give the user editor steps; don't ask them to open the editor for questions the code answers. How to call its tools: `.claude/skills/raf-unreal-mcp/SKILL.md`.
+  - Reading is free: inspect assets, properties and logs instead of asking. Without your own editor, read assets headless.
   - Before editing assets or a level, list the changes and ask the user to save: edits aren't always undoable. Stop on any result that isn't an explicit success. Save what you changed, and list it for the user to commit.
   - Check `IsPIERunning` before editing, and say before starting or stopping PIE: it takes over the user's viewport.
   - Don't delete or move assets unless asked.
