@@ -4,7 +4,6 @@ paths:
   - "Source/Raf/RafCharacterMovementComponent.*"
   - "Source/Raf/RafCharacter.*"
   - "Source/Raf/Vehicles/RafTestVehicle.*"
-  - "Source/Raf/Megastructures/RafGreyboxRoom.*"
   - "Source/Raf/Megastructures/RafMegastructureModule.*"
   - "Source/Raf/World/RafWorldGenerator.*"
   - "Source/Raf/Save/RafSaveSubsystem.cpp"

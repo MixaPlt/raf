@@ -1,7 +1,7 @@
 #include "RafWorldGenerator.h"
 #include "RafBiomeLibrary.h"
 #include "RafBiomeSubsystem.h"
-#include "RafGreyboxRoom.h"
+#include "RafMegastructure.h"
 #include "RafSaveComponent.h"
 #include "RafSaveSubsystem.h"
 #include "RafWaterSubsystem.h"
@@ -45,7 +45,6 @@ ARafWorldGenerator::ARafWorldGenerator()
 	// the megastructures' states are saved with the world; the generator itself never moves
 	Save = CreateDefaultSubobject<URafSaveComponent>(TEXT("Save"));
 	Save->bSaveTransform = false;
-	MegastructureClass = ARafGreyboxRoom::StaticClass();
 }
 
 void ARafWorldGenerator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

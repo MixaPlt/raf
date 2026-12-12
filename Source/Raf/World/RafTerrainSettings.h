@@ -140,8 +140,8 @@ struct FRafTerrainSettings
 	float CaveEdgeRounding = 200.0f;
 
 	/**
-	 *  Whether the caves hold megastructures. For now there is one kind: a small room with a sliding door, floating at the
-	 *  point of a cave cell that is hollowed around it, so the tunnels along the cell's edges lead into its hall. Needs Caves.
+	 *  Whether the caves hold megastructures, each floating at the point of a cave cell that is hollowed around it, so the
+	 *  tunnels along the cell's edges lead into its hall. Needs Caves.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures")
 	bool bMegastructures = true;

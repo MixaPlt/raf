@@ -22,7 +22,6 @@ paths:
   - "Source/Raf/World/RafWorldGenerator.*"
   - "Source/Raf/Water/RafWaterSubsystem.*"
   - "Source/Raf/Megastructures/RafMegastructure.*"
-  - "Source/Raf/Megastructures/RafGreyboxRoom.*"
   - "Source/Raf/World/RafTerrainChunkComponent.*"
   - "Config/DefaultEngine.ini"
 ---

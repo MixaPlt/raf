@@ -15,7 +15,7 @@
  *  date whenever the world is saved, saves it with the world, and hands it back to the megastructure it spawns for
  *  the region, right after it begins play (URafSaveSubsystem::ReadActorState). A world brings back every megastructure
  *  it has spawned when it loads, so what players left inside has a floor, and always gets the generator's current
- *  class, standing where the plan puts it. A subclass builds the structure. The first is ARafGreyboxRoom.
+ *  class, standing where the plan puts it. A subclass builds the structure.
  *
  *  A placeable subclass (ARafModularMegastructure) can also stand in a level by hand, outside the plan. The generator
  *  doesn't know that one: its class has a Raf Save, and the world save keeps its state like any placed actor's.
