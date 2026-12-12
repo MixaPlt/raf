@@ -110,7 +110,7 @@ namespace
 
 		virtual void GetDynamicMeshElements(const TArray<const FSceneView*>& Views, const FSceneViewFamily& ViewFamily, uint32 VisibilityMap, FMeshElementCollector& Collector) const override
 		{
-			const FMatrix& LocalToWorld = GetLocalToWorld();
+			const FMatrix& ToWorld = GetLocalToWorld();
 			for (int32 ViewIndex = 0; ViewIndex < Views.Num(); ++ViewIndex)
 			{
 				if (!(VisibilityMap & (1 << ViewIndex)))
@@ -120,16 +120,16 @@ namespace
 				FPrimitiveDrawInterface* const PDI = Collector.GetPDI(ViewIndex);
 				for (const FIntVector& Cell : View.Cells)
 				{
-					DrawWireBox(PDI, LocalToWorld, FRafGridView::GetCellBox(Cell), FRafGridView::CellColor, SDPG_Foreground, 2.0f);
+					DrawWireBox(PDI, ToWorld, FRafGridView::GetCellBox(Cell), FRafGridView::CellColor, SDPG_Foreground, 2.0f);
 				}
 				for (const FRafGridView::FCircle& Circle : View.Circles)
 				{
-					DrawCircle(PDI, LocalToWorld.TransformPosition(Circle.Center), LocalToWorld.TransformVector(Circle.AxisA).GetSafeNormal(),
-						LocalToWorld.TransformVector(Circle.AxisB).GetSafeNormal(), Circle.Color, Circle.Radius, 24, SDPG_Foreground, 3.0f);
+					DrawCircle(PDI, ToWorld.TransformPosition(Circle.Center), ToWorld.TransformVector(Circle.AxisA).GetSafeNormal(),
+						ToWorld.TransformVector(Circle.AxisB).GetSafeNormal(), Circle.Color, Circle.Radius, 24, SDPG_Foreground, 3.0f);
 				}
 				for (const FRafGridView::FLine& Line : View.Lines)
 				{
-					PDI->DrawLine(LocalToWorld.TransformPosition(Line.Start), LocalToWorld.TransformPosition(Line.End), Line.Color, SDPG_Foreground, 3.0f);
+					PDI->DrawLine(ToWorld.TransformPosition(Line.Start), ToWorld.TransformPosition(Line.End), Line.Color, SDPG_Foreground, 3.0f);
 				}
 			}
 		}
