@@ -1,5 +1,5 @@
 #include "RafCaveSites.h"
-#include "RafMegastructures.h"
+#include "RafMegastructurePlan.h"
 #include "RafTerrainNoise.h"
 #include "RafVoronoiCell.h"
 #include "Misc/Crc.h"

@@ -49,7 +49,8 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 - **UI:** the HUD, inventory screen and in-game menu. For screens and widgets.
 - **Online:** hosting and joining over Steam, and the main menu. For sessions, travel and Steam tests.
 - **Settings:** the settings screen and rebindable input. For input actions and player settings.
-- **World:** the endless generated terrain, caves, megastructures and biomes, with depth zones and terrain surfaces. For levels, terrain, anything generated from the seed, and anything that depends on depth or biome.
+- **World:** the endless generated terrain, caves, where megastructures stand, and biomes, with depth zones and terrain surfaces. For levels, terrain, anything generated from the seed, and anything that depends on depth or biome.
+- **Megastructures:** megastructures built from modules on a grid, with doors, panels and adapters in their openings. For modules, inserts, layouts and their saved state.
 - **Save:** the host's world save. For state that should survive a reload, and renames.
 - **Water:** air volumes, where water is, and swimming in it. For anything in water or in air, flooding, and character movement in water.
 - **Climbing:** ladders and climbing them. For ladders, custom movement modes, and movement state that client and server must predict together.

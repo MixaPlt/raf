@@ -4,7 +4,7 @@
 #include "RafCaveCells.h"
 #include "RafCaveGraph.h"
 #include "RafCaveSites.h"
-#include "RafMegastructures.h"
+#include "RafMegastructurePlan.h"
 #include "RafTerrainSettings.h"
 #include "Templates/Function.h"
 #include <atomic>
@@ -31,7 +31,7 @@ enum class ERafCaveTerm : uint8
  *
  *  The cell points come from the cave sites layer (FRafCaveSites), which this holds, with the layers built from them:
  *  the sites' exact cells (FRafCaveCells) and the graph of their edges (FRafCaveGraph), which the distance is measured
- *  from. It also holds the megastructure plan (FRafMegastructures), which picks cells for rooms. The sites hollow
+ *  from. It also holds the megastructure plan (FRafMegastructurePlan), which picks cells for rooms. The sites hollow
  *  each room's cell, so the room floats in a hall, and this carves each room's pocket too, which keeps rock off the
  *  room. A box of lookups gathers what it can need from the graph and the plan once (GatherGraph), and a smaller box
  *  inside it takes its share of that without the layers' caches (FilterGraph).
@@ -83,7 +83,7 @@ public:
 		TArray<FVector> Faces;
 
 		/** The megastructures' pockets, in the world, that can come nearer a point in the box than the caves can */
-		TArray<FRafMegastructures::FPocket> Pockets;
+		TArray<FRafMegastructurePlan::FPocket> Pockets;
 
 		/** The box they were gathered for */
 		FVector Min = FVector::ZeroVector;
@@ -151,7 +151,7 @@ public:
 	const FRafCaveSites& GetSites() const { return Sites; }
 
 	/** Returns the megastructure plan layer: which cells hold rooms */
-	const FRafMegastructures& GetMegastructures() const { return Megastructures; }
+	const FRafMegastructurePlan& GetMegastructures() const { return Megastructures; }
 
 	/** Returns the cave cells layer, the sites' exact Voronoi cells */
 	const FRafCaveCells& GetCells() const { return CaveCells; }
@@ -194,7 +194,7 @@ private:
 	FRafCaveSites Sites;
 
 	/** The megastructure plan, which reads Sites' raw stages and the bend, so declared after Sites, and which Sites' last stage reads */
-	FRafMegastructures Megastructures;
+	FRafMegastructurePlan Megastructures;
 
 	/** The sites' exact cells, built from Sites, so declared after it */
 	FRafCaveCells CaveCells;

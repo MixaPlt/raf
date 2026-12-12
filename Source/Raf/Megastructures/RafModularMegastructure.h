@@ -101,7 +101,7 @@ struct FRafPlacedLayout
 
 /**
  *  A megastructure built from modules (ARafMegastructureModule). Its Layout lists them, each on a cell of the
- *  megastructure's grid (MegastructureGrid.md); a Blueprint sets it by hand until generation fills it.
+ *  megastructure's grid (README.md); a Blueprint sets it by hand until generation fills it.
  *
  *  The server spawns the modules when it begins play, each attached to a mount of its own named after its origin cell,
  *  Module_<x>_<y>_<z>, so the megastructure's saved state keeps each module's under that name, and then its Inserts,

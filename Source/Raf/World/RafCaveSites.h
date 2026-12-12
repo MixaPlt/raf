@@ -4,7 +4,7 @@
 #include "RafTerrainSettings.h"
 #include "RafWorldLayer.h"
 
-class FRafMegastructures;
+class FRafMegastructurePlan;
 
 /**
  *  The cave sites layer: the points the caves' Voronoi cells grow from, one candidate per lattice cell (Cave Cell Size
@@ -15,7 +15,7 @@ class FRafMegastructures;
  *    candidates, never which of them were kept, so a cell decides from its neighbours alone, and a tile needs nothing
  *    from the tiles around it.
  *  - Hollow tags the cells that keep their point and are hollow (Cave Hollow Cell Chance).
- *  - Megastructure halls hollows the cell of each room in the megastructure plan (FRafMegastructures), so the room
+ *  - Megastructure halls hollows the cell of each room in the megastructure plan (FRafMegastructurePlan), so the room
  *    floats at its cell's point in an open hall that the tunnels lead into (the user's call, 2026-11-18). It's the only
  *    stage that reads another layer, and the plan reads only the stages before it (BuildRawSite), so neither layer
  *    waits on the other.
@@ -88,7 +88,7 @@ public:
 	 *  raw stages, so it's made after this layer, and this must be called before any site is built. Without a plan, no
 	 *  cell is hollowed for a room.
 	 */
-	void SetMegastructures(const FRafMegastructures& InMegastructures) { Megastructures = &InMegastructures; }
+	void SetMegastructures(const FRafMegastructurePlan& InMegastructures) { Megastructures = &InMegastructures; }
 
 	/** Returns the width of the lattice cells, Cave Cell Size */
 	double GetCellSize() const { return CellSize; }
@@ -183,7 +183,7 @@ private:
 	uint64 CaveHollowSeed = 0;
 
 	/** The megastructure plan, whose rooms' cells Megastructure halls hollows; null until SetMegastructures */
-	const FRafMegastructures* Megastructures = nullptr;
+	const FRafMegastructurePlan* Megastructures = nullptr;
 
 	/** The tiles built so far */
 	TRafLayerCache<FInt64Vector, FTile> Tiles;

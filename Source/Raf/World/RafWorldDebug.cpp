@@ -415,9 +415,9 @@ void FRafWorldDebugViews::DrawMegastructures(const ARafWorldGenerator& Generator
 		MegastructureField = Field;
 		MegastructureCenter = ViewLocation;
 		MegastructureBoxes.Reset();
-		TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+		TArray<TSharedRef<const FRafMegastructurePlan::FRegion>> Near;
 		bMegastructuresRefused = !Field->GetCaves().GetMegastructures().GetRoomsNear(ViewLocation, MegastructureDebugRadius, Near, true);
-		for (const TSharedRef<const FRafMegastructures::FRegion>& Region : Near)
+		for (const TSharedRef<const FRafMegastructurePlan::FRegion>& Region : Near)
 		{
 			FMegastructureBox& Box = MegastructureBoxes.AddDefaulted_GetRef();
 			Box.Region = Region->Key;
@@ -1340,7 +1340,7 @@ namespace RafWorldDebug
 		constexpr int32 TestSeed = 526522012;
 		const FRafWorldRecipe Recipe(TestSeed, Generator->Terrain, Grid);
 		const TSharedRef<const FRafTerrainField> Field = MakeShared<const FRafTerrainField>(Recipe);
-		const FRafMegastructures& Plan = Field->GetCaves().GetMegastructures();
+		const FRafMegastructurePlan& Plan = Field->GetCaves().GetMegastructures();
 		if (!Plan.IsEnabled())
 		{
 			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.TestCaveCells: megastructure halls: skipped, since the generator's terrain has Caves or Megastructures off."), RafMachineTag(World));
@@ -1350,10 +1350,10 @@ namespace RafWorldDebug
 		// the planned room nearest a place a kilometre under the seafloor
 		const FVector Place(0.0, 0.0, -100000.0);
 		constexpr double SearchRadius = 600000.0;
-		TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+		TArray<TSharedRef<const FRafMegastructurePlan::FRegion>> Near;
 		Plan.GetRoomsNear(Place, SearchRadius, Near);
-		const FRafMegastructures::FRegion* Region = nullptr;
-		for (const TSharedRef<const FRafMegastructures::FRegion>& Candidate : Near)
+		const FRafMegastructurePlan::FRegion* Region = nullptr;
+		for (const TSharedRef<const FRafMegastructurePlan::FRegion>& Candidate : Near)
 		{
 			if (!Region || FVector::DistSquared(Candidate->Room.GetFloor(), Place) < FVector::DistSquared(Region->Room.GetFloor(), Place))
 			{
@@ -1366,8 +1366,8 @@ namespace RafWorldDebug
 				RafMachineTag(World), SearchRadius / 100000.0, Place.X, Place.Y, Place.Z);
 			return false;
 		}
-		const FRafMegastructures::FRoom& Room = Region->Room;
-		FRafMegastructures::FPocket Pocket;
+		const FRafMegastructurePlan::FRoom& Room = Region->Room;
+		FRafMegastructurePlan::FPocket Pocket;
 		Pocket.Center = Room.Center;
 		Pocket.HalfSize = Room.PocketHalfSize;
 
@@ -1422,7 +1422,7 @@ namespace RafWorldDebug
 			}
 
 			// the room floats in its cell's hall, so in and around its pocket is open water
-			const double PocketDistance = FRafMegastructures::GetPocketDistance(Point, Pocket);
+			const double PocketDistance = FRafMegastructurePlan::GetPocketDistance(Point, Pocket);
 			if (PocketDistance < -WellInside)
 			{
 				++Inside;
@@ -1715,14 +1715,14 @@ namespace RafWorldDebug
 			Center = Pawn->GetActorLocation();
 		}
 
-		TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+		TArray<TSharedRef<const FRafMegastructurePlan::FRegion>> Near;
 		if (!Field->GetCaves().GetMegastructures().GetRoomsNear(Center, Radius, Near))
 		{
 			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Warning, TEXT("%s raf.World.Megastructures: %.0f m takes in more than %lld regions. Give a smaller radius."),
-				RafMachineTag(World), Radius / 100.0, FRafMegastructures::MaxRegionsAtOnce);
+				RafMachineTag(World), Radius / 100.0, FRafMegastructurePlan::MaxRegionsAtOnce);
 			return;
 		}
-		Near.Sort([&Center](const TSharedRef<const FRafMegastructures::FRegion>& A, const TSharedRef<const FRafMegastructures::FRegion>& B)
+		Near.Sort([&Center](const TSharedRef<const FRafMegastructurePlan::FRegion>& A, const TSharedRef<const FRafMegastructurePlan::FRegion>& B)
 		{
 			return FVector::DistSquared(A->Room.GetFloor(), Center) < FVector::DistSquared(B->Room.GetFloor(), Center);
 		});
@@ -1737,7 +1737,7 @@ namespace RafWorldDebug
 			RafMachineTag(World), Near.Num(), Radius / 100.0, Center.X, Center.Y, Center.Z, Near.Num() > MaxMegastructuresListed ? *FString::Printf(TEXT(", the nearest %d below"), MaxMegastructuresListed) : TEXT(""));
 		for (int32 Index = 0; Index < FMath::Min(Near.Num(), MaxMegastructuresListed); ++Index)
 		{
-			const FRafMegastructures::FRegion& Region = *Near[Index];
+			const FRafMegastructurePlan::FRegion& Region = *Near[Index];
 			const FVector Floor = Region.Room.GetFloor();
 			Ar.CategorizedLogf(LogRaf.GetCategoryName(), ELogVerbosity::Log, TEXT("%s raf.World.Megastructures:   region (%d, %d, %d): floor at (%.0f, %.0f, %.0f), %.0f m under the ground, %.0f m away, hanging %s above its hall's floor%s"),
 				RafMachineTag(World), Region.Key.X, Region.Key.Y, Region.Key.Z, Floor.X, Floor.Y, Floor.Z, (Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0,
@@ -1793,9 +1793,9 @@ namespace RafWorldDebug
 
 		// the nearest planned room, widening the search until one turns up
 		const FVector From = Character->GetActorLocation();
-		const FRafMegastructures& Plan = Field->GetCaves().GetMegastructures();
-		TSharedPtr<const FRafMegastructures::FRegion> Nearest;
-		TArray<TSharedRef<const FRafMegastructures::FRegion>> Near;
+		const FRafMegastructurePlan& Plan = Field->GetCaves().GetMegastructures();
+		TSharedPtr<const FRafMegastructurePlan::FRegion> Nearest;
+		TArray<TSharedRef<const FRafMegastructurePlan::FRegion>> Near;
 		double Searched = 0.0;
 		for (const double Radius : GoToSearchRadii)
 		{
@@ -1804,7 +1804,7 @@ namespace RafWorldDebug
 				break;
 			}
 			Searched = Radius;
-			for (const TSharedRef<const FRafMegastructures::FRegion>& Region : Near)
+			for (const TSharedRef<const FRafMegastructurePlan::FRegion>& Region : Near)
 			{
 				if (!Nearest.IsValid() || FVector::DistSquared(Region->Room.GetFloor(), From) < FVector::DistSquared(Nearest->Room.GetFloor(), From))
 				{
