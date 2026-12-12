@@ -134,7 +134,7 @@ The user's direction (see Decisions). In code it's a small cut, then a move.
 
 1. 1, 2 and 4 together, with 9's cut: C++ and docs, one save key change. Done.
 2. 6, in its own session. Done.
-3. 9's move, once 6 has landed, so 3, the small fixes and 8 write their docs once, in the new folder. Done on this branch.
+3. 9's move, once 6 has landed, so 3, the small fixes and 8 write their docs once, in the new folder. Done.
 4. 3, with a PIE pass, and the small fixes. Done, checked headless.
 5. 8, before laying out many modules by hand. Done.
 6. 5, 7 and the generator's part of 10, with placement in the world.
