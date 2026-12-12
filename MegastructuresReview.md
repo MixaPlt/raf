@@ -143,3 +143,4 @@ The user's direction (see Decisions). In code it's a small cut, then a move.
 
 - **Placement in the world comes later** (2026-12-08). Until then, megastructures are treated apart from world generation. 5, 7 and the generator's part of 10 wait for that work: spawning near players, bringing every megastructure back at load, and one class per world.
 - **Layouts by hand first** (2026-12-12). Many megastructures will be laid out by hand before layouts are generated, so 8 comes in full: the module view, and the layout view with preview meshes.
+- **The grid view shows on every placed megastructure** (2026-12-12), not only a selected one.

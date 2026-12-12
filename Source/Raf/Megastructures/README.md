@@ -101,7 +101,7 @@ Two sockets connect when they're on the same face between neighbouring cells, fa
 
 ### In the editor
 
-- **Grid view:** a module's Blueprint viewport shows its cells as blue boxes and its sockets as white circles on their faces, with a line toward a shaft's side. A modular megastructure, in its Blueprint or placed in a level, shows its layout the same way, with its sockets green where they connect and red where they're open, and a yellow circle where an insert stands. Both draw over everything, only in the editor.
+- **Grid view:** a module's Blueprint viewport shows its cells as blue boxes and its sockets as white circles on their faces, with a line toward a shaft's side. A modular megastructure, in its Blueprint or placed in a level, shows its layout the same way, with its sockets green where they connect and red where they're open, and a yellow circle where an insert stands. Both draw over everything, only in the editor, on every placed megastructure, not only a selected one (the user's call, 2026-12-12). G hides them.
 - **Preview meshes:** a modular megastructure in the editor also shows its modules' and inserts' static meshes where they'll stand. It copies the visible static meshes each part's own Blueprint adds, so one attached to a component its parent class adds shows without that component's offset. Its construction makes them as transient copies, never saved or copied into play, where the server spawns the parts.
 
 ### The greybox room
