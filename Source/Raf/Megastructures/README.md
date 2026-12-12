@@ -28,6 +28,7 @@ These are the user's design decisions:
 | `RafModularMegastructure` | `ARafModularMegastructure`, the abstract base of megastructures built from modules: its **Layout** lists the modules by grid cell and turn, and its **Inserts** what stands in their openings. `FRafPlacedLayout` places a layout on the grid once: the module in each cell, and the sockets and insert on each face, for spawning, the check and the debug view. |
 | `RafMegastructureModule` | `ARafMegastructureModule`, the abstract base of module Blueprints: a replicated actor that holds a module's meshes, collision and air volume, with its **Footprint** and **Sockets** on the grid. |
 | `RafMegastructureInsert` | `ARafMegastructureInsert`, the abstract base of insert Blueprints: a replicated actor that stands in one face's opening, with the **Type** it fits and, for an adapter, the **Other Type**. |
+| `RafMegastructurePart` | `ARafMegastructurePart`, the abstract base of modules and inserts: replicated wherever its megastructure is, and dormant until its state changes. |
 | `RafMegastructureGrid` | `ERafGridFace`, `FRafMegastructureSocket`, the socket type asset `URafMegastructureSocketType`, and `RafMegastructureGrid`'s turns, placements, faces, where an insert stands on a face, and `Connect`, the rule for which sockets join. |
 
 The grid's debug view and the state test are World's console commands for now (`Source/Raf/World/RafWorldDebug.cpp`).
@@ -40,7 +41,7 @@ The grid's debug view and the state test are World's console commands for now (`
 |---|---|
 | Server | Spawns a modular megastructure's modules when it begins play, then its inserts, each attached to a replicated mount of its own, and destroys them with it. |
 | Every machine | Has the layout, the Blueprint's or the level's, so it can place it on the grid (`PlaceLayout`) without the spawned modules. |
-| Clients | Get the megastructure, its modules and inserts, and their state through replication. A megastructure is always relevant and its parts are relevant wherever it is, so late joiners get them too. |
+| Clients | Get the megastructure, its modules and inserts, and their state through replication. A megastructure is always relevant and its parts are relevant wherever it is, so late joiners get them too. Each reaches a client once and then sleeps until its state changes (see Dormancy). |
 
 ### The grid
 
@@ -95,6 +96,7 @@ Two sockets connect when they're on the same face between neighbouring cells, fa
 - **State:** a module's mount is named after its origin cell, so the megastructure's saved state keeps the module's under that name (`Module_-1_0_0.DoorToggle`, the airlock's door). An insert's is named after its face, the same from either side (`Insert_0_2_0_PosY`). Reordering either list keeps the state; moving a module or an insert drops it.
 - **Saving:** a megastructure's state is its own SaveGame fields, its components' and those of the actors attached to it, keyed by mount (`URafSaveSubsystem::WriteActorState`). One the generator spawned registers with the world save (`RegisterSavedByOther`), and the generator keeps its state by region whenever it broadcasts On State Changed (`Source/Raf/World/MegastructurePlan.md`, Saved by region). One placed in a level is saved by its Blueprint's Raf Save like any placed actor, its modules' state included; that Raf Save is left out on a copy the generator spawns.
 - **Placed by hand:** a modular megastructure's Blueprint can be dragged into a level, outside the plan. Its modules appear only in play, since the server spawns them.
+- **Dormancy:** megastructures, modules and inserts are dormant (`DORM_DormantAll`): each replicates once to each client, late joiners included, and then costs nothing until Force Net Update wakes it. A toggle's Set Is On and the megastructure's Notify State Changed call it, so a Blueprint that changes other replicated state calls Force Net Update after.
 
 ### The greybox room
 
@@ -102,9 +104,9 @@ Two sockets connect when they're on the same face between neighbouring cells, fa
 
 ## Making content
 
-- **Making a module.** Create a Blueprint with parent **Raf Megastructure Module**, beside its meshes (`Content/World/Megastructures/<Kit>/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Leave its components Movable, and don't give it a Raf Save. Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**.
-- **Making an insert.** Create a Blueprint with parent **Raf Megastructure Insert** and set its **Type** (and **Other Type** for an adapter). Model it to its opening, with its root on the face's center, 1 m over the floor, and X across the face; give its meshes `BlockAll`, and no air volume or Raf Save. A door works like the airlock's: a Raf Toggle Interactable and a Raf Toggle Mover that moves it (`Source/Raf/Interaction/README.md`).
-- **Laying out a megastructure.** Create a Blueprint with parent **Raf Modular Megastructure**, fill its **Layout** and **Inserts**, and compile it to check them. Give it a Raf Save if it will be placed in a level.
+- **Making a module.** Create a Blueprint with parent **Raf Megastructure Module**, beside its meshes (`Content/World/Megastructures/<Kit>/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Leave its components Movable, and don't give it a Raf Save. Change its replicated state through a toggle, or call Force Net Update after (see Dormancy). Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**.
+- **Making an insert.** Create a Blueprint with parent **Raf Megastructure Insert** and set its **Type** (and **Other Type** for an adapter). Model it to its opening, with its root on the face's center, 1 m over the floor, and X across the face; give its meshes `BlockAll`, and no air volume or Raf Save. Like a module, it changes replicated state through a toggle. A door works like the airlock's: a Raf Toggle Interactable and a Raf Toggle Mover that moves it (`Source/Raf/Interaction/README.md`).
+- **Laying out a megastructure.** Create a Blueprint with parent **Raf Modular Megastructure**, fill its **Layout** and **Inserts**, and compile it to check them. Give it a Raf Save if it will be placed in a level, with Save Transform off: a megastructure never moves, and a saved transform would undo moving it in the level.
 
 ## Testing
 

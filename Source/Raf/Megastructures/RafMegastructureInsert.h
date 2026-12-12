@@ -1,11 +1,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "RafMegastructurePart.h"
 #include "RafMegastructureInsert.generated.h"
 
 class URafMegastructureSocketType;
-class USceneComponent;
 
 /**
  *  Base class for what stands in an opening of a modular megastructure (ARafModularMegastructure), between two modules
@@ -18,14 +17,11 @@ class USceneComponent;
  *  with their state.
  */
 UCLASS(Abstract)
-class ARafMegastructureInsert : public AActor
+class ARafMegastructureInsert : public ARafMegastructurePart
 {
 	GENERATED_BODY()
 
 public:
-
-	/** Constructor */
-	ARafMegastructureInsert();
 
 	/** Returns the kind of opening it fits */
 	URafMegastructureSocketType* GetType() const { return Type; }
@@ -50,8 +46,4 @@ protected:
 	/** For an adapter: the kind of opening on its front, along X. Empty means the same as Type. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Grid")
 	TObjectPtr<URafMegastructureSocketType> OtherType;
-
-	/** Movable root, on the face's center, that its components attach to */
-	UPROPERTY(VisibleAnywhere, Category="Components")
-	TObjectPtr<USceneComponent> Root;
 };
