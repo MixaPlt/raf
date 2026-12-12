@@ -13,7 +13,7 @@ The game runs headless from the editor binary and quits when its commands are do
 - **Keep the run's files out of the project:** `-UserDir=<scratchpad>/userdir/` and `-abslog=<scratchpad>/run.log`. Terrain hashes land in `<userdir>/Saved/WorldHashes`.
 - **Wrap the command in a watchdog** whose output goes to `/dev/null`: a piped `sleep` keeps the shell waiting.
 - **A seed and a place:** `-DPCVars=raf.World.Seed=N` with a fresh `?World=` name gives the run that seed. `BugItGo X Y Z 0 0 0` then moves the character there in ghost mode, so `raf.World.Megastructures` lists the rooms around any point.
-- **The runs load Unreal MCP's plugin but never start its server,** so they don't take port 8000 from an open editor and need no editor lock. They aren't editors: don't count them when checking whether the editor is open.
+- **The runs load Unreal MCP's plugin but never start its server,** so they don't take port 8000 from an open editor. They aren't editors: don't count them when checking whether the editor is open.
 
 ## A probe command
 
