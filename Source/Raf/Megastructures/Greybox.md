@@ -23,11 +23,11 @@ Beside the modules, made by `build_greybox_inserts.py` in `SourceArt/World/Greyb
 
 ## The test outpost
 
-`BP_TestOutpost` (`Content/World/`) is laid out by hand from the greybox set and the laboratory (`Laboratory.md`):
+`BP_TestOutpost` (`Content/World/`) is laid out by hand from the greybox set and the research outpost (`ResearchOutpost.md`):
 - the room on cell (0,0,0), where `raf.World.GoToMegastructure` puts players
 - off one side, a corridor, a T with a corner off it, and two stacked shafts with a corridor and a corner upstairs
 - on the room's other side, the airlock exit on cell (-1,0,0), turned around
 - off the room's `NegY` hatch, the intersection on cell (1,-2,0)
-- off the room's `PosY` hatch, two square corridors on cells (0,2,0) and (0,3,0), turned once: the adapter joins the hatch to the first, the laboratory's small door joins the first to the second (the user's call, 2026-12-12; `BP_Greybox_SquareDoor` stands nowhere now), and the panel closes the second's far end
+- off the room's `PosY` hatch, two square corridors on cells (0,2,0) and (0,3,0), turned once: the adapter joins the hatch to the first, the research outpost's small door joins the first to the second (the user's call, 2026-12-12; `BP_Greybox_SquareDoor` stands nowhere now), and the panel closes the second's far end
 
 Nine hatches and shafts lead nowhere, and the panel closes one of them. One `BP_TestOutpost` stands in `Lvl_WorldGenTest` by hand (the user's call, 2026-12-06), about 10 m above the vehicles, turned around, with its airlock exit toward them.
