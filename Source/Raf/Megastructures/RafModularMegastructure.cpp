@@ -47,7 +47,7 @@ FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement
 {
 	using namespace RafMegastructureGrid;
 
-	TSet<FIntVector> Origins;
+	TMap<FIntVector, int32> ModuleByOrigin;
 	for (int32 Index = 0; Index < Layout.Num(); ++Index)
 	{
 		const FRafMegastructureModulePlacement& Placement = Layout[Index];
@@ -59,12 +59,11 @@ FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement
 		}
 
 		// a module's mount is named after its origin cell, so only the first module on one stands
-		bool bOriginTaken = false;
-		Origins.Add(Placement.Cell, &bOriginTaken);
-		if (bOriginTaken)
+		const int32 First = ModuleByOrigin.FindOrAdd(Placement.Cell, Index);
+		if (First != Index)
 		{
-			Errors.Add(FText::Format(LOCTEXT("SharedOrigin", "Module {0} of the layout has its origin on the same cell as an earlier one, {1}, so it's left out."),
-				Index, FText::FromString(Placement.Cell.ToString())));
+			Errors.Add(FText::Format(LOCTEXT("SharedOrigin", "Modules {0} and {1} of the layout both have their origin on cell {2}, so module {1} is left out."),
+				First, Index, FText::FromString(Placement.Cell.ToString())));
 			continue;
 		}
 

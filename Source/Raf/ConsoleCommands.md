@@ -257,7 +257,7 @@ Draws the pockets the megastructure plan carves for rooms (see `Source/Raf/World
 
 ### `raf.World.DebugMegastructureGrid` (0/1)
 
-Draws each modular megastructure's layout on its grid (`Source/Raf/Megastructures/README.md`), through walls: each cell as a blue box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it's open, with a line toward a shaft's side and a yellow circle inside where the layout puts an insert on the face. Every machine has the layouts, so a line on screen counts how many of their modules and inserts this machine has, and how many sockets connect.
+Draws each modular megastructure's layout on its grid (`Source/Raf/Megastructures/README.md`), through walls: each cell as a blue box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it's open, with a line toward a shaft's side and a yellow circle inside where an insert stands on the face. Every machine has the layouts, so a line on screen counts how many of their modules and inserts this machine has, and how many sockets connect.
 
 ### `raf.World.DebugBiomes` (0/1)
 

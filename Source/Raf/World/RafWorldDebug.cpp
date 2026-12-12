@@ -1875,7 +1875,7 @@ namespace RafWorldDebug
 			Class = Placed ? Placed->GetClass() : ARafGreyboxRoom::StaticClass();
 		}
 
-		// far above the seafloor, where nothing else is; outside the plan, so they report nothing to the generator
+		// far above the seafloor, where nothing else is; outside the plan, so the generator doesn't save them
 		const FVector Place(0.0, 0.0, 5000000.0);
 
 		// What a megastructure's state covers: the megastructure, one attached to it that also saves on its own, as a

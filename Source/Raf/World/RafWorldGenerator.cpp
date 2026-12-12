@@ -367,8 +367,9 @@ ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector&
 	}
 	Spawned->SetRegion(Region);
 
-	// A copy of its saved state, taken before it begins play, so nothing it stores while it does can overwrite it. Its own
-	// fields go in now, as the world save does for actors it spawns, so its construction and BeginPlay see them.
+	// A copy of its saved state, taken before it begins play, so whatever its BeginPlay and load hooks run can't change it
+	// while it's read. Its own fields go in now, as the world save does for actors it spawns, so its construction and
+	// BeginPlay see them.
 	const FRafMegastructureState* const Found = MegastructureStates.FindByPredicate([&Region](const FRafMegastructureState& Saved) { return Saved.Region == Region; });
 	const bool bHadState = Found != nullptr;
 	const FRafMegastructureState Saved = bHadState ? *Found : FRafMegastructureState();
