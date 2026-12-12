@@ -1,11 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
 #include "RafMegastructureGrid.h"
+#include "RafMegastructurePart.h"
 #include "RafMegastructureModule.generated.h"
-
-class USceneComponent;
 
 /**
  *  Base class for the modules a modular megastructure is built from (ARafModularMegastructure). Make one Blueprint
@@ -17,14 +15,11 @@ class USceneComponent;
  *  with their state.
  */
 UCLASS(Abstract)
-class ARafMegastructureModule : public AActor
+class ARafMegastructureModule : public ARafMegastructurePart
 {
 	GENERATED_BODY()
 
 public:
-
-	/** Constructor */
-	ARafMegastructureModule();
 
 	/** Returns the cells it occupies, relative to its origin cell */
 	const TArray<FIntVector>& GetFootprint() const { return Footprint; }
@@ -46,8 +41,4 @@ protected:
 	/** Its connection points: the openings in its hull, each on an outer face of one of its cells */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Grid")
 	TArray<FRafMegastructureSocket> Sockets;
-
-	/** Movable root, at the module's origin, that its components attach to */
-	UPROPERTY(VisibleAnywhere, Category="Components")
-	TObjectPtr<USceneComponent> Root;
 };

@@ -7,6 +7,7 @@
 
 class ARafMegastructureInsert;
 class ARafMegastructureModule;
+class ARafMegastructurePart;
 
 /** One module of a modular megastructure's layout: which module, and where it stands on the megastructure's grid */
 USTRUCT(BlueprintType)
@@ -135,7 +136,7 @@ protected:
 	/** On the server, spawns the modules and inserts */
 	virtual void BeginPlay() override;
 
-	/** On the server, destroys its modules and inserts with it */
+	/** On the server, destroys its modules and inserts with it, or when its level streams out */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
@@ -146,11 +147,10 @@ private:
 	/** Spawns each insert that fits its face on a mount named after the face */
 	void SpawnInserts();
 
-	/** The modules the server spawned */
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<ARafMegastructureModule>> Modules;
+	/** Spawns a module or insert of Class at Transform, relative to the megastructure, on a new replicated mount */
+	void SpawnPart(UClass* Class, FName MountName, const FTransform& Transform);
 
-	/** The inserts the server spawned */
+	/** The modules and inserts the server spawned */
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<ARafMegastructureInsert>> InsertActors;
+	TArray<TObjectPtr<ARafMegastructurePart>> Parts;
 };
