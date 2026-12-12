@@ -8,6 +8,7 @@
 class ARafMegastructureInsert;
 class ARafMegastructureModule;
 class ARafMegastructurePart;
+class URafMegastructureGridViewComponent;
 
 /** One module of a modular megastructure's layout: which module, and where it stands on the megastructure's grid */
 USTRUCT(BlueprintType)
@@ -45,6 +46,15 @@ struct FRafMegastructureInsertPlacement
 	/** The face of that cell the insert stands on. On a wall, the insert's X points away from the cell, except an adapter's, which points away from its Type. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Insert")
 	ERafGridFace Face = ERafGridFace::PosX;
+};
+
+/** Whether an insert of a layout stands where it's listed, or why it's left out */
+enum class ERafInsertFit : uint8
+{
+	Fits,
+	NoClass,
+	SharedFace,
+	Mismatch,
 };
 
 /**
@@ -89,6 +99,9 @@ struct FRafPlacedLayout
 	/** Places Layout and Inserts on the grid */
 	FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement>& Layout, const TArray<FRafMegastructureInsertPlacement>& Inserts);
 
+	/** Works out where insert Index of the Inserts it was made from stands, relative to the megastructure, unless it's left out */
+	ERafInsertFit PlaceInsert(const FRafMegastructureInsertPlacement& Placement, int32 Index, FTransform& OutTransform) const;
+
 	/** The module filling each cell, by its index in the layout */
 	TMap<FIntVector, int32> ModuleByCell;
 
@@ -115,6 +128,9 @@ class ARafModularMegastructure : public ARafMegastructure
 
 public:
 
+	/** Constructor */
+	ARafModularMegastructure();
+
 	/** Returns its Layout and Inserts placed on its grid. Every machine has them: they're the Blueprint's, or the level's for a copy placed by hand. */
 	FRafPlacedLayout PlaceLayout() const { return FRafPlacedLayout(Layout, Inserts); }
 
@@ -132,6 +148,9 @@ protected:
 	/** What stands in the openings on some faces of its grid, such as doors, panels and adapters. A face without one stays open. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructure")
 	TArray<FRafMegastructureInsertPlacement> Inserts;
+
+	/** In the editor, shows its layout: the grid view, and its modules' and inserts' meshes */
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 	/** On the server, spawns the modules and inserts */
 	virtual void BeginPlay() override;
@@ -153,4 +172,15 @@ private:
 	/** The modules and inserts the server spawned */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ARafMegastructurePart>> Parts;
+
+#if WITH_EDITORONLY_DATA
+	/** Draws its layout on its grid in the editor */
+	UPROPERTY()
+	TObjectPtr<URafMegastructureGridViewComponent> GridView;
+#endif
+
+#if WITH_EDITOR
+	/** Adds transient copies of the static meshes of a module or insert of Class standing at Transform, relative to the megastructure */
+	void AddPreviewMeshes(UClass* Class, const FTransform& Transform);
+#endif
 };

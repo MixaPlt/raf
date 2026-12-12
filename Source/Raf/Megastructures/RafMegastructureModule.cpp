@@ -1,10 +1,34 @@
 #include "RafMegastructureModule.h"
+#include "RafMegastructureGridView.h"
 
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
 #endif
 
 #define LOCTEXT_NAMESPACE "RafMegastructureModule"
+
+ARafMegastructureModule::ARafMegastructureModule()
+{
+#if WITH_EDITORONLY_DATA
+	GridView = CreateEditorOnlyDefaultSubobject<URafMegastructureGridViewComponent>(TEXT("GridView"));
+	if (GridView)
+	{
+		GridView->SetupAttachment(Root);
+	}
+#endif
+}
+
+void ARafMegastructureModule::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+#if WITH_EDITORONLY_DATA
+	if (GridView)
+	{
+		GridView->MarkRenderStateDirty();
+	}
+#endif
+}
 
 #if WITH_EDITOR
 EDataValidationResult ARafMegastructureModule::IsDataValid(FDataValidationContext& Context) const

@@ -5,6 +5,8 @@
 #include "RafMegastructurePart.h"
 #include "RafMegastructureModule.generated.h"
 
+class URafMegastructureGridViewComponent;
+
 /**
  *  Base class for the modules a modular megastructure is built from (ARafModularMegastructure). Make one Blueprint
  *  per module and put its meshes, its collision and its own Raf Air Volume in it; without one, the module is full of
@@ -20,6 +22,9 @@ class ARafMegastructureModule : public ARafMegastructurePart
 	GENERATED_BODY()
 
 public:
+
+	/** Constructor */
+	ARafMegastructureModule();
 
 	/** Returns the cells it occupies, relative to its origin cell */
 	const TArray<FIntVector>& GetFootprint() const { return Footprint; }
@@ -41,4 +46,13 @@ protected:
 	/** Its connection points: the openings in its hull, each on an outer face of one of its cells */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Grid")
 	TArray<FRafMegastructureSocket> Sockets;
+
+	/** In the editor, redraws its grid view, since its Footprint or Sockets may have changed */
+	virtual void OnConstruction(const FTransform& Transform) override;
+
+#if WITH_EDITORONLY_DATA
+	/** Draws its cells and sockets in its Blueprint's viewport */
+	UPROPERTY()
+	TObjectPtr<URafMegastructureGridViewComponent> GridView;
+#endif
 };

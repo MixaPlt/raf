@@ -1,11 +1,16 @@
 #include "RafModularMegastructure.h"
 #include "Raf.h"
 #include "RafMegastructureInsert.h"
+#include "RafMegastructureGridView.h"
 #include "RafMegastructureModule.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 
 #if WITH_EDITOR
+#include "Components/StaticMeshComponent.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
 #include "Misc/DataValidation.h"
 #endif
 
@@ -99,6 +104,140 @@ bool FRafPlacedLayout::FFace::InsertFits() const
 	return Insert && Insert->Fits(GetSocketType(Sockets[0]), GetSocketType(Sockets[1]));
 }
 
+ERafInsertFit FRafPlacedLayout::PlaceInsert(const FRafMegastructureInsertPlacement& Placement, int32 Index, FTransform& OutTransform) const
+{
+	using namespace RafMegastructureGrid;
+
+	if (!Placement.InsertClass)
+	{
+		return ERafInsertFit::NoClass;
+	}
+
+	// the constructor placed every insert with a class, the first on each face
+	const FFace& PlacedFace = Faces.FindChecked(GetFaceKey(Placement.Cell, Placement.Face));
+	if (PlacedFace.InsertIndex != Index)
+	{
+		return ERafInsertFit::SharedFace;
+	}
+	if (!PlacedFace.InsertFits())
+	{
+		return ERafInsertFit::Mismatch;
+	}
+
+	// an adapter stands with its Type on its back, whichever side the layout names
+	FIntVector Cell = Placement.Cell;
+	ERafGridFace Face = Placement.Face;
+	if (PlacedFace.Insert->IsAdapter() && PlacedFace.GetSocket(Face)->Type != PlacedFace.Insert->GetType())
+	{
+		Cell += GetFaceOffset(Face);
+		Face = GetOppositeFace(Face);
+	}
+	const FRafMegastructureSocket* const Near = PlacedFace.GetSocket(Face);
+	const FRafMegastructureSocket* const Far = PlacedFace.GetSocket(GetOppositeFace(Face));
+	OutTransform = MakeFaceTransform(Cell, Face, (Near ? Near : Far)->Side);
+	return ERafInsertFit::Fits;
+}
+
+ARafModularMegastructure::ARafModularMegastructure()
+{
+#if WITH_EDITORONLY_DATA
+	GridView = CreateEditorOnlyDefaultSubobject<URafMegastructureGridViewComponent>(TEXT("GridView"));
+	if (GridView)
+	{
+		GridView->SetupAttachment(Root);
+	}
+#endif
+}
+
+void ARafModularMegastructure::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+#if WITH_EDITOR
+	// its Layout or Inserts may have changed
+	if (GridView)
+	{
+		GridView->MarkRenderStateDirty();
+	}
+
+	// In editor worlds only: in play the server spawns the parts. Modules and inserts left out of play are left out here.
+	const UWorld* const World = GetWorld();
+	if (!World || World->IsGameWorld())
+	{
+		return;
+	}
+	TSet<FIntVector> Origins;
+	for (const FRafMegastructureModulePlacement& Placement : Layout)
+	{
+		if (Placement.ModuleClass && !Origins.Contains(Placement.Cell))
+		{
+			Origins.Add(Placement.Cell);
+			AddPreviewMeshes(Placement.ModuleClass, RafMegastructureGrid::MakeTransform(Placement.Cell, Placement.Turns));
+		}
+	}
+	const FRafPlacedLayout Placed = PlaceLayout();
+	for (int32 Index = 0; Index < Inserts.Num(); ++Index)
+	{
+		FTransform InsertTransform;
+		if (Placed.PlaceInsert(Inserts[Index], Index, InsertTransform) == ERafInsertFit::Fits)
+		{
+			AddPreviewMeshes(Inserts[Index].InsertClass, InsertTransform);
+		}
+	}
+#endif
+}
+
+#if WITH_EDITOR
+void ARafModularMegastructure::AddPreviewMeshes(UClass* Class, const FTransform& Transform)
+{
+	UBlueprintGeneratedClass* const BlueprintClass = Cast<UBlueprintGeneratedClass>(Class);
+	UBlueprintGeneratedClass::ForEachGeneratedClassInHierarchy(Class, [this, BlueprintClass, &Transform](const UBlueprintGeneratedClass* Current)
+	{
+		const USimpleConstructionScript* const ConstructionScript = Current->SimpleConstructionScript;
+		if (!ConstructionScript)
+		{
+			return true;
+		}
+		for (USCS_Node* const Node : ConstructionScript->GetAllNodes())
+		{
+			// only what shows in play
+			const UStaticMeshComponent* const Template = Cast<UStaticMeshComponent>(Node->GetActualComponentTemplate(BlueprintClass));
+			if (!Template || !Template->GetStaticMesh() || !Template->GetVisibleFlag() || Template->bHiddenInGame || Template->IsEditorOnly())
+			{
+				continue;
+			}
+
+			// a template's place is relative to its parent in the Blueprint, up to the part's root
+			FTransform MeshTransform = Template->GetRelativeTransform();
+			for (USCS_Node* Parent = ConstructionScript->FindParentNode(Node); Parent; Parent = ConstructionScript->FindParentNode(Parent))
+			{
+				if (const USceneComponent* const ParentTemplate = Cast<USceneComponent>(Parent->GetActualComponentTemplate(BlueprintClass)))
+				{
+					MeshTransform *= ParentTemplate->GetRelativeTransform();
+				}
+			}
+
+			// made by construction, so the next one removes it; transient, so it's never saved or copied into play
+			UStaticMeshComponent* const Preview = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient | RF_DuplicateTransient | RF_TextExportTransient);
+			Preview->CreationMethod = EComponentCreationMethod::UserConstructionScript;
+			Preview->bIsEditorOnly = true;
+			Preview->SetMobility(EComponentMobility::Movable);
+			Preview->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Preview->SetCanEverAffectNavigation(false);
+			Preview->SetStaticMesh(Template->GetStaticMesh());
+			for (int32 Slot = 0; Slot < Template->GetNumMaterials(); ++Slot)
+			{
+				Preview->SetMaterial(Slot, Template->GetMaterial(Slot));
+			}
+			Preview->SetupAttachment(Root);
+			Preview->SetRelativeTransform(MeshTransform * Transform);
+			Preview->RegisterComponent();
+		}
+		return true;
+	});
+}
+#endif
+
 void ARafModularMegastructure::BeginPlay()
 {
 	// first, so the modules and inserts exist when their saved state is read
@@ -162,8 +301,6 @@ void ARafModularMegastructure::SpawnModules()
 
 void ARafModularMegastructure::SpawnInserts()
 {
-	using namespace RafMegastructureGrid;
-
 	const FRafPlacedLayout Placed = PlaceLayout();
 	for (int32 Index = 0; Index < Inserts.Num(); ++Index)
 	{
@@ -174,33 +311,22 @@ void ARafModularMegastructure::SpawnInserts()
 			continue;
 		}
 
-		// the layout placed every insert with a class, the first on each face
-		const FRafPlacedLayout::FFace& PlacedFace = Placed.Faces.FindChecked(GetFaceKey(Placement.Cell, Placement.Face));
-		if (PlacedFace.InsertIndex != Index)
+		FTransform Transform;
+		const ERafInsertFit Fit = Placed.PlaceInsert(Placement, Index, Transform);
+		if (Fit == ERafInsertFit::SharedFace)
 		{
 			UE_LOG(LogRaf, Warning, TEXT("%s: insert %d stands on the same face as an earlier one, so it's left out."), *GetName(), Index);
 			continue;
 		}
-		if (!PlacedFace.InsertFits())
+		if (Fit == ERafInsertFit::Mismatch)
 		{
 			UE_LOG(LogRaf, Warning, TEXT("%s: insert %d, %s, doesn't fit the sockets on face %s of cell %s, so it's left out."),
 				*GetName(), Index, *GetNameSafe(Placement.InsertClass), *GetFaceName(Placement.Face), *Placement.Cell.ToString());
 			continue;
 		}
 
-		// an adapter stands with its Type on its back, whichever side the layout names
-		FIntVector Cell = Placement.Cell;
-		ERafGridFace Face = Placement.Face;
-		if (PlacedFace.Insert->IsAdapter() && PlacedFace.GetSocket(Face)->Type != PlacedFace.Insert->GetType())
-		{
-			Cell += GetFaceOffset(Face);
-			Face = GetOppositeFace(Face);
-		}
-		const FRafMegastructureSocket* const Near = PlacedFace.GetSocket(Face);
-		const FRafMegastructureSocket* const Far = PlacedFace.GetSocket(GetOppositeFace(Face));
-
 		// named after the face, so its saved state stays with the face when the list is reordered
-		SpawnPart(Placement.InsertClass, MakeInsertMountName(Placement.Cell, Placement.Face), MakeFaceTransform(Cell, Face, (Near ? Near : Far)->Side));
+		SpawnPart(Placement.InsertClass, MakeInsertMountName(Placement.Cell, Placement.Face), Transform);
 	}
 }
 
