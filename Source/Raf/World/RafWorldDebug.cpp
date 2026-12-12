@@ -7,6 +7,7 @@
 #include "RafCaveSites.h"
 #include "RafGreyboxRoom.h"
 #include "RafMegastructure.h"
+#include "RafMegastructureGridView.h"
 #include "RafMegastructureInsert.h"
 #include "RafMegastructureModule.h"
 #include "RafModularMegastructure.h"
@@ -499,7 +500,6 @@ void FRafWorldDebugViews::DrawMegastructureGrid(const ARafWorldGenerator& Genera
 	}
 
 	// each megastructure's layout, which every machine has; how many of its modules and inserts are here shows what replicated
-	const double HalfCell = CellSize * 0.5;
 	int32 ModuleCount = 0;
 	int32 PlacedModuleCount = 0;
 	int32 InsertCount = 0;
@@ -515,44 +515,21 @@ void FRafWorldDebugViews::DrawMegastructureGrid(const ARafWorldGenerator& Genera
 		PlacedModuleCount += Placed.ModuleCount;
 		PlacedInsertCount += Placed.InsertCount;
 
-		for (const TPair<FIntVector, int32>& Cell : Placed.ModuleByCell)
+		const FRafGridView View(Placed);
+		SocketCount += View.SocketCount;
+		ConnectedCount += View.ConnectedCount;
+		for (const FIntVector& Cell : View.Cells)
 		{
-			DrawDebugBox(World, GridTransform.TransformPosition(GetCellCenter(Cell.Key)), FVector(HalfCell), GridTransform.GetRotation(), FColor(90, 160, 255), false, -1.0f, SDPG_Foreground, 2.0f);
+			DrawDebugBox(World, GridTransform.TransformPosition(GetCellCenter(Cell)), FVector(CellSize * 0.5), GridTransform.GetRotation(), FRafGridView::CellColor, false, -1.0f, SDPG_Foreground, 2.0f);
 		}
-
-		for (const TPair<FIntVector, FRafPlacedLayout::FFace>& Pair : Placed.Faces)
+		for (const FRafGridView::FCircle& Circle : View.Circles)
 		{
-			const FRafPlacedLayout::FFace& Face = Pair.Value;
-			const bool bConnected = Face.IsConnected();
-			for (const FRafPlacedLayout::FSocket& Entry : Face.Sockets)
-			{
-				if (Entry.Module == INDEX_NONE)
-				{
-					continue;
-				}
-				const FRafMegastructureSocket& Socket = Entry.Socket;
-				++SocketCount;
-				ConnectedCount += bConnected ? 1 : 0;
-
-				// a circle on the face, a little inside the cell so two that meet both show
-				const FVector Normal(GetFaceOffset(Socket.Face));
-				const FVector Center = GetCellCenter(Socket.Cell) + Normal * (HalfCell - 5.0);
-				const FVector AxisA = IsWallFace(Socket.Face) ? FVector::UpVector : FVector::ForwardVector;
-				const FVector AxisB = FVector::CrossProduct(Normal, AxisA);
-				const FColor Color = bConnected ? FColor::Green : FColor::Red;
-				const FVector WorldCenter = GridTransform.TransformPosition(Center);
-				DrawDebugCircle(World, WorldCenter, 60.0, 24, Color, false, -1.0f, SDPG_Foreground, 3.0f,
-					GridTransform.TransformVectorNoScale(AxisA), GridTransform.TransformVectorNoScale(AxisB), false);
-				if (Face.Insert)
-				{
-					DrawDebugCircle(World, WorldCenter, 40.0, 24, FColor::Yellow, false, -1.0f, SDPG_Foreground, 3.0f,
-						GridTransform.TransformVectorNoScale(AxisA), GridTransform.TransformVectorNoScale(AxisB), false);
-				}
-				if (Socket.Type && Socket.Type->bHasSide)
-				{
-					DrawDebugLine(World, WorldCenter, GridTransform.TransformPosition(Center + FVector(GetFaceOffset(Socket.Side)) * 100.0), Color, false, -1.0f, SDPG_Foreground, 3.0f);
-				}
-			}
+			DrawDebugCircle(World, GridTransform.TransformPosition(Circle.Center), Circle.Radius, 24, Circle.Color, false, -1.0f, SDPG_Foreground, 3.0f,
+				GridTransform.TransformVectorNoScale(Circle.AxisA), GridTransform.TransformVectorNoScale(Circle.AxisB), false);
+		}
+		for (const FRafGridView::FLine& Line : View.Lines)
+		{
+			DrawDebugLine(World, GridTransform.TransformPosition(Line.Start), GridTransform.TransformPosition(Line.End), Line.Color, false, -1.0f, SDPG_Foreground, 3.0f);
 		}
 	}
 

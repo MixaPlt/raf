@@ -30,6 +30,7 @@ These are the user's design decisions:
 | `RafMegastructureInsert` | `ARafMegastructureInsert`, the abstract base of insert Blueprints: a replicated actor that stands in one face's opening, with the **Type** it fits and, for an adapter, the **Other Type**. |
 | `RafMegastructurePart` | `ARafMegastructurePart`, the abstract base of modules and inserts: replicated wherever its megastructure is, and dormant until its state changes. |
 | `RafMegastructureGrid` | `ERafGridFace`, `FRafMegastructureSocket`, the socket type asset `URafMegastructureSocketType`, and `RafMegastructureGrid`'s turns, placements, faces, where an insert stands on a face, and `Connect`, the rule for which sockets join. |
+| `RafMegastructureGridView` | `URafMegastructureGridViewComponent`, the editor-only `GridView` of modules and modular megastructures, which draws their grid in editor viewports, and `FRafGridView`, the shapes it and the grid's debug view draw. |
 
 The grid's debug view and the state test are World's console commands for now (`Source/Raf/World/RafWorldDebug.cpp`).
 
@@ -98,17 +99,24 @@ Two sockets connect when they're on the same face between neighbouring cells, fa
 - **Placed by hand:** a modular megastructure's Blueprint can be dragged into a level, outside the plan. Its modules appear only in play, since the server spawns them.
 - **Dormancy:** megastructures, modules and inserts are dormant (`DORM_DormantAll`): each replicates once to each client, late joiners included, and then costs nothing until Force Net Update wakes it. Raf's toggles, interactables and inventories call it when they change, and so does the megastructure's Notify State Changed, so only a Blueprint's own replicated variables need Force Net Update after.
 
+### In the editor
+
+- **Grid view:** a module's Blueprint viewport shows its cells as blue boxes and its sockets as white circles on their faces, with a line toward a shaft's side. A modular megastructure, in its Blueprint or placed in a level, shows its layout the same way, with its sockets green where they connect and red where they're open, and a yellow circle where an insert stands. Both draw over everything, only in the editor.
+- **Preview meshes:** a modular megastructure in the editor also shows its modules' and inserts' static meshes where they'll stand. Its construction makes them as transient copies, never saved or copied into play, where the server spawns the parts.
+
 ### The greybox room
 
 `ARafGreyboxRoom` is the generator's default Megastructure Class and the one the planned path is tested with (`Source/Raf/World/MegastructurePlan.md`). It's 12 × 6 × 3.6 m inside, like the test vehicle's, built from `/Engine/BasicShapes/Cube`, with a lamp and a sliding door 2 m wide in its back wall (the user's calls). The door starts closed; any player opens and closes it with Interact, and every player sees the same state. It's `NotPlaceable`.
 
 ## Making content
 
-- **Making a module.** Create a Blueprint with parent **Raf Megastructure Module**, beside its meshes (`Content/World/Megastructures/<Kit>/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Leave its components Movable, and don't give it a Raf Save. A replicated variable of its own needs Force Net Update after it changes (see Dormancy). Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**.
+- **Making a module.** Create a Blueprint with parent **Raf Megastructure Module**, beside its meshes (`Content/World/Megastructures/<Kit>/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Leave its components Movable, and don't give it a Raf Save. A replicated variable of its own needs Force Net Update after it changes (see Dormancy). Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**: its viewport shows them against the mesh.
 - **Making an insert.** Create a Blueprint with parent **Raf Megastructure Insert** and set its **Type** (and **Other Type** for an adapter). Model it to its opening, with its root on the face's center, 1 m over the floor, and X across the face; give its meshes `BlockAll`, and no air volume or Raf Save. Like a module's, its own replicated variables need Force Net Update after they change. A door works like the airlock's: a Raf Toggle Interactable and a Raf Toggle Mover that moves it (`Source/Raf/Interaction/README.md`).
-- **Laying out a megastructure.** Create a Blueprint with parent **Raf Modular Megastructure**, fill its **Layout** and **Inserts**, and compile it to check them. Give it a Raf Save if it will be placed in a level, with Save Transform off: a megastructure never moves, and a saved transform would undo moving it in the level.
+- **Laying out a megastructure.** Create a Blueprint with parent **Raf Modular Megastructure**, fill its **Layout** and **Inserts**, and compile it to check them; the viewport shows the layout as you edit it. Give it a Raf Save if it will be placed in a level, with Save Transform off: a megastructure never moves, and a saved transform would undo moving it in the level.
 
 ## Testing
+
+In the editor, without PIE: `Lvl_WorldGenTest`'s outpost shows its 12 modules' and 3 inserts' meshes and its grid, and moving it moves both; `BP_Greybox_Room`'s viewport shows its 4 cells and 4 white circles.
 
 In PIE as a listen server with 2 players, in `Lvl_WorldGenTest`, which holds the test outpost (`Greybox.md`):
 - `raf.World.DebugMegastructureGrid 1` draws each modular megastructure's layout in both windows: the same boxes and circles, green where two sockets connect and red where one is open, a yellow circle in each socket of a face with an insert, and on screen how many of its modules and inserts each window has.
@@ -121,7 +129,6 @@ In PIE as a listen server with 2 players, in `Lvl_WorldGenTest`, which holds the
 
 ## Not done yet
 
-- **Seeing the grid in the editor.** Footprint, Sockets, Layout and Inserts are typed into Details, checked on compile and seen only in PIE.
 - **Generated layouts.** Layout and Inserts are set by hand. Generating them, and closing unused openings there, aren't built.
 - **Placement in the world** waits for the plan's next pass (`Source/Raf/World/MegastructurePlan.md`).
 - **Vehicle docks.**
