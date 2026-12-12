@@ -96,19 +96,6 @@ void ARafGreyboxRoom::OnConstruction(const FTransform& Transform)
 	DoorMover->SnapToState();
 }
 
-void ARafGreyboxRoom::BeginPlay()
-{
-	Super::BeginPlay();
-
-	// DoorMover moves the door on every machine
-	DoorToggle->OnToggled.AddDynamic(this, &ARafGreyboxRoom::OnDoorToggled);
-}
-
-void ARafGreyboxRoom::OnDoorToggled(bool bIsOpen)
-{
-	NotifyStateChanged();
-}
-
 UStaticMeshComponent* ARafGreyboxRoom::AddPiece(FName Name, UStaticMesh* Cube, const FVector& Center, const FVector& Size)
 {
 	UStaticMeshComponent* Piece = CreateDefaultSubobject<UStaticMeshComponent>(Name);

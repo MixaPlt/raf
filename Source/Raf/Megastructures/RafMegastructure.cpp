@@ -13,8 +13,8 @@ ARafMegastructure::ARafMegastructure()
 	SetReplicatingMovement(false);
 	SetNetUpdateFrequency(1.0f);
 
-	// Dormant after it reaches each client, with its mounts, until Force Net Update wakes it, as Notify State Changed
-	// and a toggle's Set Is On do. Not dormant from the start: a placed one's mounts are made at play.
+	// Dormant after it reaches each client, with its mounts, until Force Net Update wakes it, as a toggle's Set Is On
+	// does. Not dormant from the start: a placed one's mounts are made at play.
 	NetDormancy = DORM_DormantAll;
 
 	// Movable, like everything attached to it, so a subclass may move its parts during play
@@ -56,14 +56,4 @@ void ARafMegastructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 
 	Super::EndPlay(EndPlayReason);
-}
-
-void ARafMegastructure::NotifyStateChanged()
-{
-	if (!HasAuthority())
-	{
-		return;
-	}
-	OnStateChanged.Broadcast(*this);
-	ForceNetUpdate();
 }
