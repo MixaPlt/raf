@@ -4,8 +4,7 @@ Landmarks built from modules on a grid, with doors, panels and adapters in their
 
 Each kit of modules has a doc of its own. Read the one the task needs:
 - `Greybox.md`: the greybox set, its inserts and the test outpost.
-- `ResearchOutpost.md`: the airlock exit and the intersection.
-- `Laboratory.md`: the laboratory's small sliding door.
+- `Laboratory.md`: the laboratory's modules, the airlock exit and the intersection, its small sliding door and its keylock.
 
 These are the user's design decisions:
 - megastructures are built from modules, and each module holds its own air (2026-12-05)

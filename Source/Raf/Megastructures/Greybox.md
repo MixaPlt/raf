@@ -23,7 +23,7 @@ Beside the modules, made by `build_greybox_inserts.py` in `SourceArt/World/Greyb
 
 ## The test outpost
 
-`BP_TestOutpost` (`Content/World/`) is laid out by hand from the greybox set, the research outpost (`ResearchOutpost.md`) and the laboratory (`Laboratory.md`):
+`BP_TestOutpost` (`Content/World/`) is laid out by hand from the greybox set and the laboratory (`Laboratory.md`):
 - the room on cell (0,0,0), where `raf.World.GoToMegastructure` puts players
 - off one side, a corridor, a T with a corner off it, and two stacked shafts with a corridor and a corner upstairs
 - on the room's other side, the airlock exit on cell (-1,0,0), turned around
