@@ -331,7 +331,7 @@ private:
 
 	/**
 	 *  The state of every megastructure the world has spawned, by region, which the world save keeps through Save. Kept
-	 *  when one spawns, whenever it reports a change, and brought up to date right before every save.
+	 *  when one spawns, and brought up to date right before every save.
 	 */
 	UPROPERTY(SaveGame)
 	TArray<FRafMegastructureState> MegastructureStates;

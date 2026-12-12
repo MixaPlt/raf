@@ -7,7 +7,7 @@ Where megastructures stand in the world, and how the generator spawns and saves 
 | File | What it is |
 |---|---|
 | `RafMegastructurePlan` | `FRafMegastructurePlan`, the megastructure plan layer: where rooms stand, one or none per region of cave cells, and the pockets carved around them (see Where they stand). |
-| `RafWorldGenerator` | Spawns the plan's rooms near players and vehicles, binds each one's **On State Changed**, and keeps its state by region (`FRafMegastructureState`; see Saved by region). |
+| `RafWorldGenerator` | Spawns the plan's rooms near players and vehicles, and keeps each one's state by region (`FRafMegastructureState`; see Saved by region). |
 
 ## How it works
 
@@ -27,7 +27,7 @@ Where megastructures stand in the world, and how the generator spawns and saves 
 
 Rooms aren't saved as actors (the user's calls, 2026-11-17). The generator keeps each room's state under its region, as the world save keeps an actor's apart from its transform: the room's own SaveGame fields, its components', and those of the actors attached to it, such as containers or switches, keyed by mount like vehicle attachments (`URafSaveSubsystem::WriteActorState`). It saves that with the world through its own Raf Save, the first of the Save README's chunk patches.
 - **Attached actors.** Those with a Raf Save of their own, such as a container with an inventory, are part of the room's state too, and so are attached pawns no player controls at the time, such as a creature; a pawn a player controls is saved with its player. A room the generator spawned registers with the world save (`RegisterSavedByOther`), which then keeps no record of it or of anything attached to it, so nothing comes back twice or apart from its room. A Raf Save on a room itself is left out the same way. A room's class must make its attached actors again, through Child Actor components or its BeginPlay, each on a mount of its own, since only those get their state back; a saved key that finds nothing is logged.
-- **When it's kept.** When a room spawns, whenever it reports a change (the greybox door does), and right before every save (`URafSaveSubsystem::OnGatheringWorld`), so whatever a room or its parts hold then is saved, as for any saved actor.
+- **When it's kept.** When a room spawns, and right before every save (`URafSaveSubsystem::OnGatheringWorld`), so whatever a room or its parts hold then is saved, as for any saved actor.
 - **Every room comes back.** A loaded world spawns every room it had spawned, during the load, before the actors players left lying around are restored, so a drop left on a room's floor has its floor. Loose objects like drops stay ordinary world-save records at fixed positions.
 - **Restoring.** A room gets its state right after it begins play, in the same frame, so the state replicates with it: the saved fields replace what its BeginPlay set, then `OnRafLoaded` runs on the room and on each object restored, and last the Raf Save of each attached actor restored broadcasts `OnLoaded`, since it has no record to be restored from (`URafSaveSubsystem::ReadActorState`), as the world save does for actors.
 - So a saved world always gets the current Megastructure Class, standing where the plan puts it. Players saved inside a room keep fixed positions, like anywhere else, so a change that moves rooms can leave them in rock. A region the plan no longer gives a room keeps its saved state, with a warning, in case it does again.

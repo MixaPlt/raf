@@ -63,17 +63,8 @@ public:
 	/** Puts the door where its state says, so the editor shows it too */
 	virtual void OnConstruction(const FTransform& Transform) override;
 
-protected:
-
-	/** Starts keeping the door's state for the world save */
-	virtual void BeginPlay() override;
-
 private:
 
 	/** Adds one box-shaped piece of the room, centered at Center relative to the floor's underside */
 	UStaticMeshComponent* AddPiece(FName Name, UStaticMesh* Cube, const FVector& Center, const FVector& Size);
-
-	/** On the server, keeps the door's state for the world save when it opens or closes */
-	UFUNCTION()
-	void OnDoorToggled(bool bIsOpen);
 };

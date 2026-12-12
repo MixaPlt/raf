@@ -48,19 +48,14 @@ struct FRafMegastructureInsertPlacement
 	ERafGridFace Face = ERafGridFace::PosX;
 };
 
-/** Whether an insert of a layout stands where it's listed, or why it's left out */
-enum class ERafInsertFit : uint8
-{
-	Fits,
-	NoClass,
-	SharedFace,
-	Mismatch,
-};
-
 /**
- *  A modular megastructure's Layout and Inserts placed on its grid, worked out once for spawning, the layout check and
- *  the debug view: the module that fills each cell, and the sockets and insert on each face. Entries without a class
- *  are left out, and where two modules fill one cell, or two inserts stand on one face, the first in its list wins.
+ *  A modular megastructure's Layout and Inserts placed on its grid, worked out once for spawning, the editor's preview,
+ *  the layout check and the debug views: the module that fills each cell, the sockets and insert on each face, the
+ *  modules and inserts to spawn, and what's wrong with the layout.
+ *
+ *  Left out: a module or insert without a class, a module with its origin on an earlier module's, since a mount is
+ *  named after that cell, an insert on a face an earlier insert is listed on, and an insert that doesn't fit its face's
+ *  sockets. Modules that share another cell both stand, and the cell counts as the first one's.
  */
 struct FRafPlacedLayout
 {
@@ -80,10 +75,10 @@ struct FRafPlacedLayout
 		/** Its sockets: the one on the cell whose PosX, PosY or Up face it is, then the one on the cell across */
 		FSocket Sockets[2];
 
-		/** The insert standing on it, by its index in Inserts; INDEX_NONE for none */
+		/** The first insert listed on it, by its index in Inserts; INDEX_NONE for none */
 		int32 InsertIndex = INDEX_NONE;
 
-		/** That insert's class defaults */
+		/** That insert's class defaults, where it stands; null where it's left out */
 		const ARafMegastructureInsert* Insert = nullptr;
 
 		/** Returns the socket on the cell whose face Face it is, or null */
@@ -91,22 +86,38 @@ struct FRafPlacedLayout
 
 		/** Returns whether it has a socket on both sides and they connect, through its insert if any (RafMegastructureGrid::Connect) */
 		bool IsConnected() const;
+	};
 
-		/** Returns whether its insert fits the sockets on its two sides */
-		bool InsertFits() const;
+	/** A module or insert to spawn */
+	struct FPart
+	{
+		/** Its class */
+		UClass* Class = nullptr;
+
+		/** The name of the mount it stands on, which names its saved state */
+		FName MountName;
+
+		/** Where it stands, relative to the megastructure */
+		FTransform Transform;
 	};
 
 	/** Places Layout and Inserts on the grid */
 	FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement>& Layout, const TArray<FRafMegastructureInsertPlacement>& Inserts);
 
-	/** Works out where insert Index of the Inserts it was made from stands, relative to the megastructure, unless it's left out */
-	ERafInsertFit PlaceInsert(const FRafMegastructureInsertPlacement& Placement, int32 Index, FTransform& OutTransform) const;
-
 	/** The module filling each cell, by its index in the layout */
 	TMap<FIntVector, int32> ModuleByCell;
 
-	/** Each face with a socket or an insert, by RafMegastructureGrid::GetFaceKey */
+	/** Each face with a socket or an insert listed on it, by RafMegastructureGrid::GetFaceKey */
 	TMap<FIntVector, FFace> Faces;
+
+	/** The modules and inserts to spawn, modules first */
+	TArray<FPart> Parts;
+
+	/** What's wrong with the layout: the editor's check reports them, and the server logs them when it spawns the parts */
+	TArray<FText> Errors;
+
+	/** What may be a mistake, reported the same way: sockets that meet without connecting */
+	TArray<FText> Warnings;
 
 	/** How many modules and inserts it placed */
 	int32 ModuleCount = 0;
@@ -135,7 +146,7 @@ public:
 	FRafPlacedLayout PlaceLayout() const { return FRafPlacedLayout(Layout, Inserts); }
 
 #if WITH_EDITOR
-	/** Reports modules that share a cell or leave cell (0,0,0) empty and inserts that don't fit their face, and warns of sockets that meet without connecting, when the Blueprint is saved */
+	/** Reports what's wrong with its layout (FRafPlacedLayout), when the Blueprint is compiled or saved */
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
 #endif
 
@@ -152,19 +163,13 @@ protected:
 	/** In the editor, shows its layout: the grid view, and its modules' and inserts' meshes */
 	virtual void OnConstruction(const FTransform& Transform) override;
 
-	/** On the server, spawns the modules and inserts */
+	/** On the server, spawns the modules and inserts its layout places, and logs what's wrong with the layout */
 	virtual void BeginPlay() override;
 
 	/** On the server, destroys its modules and inserts with it, or when its level streams out */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-
-	/** Spawns each module of the layout on a mount of its own */
-	void SpawnModules();
-
-	/** Spawns each insert that fits its face on a mount named after the face */
-	void SpawnInserts();
 
 	/** Spawns a module or insert of Class at Transform, relative to the megastructure, on a new replicated mount */
 	void SpawnPart(UClass* Class, FName MountName, const FTransform& Transform);
