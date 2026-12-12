@@ -113,15 +113,22 @@ void ARafModularMegastructure::BeginPlay()
 
 void ARafModularMegastructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// the parts are in the persistent level, so a megastructure in a streamed level takes them along when it streams out
+	// The parts are in the megastructure's level, so in a streamed level they'd come back with it and BeginPlay would spawn
+	// a second set. Their mounts go too, renamed so the next set can have their names before garbage collection runs.
 	if (HasAuthority() && (EndPlayReason == EEndPlayReason::Destroyed || EndPlayReason == EEndPlayReason::RemovedFromWorld))
 	{
 		for (ARafMegastructurePart* const Part : Parts)
 		{
-			if (IsValid(Part))
+			if (!IsValid(Part))
 			{
-				Part->Destroy();
+				continue;
 			}
+			if (USceneComponent* const Mount = Part->GetRootComponent()->GetAttachParent())
+			{
+				Mount->DestroyComponent();
+				Mount->Rename(nullptr, nullptr, REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
+			}
+			Part->Destroy();
 		}
 	}
 	Parts.Reset();
@@ -199,13 +206,6 @@ void ARafModularMegastructure::SpawnInserts()
 
 void ARafModularMegastructure::SpawnPart(UClass* Class, FName MountName, const FTransform& Transform)
 {
-	// A mount of its own, since the megastructure's saved state names a part's after its mount. It replicates, so clients
-	// have it to attach the part to. It stays at the root, so the part's place relative to it is its place on the grid.
-	USceneComponent* const Mount = NewObject<USceneComponent>(this, MountName);
-	Mount->SetupAttachment(Root);
-	Mount->SetIsReplicated(true);
-	Mount->RegisterComponent();
-
 	// the megastructure owns it, so it's relevant wherever the megastructure is
 	FActorSpawnParameters Parameters;
 	Parameters.Owner = this;
@@ -216,6 +216,13 @@ void ARafModularMegastructure::SpawnPart(UClass* Class, FName MountName, const F
 		UE_LOG(LogRaf, Warning, TEXT("%s: couldn't spawn %s on %s."), *GetName(), *GetNameSafe(Class), *MountName.ToString());
 		return;
 	}
+
+	// A mount of its own, since the megastructure's saved state names a part's after its mount. It replicates, so clients
+	// have it to attach the part to. It stays at the root, so the part's place relative to it is its place on the grid.
+	USceneComponent* const Mount = NewObject<USceneComponent>(this, MountName);
+	Mount->SetupAttachment(Root);
+	Mount->SetIsReplicated(true);
+	Mount->RegisterComponent();
 	Part->AttachToComponent(Mount, FAttachmentTransformRules::KeepWorldTransform);
 	Parts.Add(Part);
 }

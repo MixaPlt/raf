@@ -8,7 +8,7 @@ Players carry items in slot inventories, and containers such as crates and cargo
 |---|---|
 | `RafItemDefinition` | `URafItemDefinition`: a data asset per kind of item, with name, description, icon, max stack size and drop mesh. Primary asset type `RafItem`. |
 | `RafItemStack` | `FRafItemStack`: an item and a count, which is what a slot holds. |
-| `RafInventoryComponent` | A fixed number of slots on any actor. The server changes them, and they replicate. `ARafCharacter` has two: `Inventory` (24 slots) and `Hotbar` (8). |
+| `RafInventoryComponent` | A fixed number of slots on any actor. The server changes them, and they replicate: each change goes out at once, even from a dormant owner. `ARafCharacter` has two: `Inventory` (24 slots) and `Hotbar` (8). |
 | `RafInventoryUserComponent` | Lives on the pawn (already on `ARafCharacter`). Sends the local player's requests to the server, checks them there, tracks the container the player has open, and drops items into the world. |
 | `RafItemDrop` | `ARafItemDrop`: a stack lying in the world. It simulates physics and replicates, and players pick it up with Interact. |
 | `RafInventoryDebug.cpp` | The `raf.Inventory.Debug` readout and the `raf.Inventory.*` console commands. Not in shipping builds. |

@@ -11,8 +11,9 @@ class USceneComponent;
  *  The server spawns each on a mount of its own, owned by the megastructure, and it replicates wherever the
  *  megastructure is relevant.
  *
- *  It's dormant: it replicates once to each client, late joiners included, and then only after Force Net Update. A
- *  toggle's Set Is On calls that, so change replicated state through a toggle, or call Force Net Update after.
+ *  It's dormant: it replicates once to each client, late joiners included, and then only after Force Net Update. Raf's
+ *  toggles, interactables and inventories call that when they change, so only a Blueprint's own replicated variables
+ *  need it after.
  */
 UCLASS(Abstract)
 class ARafMegastructurePart : public AActor
