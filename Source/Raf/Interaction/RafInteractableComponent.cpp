@@ -18,13 +18,20 @@ URafInteractableComponent::URafInteractableComponent()
 void URafInteractableComponent::SetInteractionEnabled(bool bEnabled)
 {
 	// clients get the value through replication
-	const AActor* const Owner = GetOwner();
+	AActor* const Owner = GetOwner();
 	if ((Owner && !Owner->HasAuthority()) || bInteractionEnabled == bEnabled)
 	{
 		return;
 	}
 
 	bInteractionEnabled = bEnabled;
+
+	// sends it now, and wakes a dormant owner, such as a megastructure part, that wouldn't send it otherwise
+	if (Owner)
+	{
+		Owner->ForceNetUpdate();
+	}
+
 	WarnIfStateCannotReplicate();
 }
 
