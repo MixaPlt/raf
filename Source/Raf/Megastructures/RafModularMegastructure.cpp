@@ -200,8 +200,9 @@ void ARafModularMegastructure::AddPreviewMeshes(UClass* Class, const FTransform&
 		}
 		for (USCS_Node* const Node : ConstructionScript->GetAllNodes())
 		{
+			// only what shows in play
 			const UStaticMeshComponent* const Template = Cast<UStaticMeshComponent>(Node->GetActualComponentTemplate(BlueprintClass));
-			if (!Template || !Template->GetStaticMesh())
+			if (!Template || !Template->GetStaticMesh() || !Template->GetVisibleFlag() || Template->bHiddenInGame || Template->IsEditorOnly())
 			{
 				continue;
 			}

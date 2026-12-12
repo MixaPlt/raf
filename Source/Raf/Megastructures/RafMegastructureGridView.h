@@ -68,7 +68,7 @@ private:
  *  Draws its owner's grid in editor viewports, over everything: a module's cells and sockets in its Blueprint, and a
  *  modular megastructure's layout wherever it's placed or edited. It exists only in the editor and is hidden in play.
  */
-UCLASS(ClassGroup=(Raf), hidecategories=(Object, LOD, Lighting, Collision, Physics, Rendering, Mobility, Cooking, Navigation, HLOD, Tags, AssetUserData, Activation, Sockets, TextureStreaming, VirtualTexture))
+UCLASS()
 class URafMegastructureGridViewComponent : public UPrimitiveComponent
 {
 	GENERATED_BODY()
