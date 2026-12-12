@@ -5,6 +5,7 @@ Landmarks built from modules on a grid, with doors, panels and adapters in their
 Each kit of modules has a doc of its own. Read the one the task needs:
 - `Greybox.md`: the greybox set, its inserts and the test outpost.
 - `ResearchOutpost.md`: the airlock exit and the intersection.
+- `Laboratory.md`: the laboratory's small sliding door.
 
 These are the user's design decisions:
 - megastructures are built from modules, and each module holds its own air (2026-12-05)
@@ -122,9 +123,9 @@ In PIE as a listen server with 2 players, in `Lvl_WorldGenTest`, which holds the
 - `raf.World.DebugMegastructureGrid 1` draws each modular megastructure's layout in both windows: the same boxes and circles, green where two sockets connect and red where one is open, a yellow circle in each socket of a face with an insert, and on screen how many of its modules and inserts each window has.
 - The outpost stands about 10 m above the vehicles: both players swim up and in through one of its open hatches, and both windows show the same modules. `raf.World.DebugMegastructureGrid 1` shows `12 of 12 modules and 3 of 3 inserts here, 22 of 31 sockets connected` in both.
 - Walking through the room's hatch on the corridor's side goes on through the corridor and the T to the shaft, walking all the way. Just inside the shaft, the ladder stands with its back to the hatch: look at it for "climb ladder", press Interact and hold forward to climb through the hole and step off upstairs; the other window sees the climb. `raf.Water.List` in each window (`raf.Debug.ExecOn 0 …`, then `1`) lists an air volume for each module and each player in air, in the module it stands in. Walking out of an open hatch, or dropping through the lower shaft's floor hole, starts swimming.
-- Walking through the room's `PosY` hatch goes through the adapter's round hole into the first square corridor, to the closed door: "open door" slides both leaves into the walls in both windows, stopping with their edges 10 cm out of the side panels, and "close door" slides them back. The second corridor ends at the panel, and nothing walks or swims through it.
+- Walking through the room's `PosY` hatch goes through the adapter's round hole into the first square corridor, to the laboratory's closed door (`Laboratory.md`): "open door" slides its leaf into the wall in both windows, and "close door" slides it back. The second corridor ends at the panel, and nothing walks or swims through it.
 - Walking through the room's hatch on the other side goes into the airlock, on the same floor level, to its closed outer door: "open door" swings it out in both windows, and walking out starts swimming.
-- A client that leaves and joins again sees every module and insert, and the doors as they are. Stop PIE and play again: the airlock's door and the square door are as they were left in both windows.
+- A client that leaves and joins again sees every module and insert, and the doors as they are. Stop PIE and play again: the airlock's door and the laboratory's door are as they were left in both windows.
 - `raf.Debug.ExecOn 0 raf.World.TestMegastructureState` reports `passed`, with `Module_-1_0_0.DoorToggle` and `Insert_0_2_0_PosY.DoorToggle` among its keys.
 
 ## Not done yet
