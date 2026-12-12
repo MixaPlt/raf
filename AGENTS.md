@@ -16,6 +16,7 @@ Raf is a co-op game about underwater research: players crew a physics-driven sub
 - **Three repos.** This one is public and holds the code. `Content/` and `SourceArt/` are private submodules (`raf-content`, `raf-sourceart`) in Git LFS, without branches or PRs: commit assets inside the submodule, push to its `master`, then move the pointer in your code PR (`git update-index --cacheinfo 160000,<commit>,Content` works where the submodule isn't checked out). Never add assets to this repo: `.githooks/pre-push` refuses them.
 - **Docs change with the code:** the system's README and rules file (its `paths` included) in the same change; this file only for a new system or a general rule. Rules for a tool few sessions use go in that tool's skill.
 - **Worktrees.** Each session works in its own git worktree under `.claude/worktrees/`. The main checkout is the user's, so never switch branches or reset there. An editor is bound to the checkout it was built and launched from: Unreal MCP, PIE and everything it saves act on that folder, so your worktree's editor changes only your worktree, where its `Content/` changes are committed. If `Content/` and `SourceArt/` are empty, run `Scripts/worktree-assets.sh`. Never use a bare `git stash` (every worktree shares one stash list), and commit only your own changes.
+- **One PR at a time.** When work splits into PRs that build on each other, open the next only after the one before it has merged, on a branch from master: stacked PRs need a rebase after every squash merge.
 
 ## Code layout
 
