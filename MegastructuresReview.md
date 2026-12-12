@@ -8,7 +8,7 @@ The grid code is small (880 lines with headers) and sound: integers only, one `C
 
 ## Status
 
-1, 2, 4 and 9's cut are done in [MixaPlt/raf#5](https://github.com/MixaPlt/raf/pull/5), not yet tested in PIE. 6 is done in [MixaPlt/raf#6](https://github.com/MixaPlt/raf/pull/6) (`URafToggleMoverComponent`), tested in two-player PIE. 9's move is done on this branch: `RafEditor` builds. 3 with the small fixes, then 8, come next; 5, 7 and the generator's part of 10 wait for placement (see Decisions).
+1, 2, 4 and 9's cut are done in [MixaPlt/raf#5](https://github.com/MixaPlt/raf/pull/5), and 6 in [MixaPlt/raf#6](https://github.com/MixaPlt/raf/pull/6) (`URafToggleMoverComponent`), tested in two-player PIE. 9's move is done in [MixaPlt/raf#11](https://github.com/MixaPlt/raf/pull/11). 3 and the small fixes are done on this branch (`ARafMegastructurePart`), and checked headless with 1, 2 and 4: a listen server and two clients on `Lvl_WorldGenTest` get every module and insert and the doors' state, late joiners too, and the state test passes. Not yet tested in PIE. 8 comes next; 5, 7 and the generator's part of 10 wait for placement (see Decisions).
 
 ## Fix before scaling
 
@@ -135,7 +135,7 @@ The user's direction (see Decisions). In code it's a small cut, then a move.
 1. 1, 2 and 4 together, with 9's cut: C++ and docs, one save key change. Done.
 2. 6, in its own session. Done.
 3. 9's move, once 6 has landed, so 3, the small fixes and 8 write their docs once, in the new folder. Done on this branch.
-4. 3, with a PIE pass, and the small fixes.
+4. 3, with a PIE pass, and the small fixes. Done on this branch, checked headless.
 5. 8, before laying out many modules by hand.
 6. 5, 7 and the generator's part of 10, with placement in the world.
 
