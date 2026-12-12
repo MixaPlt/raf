@@ -13,9 +13,8 @@ const CELL = {
   props: { maxColumns: 40, floatRows: 0, floatColumns: 0, isWorking: false, view: {} },
 } as const
 
-// Stands in for the Mac, git, ps and the editor lock; `ps` lists the given editor command lines,
-// and each `take` answers with the next of `locks`, the last one repeating.
-function stubHost(on: any, editors: string[], opened: string[][] = [], locks = [{ exitCode: 0, stderr: '' }]) {
+// Stands in for the Mac, git and ps; `ps` lists the given editor command lines, as they are when it runs.
+function stubHost(on: any, editors: string[], opened: string[][] = []) {
   on('session.machine', () => ({ value: { sysname: 'Darwin', release: '25.5.0', machine: 'arm64' } }))
   on('fs.read', () => ({ value: '{ "EngineAssociation": "5.8" }' }))
   on('command.register', () => ({ value: { command: 'raf-run' } }))
@@ -24,12 +23,10 @@ function stubHost(on: any, editors: string[], opened: string[][] = [], locks = [
     if (e.argv[0] === 'open') {
       opened.push([...e.argv])
     }
-    const isLock = e.argv[0] === 'sh' && e.argv[1]?.endsWith('/Scripts/editor-lock.sh')
-    const lock = !isLock ? null : locks.length > 1 ? locks.shift()! : locks[0]
     return { value: {
-      exitCode: lock ? lock.exitCode : 0,
+      exitCode: 0,
       stdout: e.argv[0] === 'git' ? `${ROOT}\n` : `${editors.join('\n')}\n`,
-      stderr: lock ? lock.stderr : '',
+      stderr: '',
       isStdoutTruncated: false,
       isStderrTruncated: false,
     } }
@@ -101,10 +98,10 @@ test("a commandlet isn't an open editor", async ($, on) => {
   expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
 })
 
-test("refuses while the editor lock is another checkout's", async ($, on) => {
+test("refuses while another checkout's editor is open", async ($, on) => {
   const opened: string[][] = []
-  const refusal = 'The editor lock is held by /raf/.claude/worktrees/other since 14:05 for: PIE test.'
-  stubHost(on, [], opened, [{ exitCode: 1, stderr: `${refusal}\n` }])
+  const refusal = "Another checkout's editor is open."
+  stubHost(on, [`${EDITOR} /raf/Raf.uproject`], opened)
   const toasts: string[] = []
   on('ui.toast', (_: unknown, e: { text: string }) => {
     toasts.push(e.text)
@@ -123,19 +120,20 @@ test("refuses while the editor lock is another checkout's", async ($, on) => {
   expect(toasts).toEqual([refusal])
   expect(builds).toBe(0)
   expect(opened.length).toBe(0)
-  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
+  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: true })
 })
 
-test('opens no editor when the lock is taken during the build', async ($, on) => {
+test('opens no editor when another opens during the build', async ($, on) => {
   const opened: string[][] = []
-  const refusal = 'The editor lock is held by /raf/.claude/worktrees/other since 14:20 for: PIE test.'
-  stubHost(on, [], opened, [{ exitCode: 0, stderr: '' }, { exitCode: 1, stderr: `${refusal}\n` }])
+  const editors: string[] = []
+  stubHost(on, editors, opened)
   const toasts: string[] = []
   on('ui.toast', (_: unknown, e: { text: string }) => {
     toasts.push(e.text)
     return { value: undefined }
   })
   on('process.spawn', async function* () {
+    editors.push(`${EDITOR} /raf/Raf.uproject`)
     return { value: { code: 0, signal: null } }
   })
   await $.session.start({ cwd: ROOT, surface: 'desktop', isInteractive: true })
@@ -147,7 +145,7 @@ test('opens no editor when the lock is taken during the build', async ($, on) =>
   }
 
   expect(result.text).toBe(`Building RafEditor in ${ROOT}.`)
-  expect(toasts).toEqual([refusal])
+  expect(toasts).toEqual(["Another checkout's editor is open."])
   expect(opened.length).toBe(0)
-  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
+  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: true })
 })
