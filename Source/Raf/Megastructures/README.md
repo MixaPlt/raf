@@ -129,6 +129,11 @@ In PIE as a listen server with 2 players, in `Lvl_WorldGenTest`, which holds the
 
 ## Not done yet
 
-- **Generated layouts.** Layout and Inserts are set by hand. Generating them, and closing unused openings there, aren't built.
+- **Generated layouts.** Layout and Inserts are set by hand. Generating them, and closing unused openings there, aren't built. Every machine will need the generated layout: replicate Layout and Inserts once (`COND_InitialOnly`, about 10 bytes an entry), or generate them on every machine from the seed.
+- **Many parts.** Each module and insert is a replicated actor that a client receives when it joins: roughly 150–200 bytes with its mount (an estimate), so about half a second of a client's 100 KB/s for a 300-part megastructure. Dormancy takes only the steady cost. Their air volumes are no concern: water lookups are overlap queries. A generated megastructure may close dozens of openings with panels, each a part without state. Options, cheapest first:
+  - a cull distance past Generation Radius plus a margin (600 m to 1 km) instead of always relevant, so clients keep only nearby megastructures; placed ones need it too
+  - building parts without state (most modules, panels, adapters) on every machine from the layout, and replicating only parts with state: the biggest saving and the biggest change
+- **One megastructure class.** Once the greybox room is retired (`Source/Raf/World/MegastructurePlan.md`), `ARafModularMegastructure` can fold into `ARafMegastructure`, with a `[CoreRedirects]` class redirect and `BP_TestOutpost` re-saved.
+- **Its own debug variable.** The grid's debug view and the state test are still World's (`raf.World.DebugMegastructureGrid`, `raf.World.TestMegastructureState`); there's no `raf.Megastructures.Debug`.
 - **Placement in the world** waits for the plan's next pass (`Source/Raf/World/MegastructurePlan.md`).
 - **Vehicle docks.**
