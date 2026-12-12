@@ -176,7 +176,8 @@ public:
 	/**
 	 *  What the server spawns where the megastructure plan puts a room (Megastructures in the terrain settings). Its
 	 *  origin stands on the middle of its pocket's floor, and it must fit inside Megastructure Pocket Size, or rock
-	 *  shows inside it. Saved worlds get the class set here, since a room's state is saved, not the room itself.
+	 *  shows inside it. Saved worlds get the class set here, since a room's state is saved, not the room itself. None
+	 *  spawns nothing.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Megastructures")
 	TSubclassOf<ARafMegastructure> MegastructureClass;

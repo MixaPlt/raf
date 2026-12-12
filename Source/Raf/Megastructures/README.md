@@ -24,7 +24,6 @@ These are the user's design decisions:
 | File | What it is |
 |---|---|
 | `RafMegastructure` | `ARafMegastructure`, the abstract base of every megastructure: replicated and always relevant, with the plan's region it stands in. |
-| `RafGreyboxRoom` | `ARafGreyboxRoom`, the first megastructure and the generator's default: a test room with a sliding door and an air volume, built from engine cubes. |
 | `RafModularMegastructure` | `ARafModularMegastructure`, the abstract base of megastructures built from modules: its **Layout** lists the modules by grid cell and turn, and its **Inserts** what stands in their openings. `FRafPlacedLayout` places a layout on the grid once: the module in each cell, the sockets and insert on each face, the parts to spawn and what's wrong with the layout, for spawning, the preview, the check and the debug view. |
 | `RafMegastructureModule` | `ARafMegastructureModule`, the abstract base of module Blueprints: a replicated actor that holds a module's meshes, collision and air volume, with its **Footprint** and **Sockets** on the grid. |
 | `RafMegastructureInsert` | `ARafMegastructureInsert`, the abstract base of insert Blueprints: a replicated actor that stands in one face's opening, with the **Type** it fits and, for an adapter, the **Other Type**. |
@@ -104,10 +103,6 @@ Two sockets connect when they're on the same face between neighbouring cells, fa
 - **Grid view:** a module's Blueprint viewport shows its cells as blue boxes and its sockets as white circles on their faces, with a line toward a shaft's side. A modular megastructure, in its Blueprint or placed in a level, shows its layout the same way, with its sockets green where they connect and red where they're open, and a yellow circle where an insert stands. Both draw over everything, only in the editor, on every placed megastructure, not only a selected one (the user's call, 2026-12-12). G hides them.
 - **Preview meshes:** a modular megastructure in the editor also shows its modules' and inserts' static meshes where they'll stand. It copies the visible static meshes each part's own Blueprint adds, so one attached to a component its parent class adds shows without that component's offset. Its construction makes them as transient copies, never saved or copied into play, where the server spawns the parts.
 
-### The greybox room
-
-`ARafGreyboxRoom` is the generator's default Megastructure Class and the one the planned path is tested with (`Source/Raf/World/MegastructurePlan.md`). It's 12 × 6 × 3.6 m inside, like the test vehicle's, built from `/Engine/BasicShapes/Cube`, with a lamp and a sliding door 2 m wide in its back wall (the user's calls). The door starts closed; any player opens and closes it with Interact, and every player sees the same state. It's `NotPlaceable`.
-
 ## Making content
 
 - **Making a module.** Create a Blueprint with parent **Raf Megastructure Module**, beside its meshes (`Content/World/Megastructures/<Kit>/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Leave its components Movable, and don't give it a Raf Save. A replicated variable of its own needs Force Net Update after it changes (see Dormancy). Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**: its viewport shows them against the mesh.
@@ -133,7 +128,7 @@ In PIE as a listen server with 2 players, in `Lvl_WorldGenTest`, which holds the
 - **Many parts.** Each module and insert is a replicated actor that a client receives when it joins: roughly 150–200 bytes with its mount (an estimate), so about half a second of a client's 100 KB/s for a 300-part megastructure. Dormancy takes only the steady cost. Their air volumes are no concern: water lookups are overlap queries. A generated megastructure may close dozens of openings with panels, each a part without state. Options, cheapest first:
   - a cull distance past Generation Radius plus a margin (600 m to 1 km) instead of always relevant, so clients keep only nearby megastructures; placed ones need it too
   - building parts without state (most modules, panels, adapters) on every machine from the layout, and replicating only parts with state: the biggest saving and the biggest change
-- **One megastructure class.** Once the greybox room is retired (`Source/Raf/World/MegastructurePlan.md`), `ARafModularMegastructure` can fold into `ARafMegastructure`, with a `[CoreRedirects]` class redirect and `BP_TestOutpost` re-saved.
+- **One megastructure class.** `ARafModularMegastructure`, the only kind of megastructure, can fold into `ARafMegastructure`, with a `[CoreRedirects]` class redirect and `BP_TestOutpost` re-saved.
 - **Its own debug variable.** The grid's debug view and the state test are still World's (`raf.World.DebugMegastructureGrid`, `raf.World.TestMegastructureState`); there's no `raf.Megastructures.Debug`.
 - **Placement in the world** waits for the plan's next pass (`Source/Raf/World/MegastructurePlan.md`).
 - **Vehicle docks.**

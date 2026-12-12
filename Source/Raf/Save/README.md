@@ -63,7 +63,7 @@ The SaveGame fields so far:
 | `ThrustFraction` | `URafThrusterComponent` |
 | `Links` | `URafVehiclePartsComponent` (with `FRafVehicleLink`'s fields) |
 | `bInteractionEnabled` | `URafInteractableComponent` |
-| `bIsOn` | `URafToggleInteractableComponent` (the test vehicle's and greybox room's doors) |
+| `bIsOn` | `URafToggleInteractableComponent` (doors, such as the test vehicle's) |
 | `MegastructureStates` | `ARafWorldGenerator` (with `FRafMegastructureState`'s `Region`, `Fields` and `Objects`, and `FRafSavedObject`'s `Key` and `Data`) |
 
 Not saved: settings (saved per PC already, see `Source/Raf/Settings`), UI state, the open container, sessions, and the test motion component's drift.

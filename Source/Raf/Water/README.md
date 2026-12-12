@@ -34,7 +34,7 @@ Elsewhere, in `Source/Raf` unless the path starts elsewhere:
 | `RafCharacterMovementComponent` | Swimming: four overrides and a cached water query (see Swimming). |
 | `RafCharacter` | The swimming controls: `CrouchAction`, `DoSwimVertical`, `DoMove` along the camera, and Braking Deceleration Swimming. |
 | `World/RafWorldGenerator.cpp` | Marks the world underwater while it plays. |
-| `Vehicles/RafTestVehicle`, `Megastructures/RafGreyboxRoom` | An `AirVolume` with an `AirVolumeBox` under it. |
+| `Vehicles/RafTestVehicle` | An `AirVolume` with an `AirVolumeBox` under it. |
 | `Megastructures/RafMegastructureModule` | The base of megastructure modules, whose Blueprints each carry an air volume (`BP_ResearchOutpost_AirlockExit`). |
 | `Save/RafSaveSubsystem.cpp` | `ApplyPlayer` doesn't hold or re-base a player restored in water. |
 
@@ -111,14 +111,14 @@ Nothing in Water depends on Vehicles, World or the character. Vehicles and rooms
 - `IsInWater` asks every volume found, so it doesn't depend on the order.
 - The cost is one scene query, whatever the number of volumes in the world.
 
-**The test vehicle's and greybox room's volumes.** `ARafTestVehicle` and `ARafGreyboxRoom` get the same pair of components, created in their constructors.
+**The test vehicle's volume.** `ARafTestVehicle` creates a pair of components in its constructor.
 
-| | `ARafTestVehicle` | `ARafGreyboxRoom` |
-|---|---|---|
-| Raf Air Volume, named `AirVolume` | Attached to the hull. | Attached to `Root`. |
-| Box Collision under it, named `AirVolumeBox` | Preset `AirVolume`. | Preset `AirVolume`, Movable like the room's other pieces. |
-| Box extent | (620, 320, 180): 12.4 × 6.4 × 3.6 m. | The same. |
-| Box location | (0, 0, 0), the middle of the room. | (0, 0, 220): floor 40 plus half the height. |
+| | `ARafTestVehicle` |
+|---|---|
+| Raf Air Volume, named `AirVolume` | Attached to the hull. |
+| Box Collision under it, named `AirVolumeBox` | Preset `AirVolume`. |
+| Box extent | (620, 320, 180): 12.4 × 6.4 × 3.6 m. |
+| Box location | (0, 0, 0), the middle of the room. |
 
 The box reaches the outside of the walls sideways and stops at the floor's top and the roof's underside. A character walking out through the doorway is in water once its center passes the wall's outer face. A swimmer pressed against the closed door stays 15 cm short of the box (`BP_ThirdPersonCharacter`'s capsule has a 35 cm radius), and a character walking inside keeps its center at least 55 cm from the box's faces, so nothing flickers there.
 

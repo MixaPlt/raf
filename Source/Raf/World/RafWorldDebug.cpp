@@ -5,7 +5,6 @@
 #include "RafBiomeLibrary.h"
 #include "RafCaveGraph.h"
 #include "RafCaveSites.h"
-#include "RafGreyboxRoom.h"
 #include "RafMegastructure.h"
 #include "RafMegastructureGridView.h"
 #include "RafMegastructureInsert.h"
@@ -1809,7 +1808,7 @@ namespace RafWorldDebug
 		const double Surface = World->LineTraceSingleByChannel(Hit, Floor + FVector(0.0, 0.0, 300.0), Floor - FVector(0.0, 0.0, 50.0), ECC_Visibility, Params) ? Hit.ImpactPoint.Z : Floor.Z + 50.0;
 		const FVector Destination(Floor.X, Floor.Y, Surface + Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.0);
 
-		// facing the room's back wall, where the greybox room's door is
+		// facing the megastructure's -X side
 		const FRotator Facing(0.0, 90.0 * Nearest->Room.QuarterTurns + 180.0, 0.0);
 		if (!Character->TeleportTo(Destination, Facing))
 		{
@@ -1825,7 +1824,7 @@ namespace RafWorldDebug
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice GoToMegastructureCommand(
 		TEXT("raf.World.GoToMegastructure"),
-		TEXT("raf.World.GoToMegastructure [player index]: host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. Rooms float in the middle of their halls; players can swim there, and this is the quick way. Refuses a player in noclip."),
+		TEXT("raf.World.GoToMegastructure [player index]: host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing the megastructure's -X side. Rooms float in the middle of their halls; players can swim there, and this is the quick way. Refuses a player in noclip."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&GoToMegastructure));
 
 	/** Spawns a megastructure of Class for raf.World.TestMegastructureState, outside the plan, at Location */
@@ -1838,11 +1837,11 @@ namespace RafWorldDebug
 
 	/**
 	 *  Checks that a megastructure's state comes back the way the world generator saves it: two megastructures of
-	 *  Megastructure Class, else of the first modular megastructure in the level, else the greybox room, one attached to
+	 *  Megastructure Class, else of the first modular megastructure in the level, one attached to
 	 *  the other, and a pawn attached to the outer one on a mount of its own, with every toggle in both megastructures and
 	 *  their modules and inserts turned on and the pawn's Can Be Damaged turned off, written out
 	 *  (URafSaveSubsystem::WriteActorState, as the generator writes it), destroyed, spawned again, attached again and read
-	 *  back (ReadActorState). Every toggle must come back on, with its load hook run, which moves the greybox room's door,
+	 *  back (ReadActorState). Every toggle must come back on, with its load hook run, which moves a door's leaf,
 	 *  and the pawn's field must come back. The attached megastructure and the pawn have a Raf Save of their own, as a
 	 *  container and a creature would, so the state must take them in, the save must leave them to the outer one once
 	 *  that is registered as saved by another, and each Raf Save's OnLoaded must be broadcast once. The state goes
@@ -1872,7 +1871,12 @@ namespace RafWorldDebug
 		if (!Class)
 		{
 			const TActorIterator<ARafModularMegastructure> Placed(World);
-			Class = Placed ? Placed->GetClass() : ARafGreyboxRoom::StaticClass();
+			Class = Placed ? Placed->GetClass() : nullptr;
+		}
+		if (!Class)
+		{
+			Report(false, TEXT("there's no megastructure to test with. Set the world generator's Megastructure Class, or place a modular megastructure in the level."));
+			return;
 		}
 
 		// far above the seafloor, where nothing else is; outside the plan, so the generator doesn't save them
@@ -1971,7 +1975,7 @@ namespace RafWorldDebug
 			return;
 		}
 
-		// turn every toggle on, and remember where what each one is attached to (the greybox room's door) went
+		// turn every toggle on, and remember where what each one is attached to (a door's leaf) went
 		TArray<FVector> OnPlaces;
 		for (URafToggleInteractableComponent* const Toggle : Before)
 		{
@@ -2059,7 +2063,7 @@ namespace RafWorldDebug
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice TestMegastructureStateCommand(
 		TEXT("raf.World.TestMegastructureState"),
-		TEXT("raf.World.TestMegastructureState: host only. Checks that a megastructure's state comes back the way the world generator saves it: spawns two of Megastructure Class, else of the first modular megastructure in the level, else the greybox room, far above the seafloor, attaches one to the other and a plain pawn to the outer one, gives those two a Raf Save of their own, turns every toggle in both megastructures and their modules and inserts on and the pawn's Can Be Damaged off, writes their state, puts it through a SaveGame archive as the world save does, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again, its load hook moved what it's attached to (the greybox room's door), the pawn's field came back, and both Raf Saves broadcast On Loaded once. Then removes them. Needs a game that has begun play, such as PIE. They're outside the megastructure plan, so the generator neither saves nor counts them."),
+		TEXT("raf.World.TestMegastructureState: host only. Checks that a megastructure's state comes back the way the world generator saves it: spawns two of Megastructure Class, else of the first modular megastructure in the level, far above the seafloor, attaches one to the other and a plain pawn to the outer one, gives those two a Raf Save of their own, turns every toggle in both megastructures and their modules and inserts on and the pawn's Can Be Damaged off, writes their state, puts it through a SaveGame archive as the world save does, destroys them, spawns and attaches them again, reads the state back, and checks that every toggle is on again, its load hook moved what it's attached to (a door's leaf), the pawn's field came back, and both Raf Saves broadcast On Loaded once. Then removes them. Needs a game that has begun play, such as PIE. They're outside the megastructure plan, so the generator neither saves nor counts them."),
 		FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&TestMegastructureState));
 }
 

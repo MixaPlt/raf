@@ -332,7 +332,7 @@ raf.Debug.ExecOn 1 raf.World.Megastructures 1000000
 
 ### `raf.World.GoToMegastructure [player index]`
 
-Host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing its back wall, where the greybox room's door is. It searches up to 12 km away; farther would read too many regions. Rooms float in the middle of their halls; players can swim there, and this is the quick way. It refuses a player in noclip, who has no character on the server: run `raf.Debug.Noclip` with their index first. It moves the server's copy of the character, and a client's follows through movement correction.
+Host only. Moves the player at that index in join order (0, the default, is the host) onto the floor of the nearest planned room, spawning the room first, facing the megastructure's -X side. It searches up to 12 km away; farther would read too many regions. Rooms float in the middle of their halls; players can swim there, and this is the quick way. It refuses a player in noclip, who has no character on the server: run `raf.Debug.Noclip` with their index first. It moves the server's copy of the character, and a client's follows through movement correction.
 
 ```
 raf.Debug.ExecOn 0 raf.World.GoToMegastructure
@@ -342,11 +342,11 @@ raf.Debug.ExecOn 0 raf.World.GoToMegastructure 1
 ### `raf.World.TestMegastructureState`
 
 Host only, in a game that has begun play, such as PIE. Checks that a megastructure's state comes back the way the world generator saves it (see `Source/Raf/World/MegastructurePlan.md`):
-- It spawns two of Megastructure Class far above the seafloor, or without one, two of the first modular megastructure in the level (`BP_TestOutpost` in `Lvl_WorldGenTest`), or else two greybox rooms. It attaches one to the other, as a container would be. It also attaches a plain pawn to the outer one on a mount of its own, as a creature might be, and gives the attached one and the pawn a Raf Save of their own.
+- It spawns two of Megastructure Class far above the seafloor, or without one, two of the first modular megastructure in the level (`BP_TestOutpost` in `Lvl_WorldGenTest`); without either, it refuses. It attaches one to the other, as a container would be. It also attaches a plain pawn to the outer one on a mount of its own, as a creature might be, and gives the attached one and the pawn a Raf Save of their own.
 - It turns every toggle in both on, their modules' and inserts' included, and the pawn's Can Be Damaged off, writes their state as the generator does, and puts it through a SaveGame archive. It checks that the world save leaves the attached ones to the outer one once that is registered as saved by another.
-- It destroys them, spawns and attaches them again, and reads the state back. Every toggle must be on again, with its load hook having moved what it's attached to (the greybox room's door). The pawn's field must be back, and both Raf Saves must have broadcast On Loaded once.
+- It destroys them, spawns and attaches them again, and reads the state back. Every toggle must be on again, with its load hook having moved what it's attached to (a door's leaf). The pawn's field must be back, and both Raf Saves must have broadcast On Loaded once.
 
-Its line lists the objects saved by key, such as `DoorToggle`, `Root.DoorToggle` for the attached room's, and `TestPawnMount` for the pawn, or for the outpost `Module_-1_0_0.DoorToggle` (the airlock's door) and `Insert_0_2_0_PosY.DoorToggle` (the square door). It removes them after. They're outside the megastructure plan, so the generator neither saves nor counts them.
+Its line lists the objects saved by key: for the outpost, `Module_-1_0_0.DoorToggle` (the airlock's door) and `Insert_0_2_0_PosY.DoorToggle` (the small door), the same under `Root.` for the attached one's, and `TestPawnMount` for the pawn. It removes them after. They're outside the megastructure plan, so the generator neither saves nor counts them.
 
 ```
 raf.Debug.ExecOn 0 raf.World.TestMegastructureState
