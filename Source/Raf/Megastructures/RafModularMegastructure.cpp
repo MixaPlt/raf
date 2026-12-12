@@ -113,25 +113,18 @@ void ARafModularMegastructure::BeginPlay()
 
 void ARafModularMegastructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (HasAuthority() && EndPlayReason == EEndPlayReason::Destroyed)
+	// the parts are in the persistent level, so a megastructure in a streamed level takes them along when it streams out
+	if (HasAuthority() && (EndPlayReason == EEndPlayReason::Destroyed || EndPlayReason == EEndPlayReason::RemovedFromWorld))
 	{
-		for (ARafMegastructureModule* const Module : Modules)
+		for (ARafMegastructurePart* const Part : Parts)
 		{
-			if (IsValid(Module))
+			if (IsValid(Part))
 			{
-				Module->Destroy();
-			}
-		}
-		for (ARafMegastructureInsert* const Insert : InsertActors)
-		{
-			if (IsValid(Insert))
-			{
-				Insert->Destroy();
+				Part->Destroy();
 			}
 		}
 	}
-	Modules.Reset();
-	InsertActors.Reset();
+	Parts.Reset();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -148,9 +141,7 @@ void ARafModularMegastructure::SpawnModules()
 			continue;
 		}
 
-		// A mount of its own, named after the module's origin cell, since the megastructure's saved state names a
-		// module's after its mount. It replicates, so clients have it to attach the module to. It stays at the root, so
-		// the module's place relative to it is its place on the megastructure's grid.
+		// named after the module's origin cell, since the megastructure's saved state names a module's after its mount
 		const FName MountName = *FString::Printf(TEXT("Module_%d_%d_%d"), Placement.Cell.X, Placement.Cell.Y, Placement.Cell.Z);
 		if (MountNames.Contains(MountName))
 		{
@@ -158,23 +149,7 @@ void ARafModularMegastructure::SpawnModules()
 			continue;
 		}
 		MountNames.Add(MountName);
-		USceneComponent* const Mount = NewObject<USceneComponent>(this, MountName);
-		Mount->SetupAttachment(Root);
-		Mount->SetIsReplicated(true);
-		Mount->RegisterComponent();
-
-		// the megastructure owns it, so it's relevant wherever the megastructure is
-		FActorSpawnParameters Parameters;
-		Parameters.Owner = this;
-		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		ARafMegastructureModule* const Module = GetWorld()->SpawnActor<ARafMegastructureModule>(Placement.ModuleClass, RafMegastructureGrid::MakeTransform(Placement.Cell, Placement.Turns) * GetActorTransform(), Parameters);
-		if (!Module)
-		{
-			UE_LOG(LogRaf, Warning, TEXT("%s: couldn't spawn %s, module %d of its layout."), *GetName(), *GetNameSafe(Placement.ModuleClass), Index);
-			continue;
-		}
-		Module->AttachToComponent(Mount, FAttachmentTransformRules::KeepWorldTransform);
-		Modules.Add(Module);
+		SpawnPart(Placement.ModuleClass, MountName, RafMegastructureGrid::MakeTransform(Placement.Cell, Placement.Turns));
 	}
 }
 
@@ -217,26 +192,32 @@ void ARafModularMegastructure::SpawnInserts()
 		const FRafMegastructureSocket* const Near = PlacedFace.GetSocket(Face);
 		const FRafMegastructureSocket* const Far = PlacedFace.GetSocket(GetOppositeFace(Face));
 
-		// A mount of its own, named after the face, so its saved state stays with the face when the list is reordered.
-		// It replicates and stays at the root, as a module's does.
-		USceneComponent* const Mount = NewObject<USceneComponent>(this, MakeInsertMountName(Placement.Cell, Placement.Face));
-		Mount->SetupAttachment(Root);
-		Mount->SetIsReplicated(true);
-		Mount->RegisterComponent();
-
-		FActorSpawnParameters Parameters;
-		Parameters.Owner = this;
-		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		const FTransform Transform = MakeFaceTransform(Cell, Face, (Near ? Near : Far)->Side) * GetActorTransform();
-		ARafMegastructureInsert* const Spawned = GetWorld()->SpawnActor<ARafMegastructureInsert>(Placement.InsertClass, Transform, Parameters);
-		if (!Spawned)
-		{
-			UE_LOG(LogRaf, Warning, TEXT("%s: couldn't spawn %s, insert %d."), *GetName(), *GetNameSafe(Placement.InsertClass), Index);
-			continue;
-		}
-		Spawned->AttachToComponent(Mount, FAttachmentTransformRules::KeepWorldTransform);
-		InsertActors.Add(Spawned);
+		// named after the face, so its saved state stays with the face when the list is reordered
+		SpawnPart(Placement.InsertClass, MakeInsertMountName(Placement.Cell, Placement.Face), MakeFaceTransform(Cell, Face, (Near ? Near : Far)->Side));
 	}
+}
+
+void ARafModularMegastructure::SpawnPart(UClass* Class, FName MountName, const FTransform& Transform)
+{
+	// A mount of its own, since the megastructure's saved state names a part's after its mount. It replicates, so clients
+	// have it to attach the part to. It stays at the root, so the part's place relative to it is its place on the grid.
+	USceneComponent* const Mount = NewObject<USceneComponent>(this, MountName);
+	Mount->SetupAttachment(Root);
+	Mount->SetIsReplicated(true);
+	Mount->RegisterComponent();
+
+	// the megastructure owns it, so it's relevant wherever the megastructure is
+	FActorSpawnParameters Parameters;
+	Parameters.Owner = this;
+	Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ARafMegastructurePart* const Part = GetWorld()->SpawnActor<ARafMegastructurePart>(Class, Transform * GetActorTransform(), Parameters);
+	if (!Part)
+	{
+		UE_LOG(LogRaf, Warning, TEXT("%s: couldn't spawn %s on %s."), *GetName(), *GetNameSafe(Class), *MountName.ToString());
+		return;
+	}
+	Part->AttachToComponent(Mount, FAttachmentTransformRules::KeepWorldTransform);
+	Parts.Add(Part);
 }
 
 #if WITH_EDITOR
