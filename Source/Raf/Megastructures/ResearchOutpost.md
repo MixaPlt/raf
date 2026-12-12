@@ -1,6 +1,6 @@
 # The research outpost
 
-Hand-modelled modules made to the grid (`README.md`), in `Content/World/Megastructures/ResearchOutpost/`, with their sources in `SourceArt/World/`. Both are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
+Hand-modelled modules made to the grid (`README.md`), in `Content/World/Megastructures/ResearchOutpost/`, with their sources in `SourceArt/World/ResearchOutpost_AirlockExit/` and `ResearchOutpost_Intersection/`. Both are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
 
 ## The airlock exit
 
