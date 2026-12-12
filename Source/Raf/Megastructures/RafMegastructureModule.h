@@ -10,7 +10,7 @@ class USceneComponent;
 /**
  *  Base class for the modules a modular megastructure is built from (ARafModularMegastructure). Make one Blueprint
  *  per module and put its meshes, its collision and its own Raf Air Volume in it; without one, the module is full of
- *  water. Its Footprint and Sockets say how it sits on the megastructure's grid (MegastructureGrid.md): model it with
+ *  water. Its Footprint and Sockets say how it sits on the megastructure's grid (README.md): model it with
  *  its root on the origin cell's floor center and its hull inside its cells.
  *
  *  The megastructure spawns its modules on the server and they replicate, so clients get them in the same places,

@@ -237,7 +237,7 @@ Logs the same to `LogRaf`, from this machine's state: whether the world outside 
 
 ## World
 
-Source: `Source/Raf/World/RafWorldGenerator.cpp` and `RafWorldDebug.cpp`, and `RafBiomeSubsystem.cpp` and `RafBiomesDebug.cpp` for the biome ones, which need a world generator with a Biome Library. See `Source/Raf/World/README.md`, `Generation.md`, `Megastructures.md` and `Biomes.md`.
+Source: `Source/Raf/World/RafWorldGenerator.cpp` and `RafWorldDebug.cpp`, and `RafBiomeSubsystem.cpp` and `RafBiomesDebug.cpp` for the biome ones, which need a world generator with a Biome Library. See `Source/Raf/World/README.md`, `Generation.md`, `MegastructurePlan.md` and `Biomes.md`, and `Source/Raf/Megastructures/README.md`.
 
 ### `raf.World.Debug` (0/1)
 
@@ -253,11 +253,11 @@ Draws the exact cave graph (the cave graph layer, see `Source/Raf/World/Generati
 
 ### `raf.World.DebugMegastructures` (0/1)
 
-Draws the pockets the megastructure plan carves for rooms (see `Source/Raf/World/Megastructures.md`) within 4 km of this window's view, through the rock: green where this machine has the room, magenta where it doesn't yet, and grey where a room gave way to a closer neighbour's and carves nothing. A line on screen gives how many rooms there are, how many this machine has, and how far away the nearest is, in which region. The rooms are found again each time the view moves 100 m. Both machines draw the same boxes, since the plan comes from the seed; the server spawns rooms within Megastructure Spawn Radius of players, and clients get them through replication.
+Draws the pockets the megastructure plan carves for rooms (see `Source/Raf/World/MegastructurePlan.md`) within 4 km of this window's view, through the rock: green where this machine has the room, magenta where it doesn't yet, and grey where a room gave way to a closer neighbour's and carves nothing. A line on screen gives how many rooms there are, how many this machine has, and how far away the nearest is, in which region. The rooms are found again each time the view moves 100 m. Both machines draw the same boxes, since the plan comes from the seed; the server spawns rooms within Megastructure Spawn Radius of players, and clients get them through replication.
 
 ### `raf.World.DebugMegastructureGrid` (0/1)
 
-Draws each modular megastructure's layout on its grid (`Source/Raf/World/MegastructureGrid.md`), through walls: each cell as a blue box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it's open, with a line toward a shaft's side and a yellow circle inside where the layout puts an insert on the face. Every machine has the layouts, so a line on screen counts how many of their modules and inserts this machine has, and how many sockets connect.
+Draws each modular megastructure's layout on its grid (`Source/Raf/Megastructures/README.md`), through walls: each cell as a blue box, and each socket as a circle on its face, green where it connects to a neighbour's and red where it's open, with a line toward a shaft's side and a yellow circle inside where the layout puts an insert on the face. Every machine has the layouts, so a line on screen counts how many of their modules and inserts this machine has, and how many sockets connect.
 
 ### `raf.World.DebugBiomes` (0/1)
 
@@ -341,7 +341,7 @@ raf.Debug.ExecOn 0 raf.World.GoToMegastructure 1
 
 ### `raf.World.TestMegastructureState`
 
-Host only, in a game that has begun play, such as PIE. Checks that a megastructure's state comes back the way the world generator saves it (see `Source/Raf/World/Megastructures.md`):
+Host only, in a game that has begun play, such as PIE. Checks that a megastructure's state comes back the way the world generator saves it (see `Source/Raf/World/MegastructurePlan.md`):
 - It spawns two of Megastructure Class far above the seafloor, or without one, two of the first modular megastructure in the level (`BP_TestOutpost` in `Lvl_WorldGenTest`), or else two greybox rooms. It attaches one to the other, as a container would be. It also attaches a plain pawn to the outer one on a mount of its own, as a creature might be, and gives the attached one and the pawn a Raf Save of their own.
 - It turns every toggle in both on, their modules' and inserts' included, and the pawn's Can Be Damaged off, writes their state as the generator does, and puts it through a SaveGame archive. It checks that the world save leaves the attached ones to the outer one once that is registered as saved by another.
 - It destroys them, spawns and attaches them again, and reads the state back. Every toggle must be on again, with its load hook having moved what it's attached to (the greybox room's door). The pawn's field must be back, and both Raf Saves must have broadcast On Loaded once.

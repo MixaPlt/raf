@@ -11,8 +11,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FRafMegastructureStateChanged, ARafMegastruc
 
 /**
  *  A megastructure in the caves. The world generator spawns one on the server where the megastructure plan
- *  (FRafMegastructures) puts a room, once a player comes near, and it replicates to every client, which carve the same
- *  pocket around it from the seed. The generator spawns one per region and never removes them during play.
+ *  (FRafMegastructurePlan) puts a room, once a player comes near, and it replicates to every client, which carve
+ *  the same pocket around it from the seed. The generator spawns one per region and never removes them during play.
  *
  *  They aren't saved as actors. The generator keeps their state under their region, as the world save keeps an
  *  actor's apart from its transform: the SaveGame fields of the megastructure, of its components and of the actors

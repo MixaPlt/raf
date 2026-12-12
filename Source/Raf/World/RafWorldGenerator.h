@@ -27,7 +27,7 @@ struct FRafMegastructureState
 {
 	GENERATED_BODY()
 
-	/** The region of the megastructure plan the megastructure stands in, which identifies it (see FRafMegastructures) */
+	/** The region of the megastructure plan the megastructure stands in, which identifies it (see FRafMegastructurePlan) */
 	UPROPERTY(SaveGame)
 	FIntVector Region = FIntVector::ZeroValue;
 

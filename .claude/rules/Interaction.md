@@ -9,7 +9,7 @@ paths:
   - "Source/Raf/Vehicles/RafVehicleSeatComponent.*"
   - "Source/Raf/Vehicles/RafVehicleSeatUserComponent.*"
   - "Source/Raf/Vehicles/RafTestVehicle.*"
-  - "Source/Raf/World/RafGreyboxRoom.*"
+  - "Source/Raf/Megastructures/RafGreyboxRoom.*"
   - "Config/DefaultEngine.ini"
 ---
 

@@ -10,7 +10,7 @@ class USceneComponent;
 /**
  *  Base class for what stands in an opening of a modular megastructure (ARafModularMegastructure), between two modules
  *  or in an open socket: a door, a panel that closes it, or an adapter between two kinds of opening
- *  (MegastructureGrid.md, Inserts). Make one Blueprint per insert and put its meshes in it, modelled to its opening,
+ *  (README.md, Inserts). Make one Blueprint per insert and put its meshes in it, modelled to its opening,
  *  with its root on the face's center and X pointing across the face. The megastructure's Inserts list says where it
  *  stands.
  *

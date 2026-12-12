@@ -21,7 +21,7 @@ enum class ERafGridFace : uint8
 /**
  *  A kind of opening between megastructure modules, such as a wall hatch or a floor shaft. Make one data asset per kind
  *  in Content/World/Megastructures/Sockets and model every module's opening of that kind to the same hole
- *  (MegastructureGrid.md has the holes). Two sockets connect only when they have the same type.
+ *  (README.md has the holes). Two sockets connect only when they have the same type.
  */
 UCLASS(BlueprintType)
 class URafMegastructureSocketType : public UDataAsset
@@ -69,7 +69,7 @@ struct FRafMegastructureSocket
 	ERafGridFace Side = ERafGridFace::PosX;
 };
 
-/** The grid megastructure modules stand on: 4 m cells, whole quarter turns of yaw, integers only (MegastructureGrid.md) */
+/** The grid megastructure modules stand on: 4 m cells, whole quarter turns of yaw, integers only (README.md) */
 namespace RafMegastructureGrid
 {
 	/** A cell's size along each axis, in cm. Modules are modelled to it. */
