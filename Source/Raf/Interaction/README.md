@@ -10,7 +10,7 @@ Players look at something and press a key to use it: doors, levers, ladders (`So
 | `RafInteractionLibrary` | Maps trace hits to interactables (the coverage rule below), lists an interactable's covered primitives, and turns the highlight on and off. |
 | `RafInteractorComponent` | Lives on the pawn (already on `ARafCharacter`). Finds interactables on the local player's machine and sends interactions to the server. |
 | `RafInteractableComponent` | The usual way to make something interactable: a scene component attached to what players aim at. Use it as is with `OnInteracted`, or subclass it. Set Interaction Enabled sends the change to clients at once, as the toggle does. |
-| `RafToggleInteractableComponent` | An interactable with a replicated on/off state, for doors, hatches, levers and lights. It sends a change to clients at once, even from actors that update rarely or are dormant, such as megastructure modules. |
+| `RafToggleInteractableComponent` | An interactable with a replicated on/off state, for doors, hatches, levers and lights. It sends a change to clients at once, even from actors that update rarely or are dormant, such as outpost modules. |
 | `RafToggleMoverComponent` | Moves parts of its actor, such as a door or its leaves, between closed and open places as a toggle's state changes, on every machine. |
 | `RafInteractionPromptWidget` | Base class for the HUD prompt widget. |
 

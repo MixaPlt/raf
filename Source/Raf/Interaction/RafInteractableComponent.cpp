@@ -26,7 +26,7 @@ void URafInteractableComponent::SetInteractionEnabled(bool bEnabled)
 
 	bInteractionEnabled = bEnabled;
 
-	// sends it now, and wakes a dormant owner, such as a megastructure part, that wouldn't send it otherwise
+	// sends it now, and wakes a dormant owner, such as an outpost part, that wouldn't send it otherwise
 	if (Owner)
 	{
 		Owner->ForceNetUpdate();

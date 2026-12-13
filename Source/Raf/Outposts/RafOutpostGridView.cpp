@@ -1,7 +1,7 @@
-#include "RafMegastructureGridView.h"
-#include "RafMegastructureGrid.h"
-#include "RafMegastructureModule.h"
-#include "RafModularMegastructure.h"
+#include "RafOutpostGridView.h"
+#include "RafOutpostGrid.h"
+#include "RafOutpostModule.h"
+#include "RafOutpost.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
 #include "PrimitiveDrawingUtils.h"
@@ -11,10 +11,10 @@
 
 const FColor FRafGridView::CellColor(90, 160, 255);
 
-FRafGridView::FRafGridView(const ARafMegastructureModule& Module)
+FRafGridView::FRafGridView(const ARafOutpostModule& Module)
 {
 	Cells = Module.GetFootprint();
-	for (const FRafMegastructureSocket& Socket : Module.GetSockets())
+	for (const FRafOutpostSocket& Socket : Module.GetSockets())
 	{
 		++SocketCount;
 		AddSocket(Socket, FColor::White, false);
@@ -52,13 +52,13 @@ FBox FRafGridView::GetBounds() const
 
 FBox FRafGridView::GetCellBox(const FIntVector& Cell)
 {
-	const FVector Center = RafMegastructureGrid::GetCellCenter(Cell);
-	return FBox(Center - FVector(RafMegastructureGrid::CellSize * 0.5), Center + FVector(RafMegastructureGrid::CellSize * 0.5));
+	const FVector Center = RafOutpostGrid::GetCellCenter(Cell);
+	return FBox(Center - FVector(RafOutpostGrid::CellSize * 0.5), Center + FVector(RafOutpostGrid::CellSize * 0.5));
 }
 
-void FRafGridView::AddSocket(const FRafMegastructureSocket& Socket, const FColor& Color, bool bInsert)
+void FRafGridView::AddSocket(const FRafOutpostSocket& Socket, const FColor& Color, bool bInsert)
 {
-	using namespace RafMegastructureGrid;
+	using namespace RafOutpostGrid;
 
 	// on the face, a little inside the cell, so two that meet both show
 	const FVector Normal(GetFaceOffset(Socket.Face));
@@ -140,7 +140,7 @@ namespace
 	};
 }
 
-URafMegastructureGridViewComponent::URafMegastructureGridViewComponent()
+URafOutpostGridViewComponent::URafOutpostGridViewComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	bHiddenInGame = true;
@@ -152,7 +152,7 @@ URafMegastructureGridViewComponent::URafMegastructureGridViewComponent()
 	SetCanEverAffectNavigation(false);
 }
 
-FPrimitiveSceneProxy* URafMegastructureGridViewComponent::CreateSceneProxy()
+FPrimitiveSceneProxy* URafOutpostGridViewComponent::CreateSceneProxy()
 {
 	// hidden in play, so nothing to draw there
 	const UWorld* const World = GetWorld();
@@ -164,7 +164,7 @@ FPrimitiveSceneProxy* URafMegastructureGridViewComponent::CreateSceneProxy()
 	return View ? new FRafGridViewSceneProxy(this, MoveTemp(*View)) : nullptr;
 }
 
-FBoxSphereBounds URafMegastructureGridViewComponent::CalcBounds(const FTransform& LocalToWorld) const
+FBoxSphereBounds URafOutpostGridViewComponent::CalcBounds(const FTransform& LocalToWorld) const
 {
 	const UWorld* const World = GetWorld();
 	const TOptional<FRafGridView> View = (World && !World->IsGameWorld()) ? MakeView() : TOptional<FRafGridView>();
@@ -172,15 +172,15 @@ FBoxSphereBounds URafMegastructureGridViewComponent::CalcBounds(const FTransform
 	return Box.IsValid ? FBoxSphereBounds(Box).TransformBy(LocalToWorld) : FBoxSphereBounds(LocalToWorld.GetLocation(), FVector::ZeroVector, 0.0);
 }
 
-TOptional<FRafGridView> URafMegastructureGridViewComponent::MakeView() const
+TOptional<FRafGridView> URafOutpostGridViewComponent::MakeView() const
 {
-	if (const ARafMegastructureModule* const Module = Cast<ARafMegastructureModule>(GetOwner()))
+	if (const ARafOutpostModule* const Module = Cast<ARafOutpostModule>(GetOwner()))
 	{
 		return FRafGridView(*Module);
 	}
-	if (const ARafModularMegastructure* const Megastructure = Cast<ARafModularMegastructure>(GetOwner()))
+	if (const ARafOutpost* const Outpost = Cast<ARafOutpost>(GetOwner()))
 	{
-		return FRafGridView(Megastructure->PlaceLayout());
+		return FRafGridView(Outpost->PlaceLayout());
 	}
 	return {};
 }

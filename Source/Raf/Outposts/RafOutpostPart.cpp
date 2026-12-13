@@ -1,11 +1,11 @@
-#include "RafMegastructurePart.h"
+#include "RafOutpostPart.h"
 #include "Components/SceneComponent.h"
 
-ARafMegastructurePart::ARafMegastructurePart()
+ARafOutpostPart::ARafOutpostPart()
 {
 	PrimaryActorTick.bCanEverTick = false;
 
-	// Replicates so clients get the part and its state, wherever its megastructure, its owner, is relevant. It never
+	// Replicates so clients get the part and its state, wherever its outpost, its owner, is relevant. It never
 	// moves, so its movement doesn't replicate, and it's dormant until its state changes.
 	bReplicates = true;
 	bNetUseOwnerRelevancy = true;

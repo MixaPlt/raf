@@ -25,7 +25,7 @@ namespace RafTerrainCavesPrivate
 FRafTerrainCaves::FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed, TFunction<double(double, double)> GroundHeight)
 	: Settings(InSettings)
 	, Sites(InSettings, BaseSeed)
-	, Megastructures(InSettings, Sites, *this, MoveTemp(GroundHeight), RafTerrainNoise::Mix(BaseSeed + 11))
+	, Outposts(InSettings, Sites, *this, MoveTemp(GroundHeight), RafTerrainNoise::Mix(BaseSeed + 11))
 	, CaveCells(Sites)
 	, CaveGraph(CaveCells, InSettings.CaveEdgeEraseChance, RafTerrainNoise::Mix(BaseSeed + 10))
 {
@@ -36,7 +36,7 @@ FRafTerrainCaves::FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64
 
 	// The sites' last stage hollows each room's cell, so it reads the plan, which reads only their earlier stages. Nothing
 	// has built a site yet: every layer builds its pieces only when asked.
-	Sites.SetMegastructures(Megastructures);
+	Sites.SetOutposts(Outposts);
 }
 
 double FRafTerrainCaves::GetBand(double Depth) const
@@ -197,9 +197,9 @@ void FRafTerrainCaves::GatherGraph(const FVector& Min, const FVector& Max, FGrap
 	// A pocket farther than EdgeReach from every point of the box is farther than the caves ever measure there, so it
 	// can't come nearest. Pockets are measured in the world, so the box isn't bent.
 	const double PocketReach = EdgeReach + RafTerrainCavesPrivate::SegmentBoundSlack;
-	if (!Megastructures.GatherPockets(FBox(Min - FVector(PocketReach), Max + FVector(PocketReach)), OutGraph.Pockets))
+	if (!Outposts.GatherPockets(FBox(Min - FVector(PocketReach), Max + FVector(PocketReach)), OutGraph.Pockets))
 	{
-		ReportRefusedGather(FString::Printf(TEXT("would read more than %lld megastructure regions"), FRafMegastructurePlan::MaxRegionsAtOnce), Min, Max);
+		ReportRefusedGather(FString::Printf(TEXT("would read more than %lld outpost regions"), FRafOutpostPlan::MaxRegionsAtOnce), Min, Max);
 		OutGraph = FGraphCells();
 		OutGraph.Min = Min;
 		OutGraph.Max = Max;
@@ -257,7 +257,7 @@ void FRafTerrainCaves::FilterGraph(const FGraphCells& Whole, const FVector& Min,
 	// GatherGraph's pockets for the smaller box, which Whole holds since the box lies inside Whole's
 	const double PocketReach = EdgeReach + RafTerrainCavesPrivate::SegmentBoundSlack;
 	const FBox PocketBox(Min - FVector(PocketReach), Max + FVector(PocketReach));
-	for (const FRafMegastructurePlan::FPocket& Pocket : Whole.Pockets)
+	for (const FRafOutpostPlan::FPocket& Pocket : Whole.Pockets)
 	{
 		if (FBox(Pocket.Center - Pocket.HalfSize, Pocket.Center + Pocket.HalfSize).Intersect(PocketBox))
 		{
@@ -384,17 +384,17 @@ double FRafTerrainCaves::GetDistance(const FVector& Position, double GroundHeigh
 
 	double Distance = Compose(Position, Bent, Depth, Band, EdgeDistance, HollowDistance, OutTerm);
 
-	// The megastructures' pockets, measured in the world, so their walls stay flat and their floors level. Compose never
+	// The outposts' pockets, measured in the world, so their walls stay flat and their floors level. Compose never
 	// gives more than EdgeReach, and Graph holds every pocket within that of its box, so the box makes no difference.
-	for (const FRafMegastructurePlan::FPocket& Pocket : Graph.Pockets)
+	for (const FRafOutpostPlan::FPocket& Pocket : Graph.Pockets)
 	{
-		const double PocketDistance = FRafMegastructurePlan::GetPocketDistance(Position, Pocket);
+		const double PocketDistance = FRafOutpostPlan::GetPocketDistance(Position, Pocket);
 		if (PocketDistance < Distance)
 		{
 			Distance = PocketDistance;
 			if (OutTerm)
 			{
-				*OutTerm = ERafCaveTerm::Megastructure;
+				*OutTerm = ERafCaveTerm::Outpost;
 			}
 		}
 	}

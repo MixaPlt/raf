@@ -21,7 +21,7 @@ paths:
   - "Source/Raf/Interaction/RafToggleInteractableComponent.*"
   - "Source/Raf/World/RafWorldGenerator.*"
   - "Source/Raf/Water/RafWaterSubsystem.*"
-  - "Source/Raf/Megastructures/RafMegastructure.*"
+  - "Source/Raf/Outposts/RafOutpost.*"
   - "Source/Raf/World/RafTerrainChunkComponent.*"
   - "Config/DefaultEngine.ini"
 ---
@@ -32,7 +32,7 @@ paths:
 - **Host only:** the server writes `Saved/SaveGames/Worlds/<world>/World.sav`, and clients get the restored state through replication. Player records are keyed by platform ID; outside Shipping, `URafLocalPlayer` sends a stable test key the server prefers (`-RafPlayerKey=<key>`, else `PIE-<window>`).
 - **What's saved:**
   - Actors with a `URafSaveComponent` (`Save` on `ARafVehicle` and `ARafItemDrop`): transform, root velocities, and the SaveGame fields of the actor, its components and the actors attached to it by load time. Something attached during play doesn't come back attached yet.
-  - The world generator's `Save`: its megastructures' state by region (see World).
+  - The world generator's `Save`: its outposts' state by region (see World).
   - Destroyed placed actors with a Raf Save stay destroyed.
   - Players: their place (relative to their vehicle when aboard), view, and the SaveGame fields of their pawn, its components (`Inventory`, `Hotbar`) and its attachments. Never give a player's pawn a Raf Save, and a seat or helm that attaches the character first widens `IsPlayerPawn` in `RafSaveSubsystem.cpp`.
   - The world's seed.

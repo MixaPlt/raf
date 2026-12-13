@@ -1,13 +1,13 @@
-#include "RafMegastructureInsert.h"
-#include "RafMegastructureGrid.h"
+#include "RafOutpostInsert.h"
+#include "RafOutpostGrid.h"
 
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
 #endif
 
-#define LOCTEXT_NAMESPACE "RafMegastructureInsert"
+#define LOCTEXT_NAMESPACE "RafOutpostInsert"
 
-bool ARafMegastructureInsert::Fits(const URafMegastructureSocketType* A, const URafMegastructureSocketType* B) const
+bool ARafOutpostInsert::Fits(const URafOutpostSocketType* A, const URafOutpostSocketType* B) const
 {
 	if (!Type || (!A && !B))
 	{
@@ -21,7 +21,7 @@ bool ARafMegastructureInsert::Fits(const URafMegastructureSocketType* A, const U
 }
 
 #if WITH_EDITOR
-EDataValidationResult ARafMegastructureInsert::IsDataValid(FDataValidationContext& Context) const
+EDataValidationResult ARafOutpostInsert::IsDataValid(FDataValidationContext& Context) const
 {
 	const uint32 ErrorsBefore = Context.GetNumErrors();
 

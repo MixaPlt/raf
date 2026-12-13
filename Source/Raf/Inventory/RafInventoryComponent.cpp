@@ -415,7 +415,7 @@ int32 URafInventoryComponent::AddInternal(URafItemDefinition* Item, int32 Count,
 
 void URafInventoryComponent::NotifyChanged()
 {
-	// sends the change now, and wakes a dormant owner, such as a megastructure part, that wouldn't send it otherwise
+	// sends the change now, and wakes a dormant owner, such as an outpost part, that wouldn't send it otherwise
 	if (AActor* const Owner = GetOwner())
 	{
 		Owner->ForceNetUpdate();

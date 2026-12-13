@@ -1,10 +1,12 @@
-#include "RafModularMegastructure.h"
+#include "RafOutpost.h"
 #include "Raf.h"
-#include "RafMegastructureInsert.h"
-#include "RafMegastructureGridView.h"
-#include "RafMegastructureModule.h"
+#include "RafOutpostInsert.h"
+#include "RafOutpostGridView.h"
+#include "RafOutpostModule.h"
+#include "RafSaveSubsystem.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 
 #if WITH_EDITOR
 #include "Components/StaticMeshComponent.h"
@@ -14,7 +16,7 @@
 #include "Misc/DataValidation.h"
 #endif
 
-#define LOCTEXT_NAMESPACE "RafModularMegastructure"
+#define LOCTEXT_NAMESPACE "RafOutpost"
 
 namespace
 {
@@ -34,24 +36,24 @@ namespace
 	// of the face: named from the cell on the face's negative side.
 	FName MakeInsertMountName(FIntVector Cell, ERafGridFace Face)
 	{
-		if (!RafMegastructureGrid::IsPositiveFace(Face))
+		if (!RafOutpostGrid::IsPositiveFace(Face))
 		{
-			Cell += RafMegastructureGrid::GetFaceOffset(Face);
-			Face = RafMegastructureGrid::GetOppositeFace(Face);
+			Cell += RafOutpostGrid::GetFaceOffset(Face);
+			Face = RafOutpostGrid::GetOppositeFace(Face);
 		}
 		return *FString::Printf(TEXT("Insert_%d_%d_%d_%s"), Cell.X, Cell.Y, Cell.Z, *GetFaceName(Face));
 	}
 }
 
-FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement>& Layout, const TArray<FRafMegastructureInsertPlacement>& Inserts)
+FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafOutpostModulePlacement>& Layout, const TArray<FRafOutpostInsertPlacement>& Inserts)
 {
-	using namespace RafMegastructureGrid;
+	using namespace RafOutpostGrid;
 
 	TMap<FIntVector, int32> ModuleByOrigin;
 	for (int32 Index = 0; Index < Layout.Num(); ++Index)
 	{
-		const FRafMegastructureModulePlacement& Placement = Layout[Index];
-		const ARafMegastructureModule* const Module = Placement.ModuleClass ? Placement.ModuleClass->GetDefaultObject<ARafMegastructureModule>() : nullptr;
+		const FRafOutpostModulePlacement& Placement = Layout[Index];
+		const ARafOutpostModule* const Module = Placement.ModuleClass ? Placement.ModuleClass->GetDefaultObject<ARafOutpostModule>() : nullptr;
 		if (!Module)
 		{
 			Errors.Add(FText::Format(LOCTEXT("NoClass", "Module {0} of the layout has no class, so it's left out."), Index));
@@ -77,9 +79,9 @@ FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement
 				Errors.Add(FText::Format(LOCTEXT("SharedCell", "Modules {0} and {1} of the layout both fill cell {2}."), Other, Index, FText::FromString(Cell.ToString())));
 			}
 		}
-		for (const FRafMegastructureSocket& Socket : Module->GetSockets())
+		for (const FRafOutpostSocket& Socket : Module->GetSockets())
 		{
-			const FRafMegastructureSocket Placed = PlaceSocket(Socket, Placement.Cell, Placement.Turns);
+			const FRafOutpostSocket Placed = PlaceSocket(Socket, Placement.Cell, Placement.Turns);
 			FSocket& Entry = Faces.FindOrAdd(GetFaceKey(Placed.Cell, Placed.Face)).Sockets[IsPositiveFace(Placed.Face) ? 0 : 1];
 			if (Entry.Module == INDEX_NONE)
 			{
@@ -91,16 +93,16 @@ FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement
 		++ModuleCount;
 	}
 
-	// raf.World.GoToMegastructure lands players on the megastructure's origin
+	// raf.World.GoToOutpost lands players on the outpost's origin
 	if (Layout.Num() > 0 && !ModuleByCell.Contains(FIntVector::ZeroValue))
 	{
-		Errors.Add(LOCTEXT("NoOriginModule", "No module of the layout fills cell (0,0,0), the megastructure's origin."));
+		Errors.Add(LOCTEXT("NoOriginModule", "No module of the layout fills cell (0,0,0), the outpost's origin."));
 	}
 
 	for (int32 Index = 0; Index < Inserts.Num(); ++Index)
 	{
-		const FRafMegastructureInsertPlacement& Placement = Inserts[Index];
-		const ARafMegastructureInsert* const Insert = Placement.InsertClass ? Placement.InsertClass->GetDefaultObject<ARafMegastructureInsert>() : nullptr;
+		const FRafOutpostInsertPlacement& Placement = Inserts[Index];
+		const ARafOutpostInsert* const Insert = Placement.InsertClass ? Placement.InsertClass->GetDefaultObject<ARafOutpostInsert>() : nullptr;
 		if (!Insert)
 		{
 			Errors.Add(FText::Format(LOCTEXT("NoInsertClass", "Insert {0} has no class, so it's left out."), Index));
@@ -118,8 +120,8 @@ FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement
 		Face.InsertIndex = Index;
 
 		// it fits sockets of its own types
-		const FRafMegastructureSocket* Near = Face.GetSocket(Placement.Face);
-		const FRafMegastructureSocket* Far = Face.GetSocket(GetOppositeFace(Placement.Face));
+		const FRafOutpostSocket* Near = Face.GetSocket(Placement.Face);
+		const FRafOutpostSocket* Far = Face.GetSocket(GetOppositeFace(Placement.Face));
 		if (!Near && !Far)
 		{
 			Errors.Add(FText::Format(LOCTEXT("InsertNoSocket", "Insert {0} stands on {1}, where no module has a socket, so it's left out."), Index, Where));
@@ -158,21 +160,38 @@ FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafMegastructureModulePlacement
 	}
 }
 
-const FRafMegastructureSocket* FRafPlacedLayout::FFace::GetSocket(ERafGridFace Face) const
+const FRafOutpostSocket* FRafPlacedLayout::FFace::GetSocket(ERafGridFace Face) const
 {
-	const FSocket& Entry = Sockets[RafMegastructureGrid::IsPositiveFace(Face) ? 0 : 1];
+	const FSocket& Entry = Sockets[RafOutpostGrid::IsPositiveFace(Face) ? 0 : 1];
 	return Entry.Module != INDEX_NONE ? &Entry.Socket : nullptr;
 }
 
 bool FRafPlacedLayout::FFace::IsConnected() const
 {
-	return Sockets[0].Module != INDEX_NONE && Sockets[1].Module != INDEX_NONE && RafMegastructureGrid::Connect(Sockets[0].Socket, Sockets[1].Socket, Insert);
+	return Sockets[0].Module != INDEX_NONE && Sockets[1].Module != INDEX_NONE && RafOutpostGrid::Connect(Sockets[0].Socket, Sockets[1].Socket, Insert);
 }
 
-ARafModularMegastructure::ARafModularMegastructure()
+ARafOutpost::ARafOutpost()
 {
+	PrimaryActorTick.bCanEverTick = false;
+
+	// every client gets every outpost, with its state; there are few, and they never move
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	SetReplicatingMovement(false);
+	SetNetUpdateFrequency(1.0f);
+
+	// Dormant after it reaches each client, with its mounts, until Force Net Update wakes it, as a toggle's Set Is On
+	// does. Not dormant from the start: a placed one's mounts are made at play.
+	NetDormancy = DORM_DormantAll;
+
+	// Static, since an outpost never moves. What moves in it, such as a door's leaf, is Movable under a Static parent.
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Root->SetMobility(EComponentMobility::Static);
+	SetRootComponent(Root);
+
 #if WITH_EDITORONLY_DATA
-	GridView = CreateEditorOnlyDefaultSubobject<URafMegastructureGridViewComponent>(TEXT("GridView"));
+	GridView = CreateEditorOnlyDefaultSubobject<URafOutpostGridViewComponent>(TEXT("GridView"));
 	if (GridView)
 	{
 		GridView->SetupAttachment(Root);
@@ -180,7 +199,14 @@ ARafModularMegastructure::ARafModularMegastructure()
 #endif
 }
 
-void ARafModularMegastructure::OnConstruction(const FTransform& Transform)
+void ARafOutpost::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME_CONDITION(ARafOutpost, Region, COND_InitialOnly);
+}
+
+void ARafOutpost::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
@@ -206,7 +232,7 @@ void ARafModularMegastructure::OnConstruction(const FTransform& Transform)
 }
 
 #if WITH_EDITOR
-void ARafModularMegastructure::AddPreviewMeshes(UClass* Class, const FTransform& Transform)
+void ARafOutpost::AddPreviewMeshes(UClass* Class, const FTransform& Transform)
 {
 	UBlueprintGeneratedClass* const BlueprintClass = Cast<UBlueprintGeneratedClass>(Class);
 	UBlueprintGeneratedClass::ForEachGeneratedClassInHierarchy(Class, [this, BlueprintClass, &Transform](const UBlueprintGeneratedClass* Current)
@@ -256,7 +282,7 @@ void ARafModularMegastructure::AddPreviewMeshes(UClass* Class, const FTransform&
 }
 #endif
 
-void ARafModularMegastructure::BeginPlay()
+void ARafOutpost::BeginPlay()
 {
 	// first, so the modules and inserts exist when their saved state is read
 	if (HasAuthority())
@@ -277,15 +303,28 @@ void ARafModularMegastructure::BeginPlay()
 	}
 
 	Super::BeginPlay();
+
+	if (!HasAuthority() || !bPlanned)
+	{
+		return;
+	}
+
+	// The generator saves it and everything attached to it, containers with a Raf Save of their own included, so the
+	// world save keeps no record of them. That leaves out a Raf Save on the outpost itself, which a class has
+	// for the copies placed in a level by hand.
+	if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this))
+	{
+		SaveSubsystem->RegisterSavedByOther(*this);
+	}
 }
 
-void ARafModularMegastructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
+void ARafOutpost::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// The parts are in the megastructure's level, so in a streamed level they'd come back with it and BeginPlay would spawn
+	// The parts are in the outpost's level, so in a streamed level they'd come back with it and BeginPlay would spawn
 	// a second set. Their mounts go too, renamed so the next set can have their names before garbage collection runs.
 	if (HasAuthority() && (EndPlayReason == EEndPlayReason::Destroyed || EndPlayReason == EEndPlayReason::RemovedFromWorld))
 	{
-		for (ARafMegastructurePart* const Part : Parts)
+		for (ARafOutpostPart* const Part : Parts)
 		{
 			if (!IsValid(Part))
 			{
@@ -301,23 +340,28 @@ void ARafModularMegastructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	Parts.Reset();
 
+	if (URafSaveSubsystem* const SaveSubsystem = (HasAuthority() && bPlanned) ? URafSaveSubsystem::Get(this) : nullptr)
+	{
+		SaveSubsystem->UnregisterSavedByOther(*this);
+	}
+
 	Super::EndPlay(EndPlayReason);
 }
 
-void ARafModularMegastructure::SpawnPart(UClass* Class, FName MountName, const FTransform& Transform)
+void ARafOutpost::SpawnPart(UClass* Class, FName MountName, const FTransform& Transform)
 {
-	// the megastructure owns it, so it's relevant wherever the megastructure is
+	// the outpost owns it, so it's relevant wherever the outpost is
 	FActorSpawnParameters Parameters;
 	Parameters.Owner = this;
 	Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ARafMegastructurePart* const Part = GetWorld()->SpawnActor<ARafMegastructurePart>(Class, Transform * GetActorTransform(), Parameters);
+	ARafOutpostPart* const Part = GetWorld()->SpawnActor<ARafOutpostPart>(Class, Transform * GetActorTransform(), Parameters);
 	if (!Part)
 	{
 		UE_LOG(LogRaf, Warning, TEXT("%s: couldn't spawn %s on %s."), *GetName(), *GetNameSafe(Class), *MountName.ToString());
 		return;
 	}
 
-	// A mount of its own, since the megastructure's saved state names a part's after its mount. It replicates, so clients
+	// A mount of its own, since the outpost's saved state names a part's after its mount. It replicates, so clients
 	// have it to attach the part to. It stays at the root, so the part's place relative to it is its place on the grid.
 	// Static, as the part's root is; its mobility replicates with it.
 	USceneComponent* const Mount = NewObject<USceneComponent>(this, MountName);
@@ -330,7 +374,7 @@ void ARafModularMegastructure::SpawnPart(UClass* Class, FName MountName, const F
 }
 
 #if WITH_EDITOR
-EDataValidationResult ARafModularMegastructure::IsDataValid(FDataValidationContext& Context) const
+EDataValidationResult ARafOutpost::IsDataValid(FDataValidationContext& Context) const
 {
 	const FRafPlacedLayout Placed = PlaceLayout();
 	for (const FText& Error : Placed.Errors)

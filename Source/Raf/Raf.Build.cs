@@ -44,7 +44,7 @@ public class Raf : ModuleRules
 			"Raf/Settings",
 			"Raf/Save",
 			"Raf/World",
-			"Raf/Megastructures",
+			"Raf/Outposts",
 			"Raf/Water",
 			"Raf/Climbing"
 		});

@@ -4,7 +4,7 @@
 #include "RafTerrainSettings.h"
 #include "RafWorldLayer.h"
 
-class FRafMegastructurePlan;
+class FRafOutpostPlan;
 
 /**
  *  The cave sites layer: the points the caves' Voronoi cells grow from, one candidate per lattice cell (Cave Cell Size
@@ -15,7 +15,7 @@ class FRafMegastructurePlan;
  *    candidates, never which of them were kept, so a cell decides from its neighbours alone, and a tile needs nothing
  *    from the tiles around it.
  *  - Hollow tags the cells that keep their point and are hollow (Cave Hollow Cell Chance).
- *  - Megastructure halls hollows the cell of each room in the megastructure plan (FRafMegastructurePlan), so the room
+ *  - Outpost halls hollows the cell of each room in the outpost plan (FRafOutpostPlan), so the room
  *    floats at its cell's point in an open hall that the tunnels lead into (the user's call, 2026-11-18). It's the only
  *    stage that reads another layer, and the plan reads only the stages before it (BuildRawSite), so neither layer
  *    waits on the other.
@@ -53,7 +53,7 @@ public:
 		/** Whether the cell keeps its point; false when it gave way to a neighbour's (Spacing) */
 		bool bHasPoint = false;
 
-		/** Whether the cell is hollow, which only a cell that keeps its point can be (Hollow, Megastructure halls) */
+		/** Whether the cell is hollow, which only a cell that keeps its point can be (Hollow, Outpost halls) */
 		bool bHollow = false;
 	};
 
@@ -84,11 +84,11 @@ public:
 	FRafCaveSites(const FRafTerrainSettings& InSettings, uint64 BaseSeed);
 
 	/**
-	 *  Gives the Megastructure halls stage the plan it reads, which must outlive this layer. The plan reads this layer's
+	 *  Gives the Outpost halls stage the plan it reads, which must outlive this layer. The plan reads this layer's
 	 *  raw stages, so it's made after this layer, and this must be called before any site is built. Without a plan, no
 	 *  cell is hollowed for a room.
 	 */
-	void SetMegastructures(const FRafMegastructurePlan& InMegastructures) { Megastructures = &InMegastructures; }
+	void SetOutposts(const FRafOutpostPlan& InOutposts) { Outposts = &InOutposts; }
 
 	/** Returns the width of the lattice cells, Cave Cell Size */
 	double GetCellSize() const { return CellSize; }
@@ -125,15 +125,15 @@ public:
 
 	/**
 	 *  Works the site of the lattice cell at Cell out from scratch, through the same stages a tile's sites go through,
-	 *  without this layer's cache (Megastructure halls reads the plan's). For single scattered lookups, where taking
+	 *  without this layer's cache (Outpost halls reads the plan's). For single scattered lookups, where taking
 	 *  this layer's cache's lock would cost more than the work.
 	 */
 	FSite BuildSite(const FInt64Vector& Cell) const;
 
 	/**
-	 *  Works the site of the lattice cell at Cell out through the stages that come before Megastructure halls, the one
+	 *  Works the site of the lattice cell at Cell out through the stages that come before Outpost halls, the one
 	 *  that reads another layer: Lattice, Spacing and Hollow, which are pure functions of the cell, the settings and the
-	 *  seed. The megastructure plan reads these, so that Megastructure halls can read the plan.
+	 *  seed. The outpost plan reads these, so that Outpost halls can read the plan.
 	 */
 	FSite BuildRawSite(const FInt64Vector& Cell) const;
 
@@ -182,8 +182,8 @@ private:
 	uint64 CavePrioritySeed = 0;
 	uint64 CaveHollowSeed = 0;
 
-	/** The megastructure plan, whose rooms' cells Megastructure halls hollows; null until SetMegastructures */
-	const FRafMegastructurePlan* Megastructures = nullptr;
+	/** The outpost plan, whose rooms' cells Outpost halls hollows; null until SetOutposts */
+	const FRafOutpostPlan* Outposts = nullptr;
 
 	/** The tiles built so far */
 	TRafLayerCache<FInt64Vector, FTile> Tiles;

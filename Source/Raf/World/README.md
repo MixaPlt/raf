@@ -4,7 +4,7 @@ The terrain players swim over. It's generated at runtime from a seed, with hills
 
 Three more docs cover parts of it. Read the one the task needs:
 - `Generation.md`: the layers, the recipe, how the caves are measured and sampled, the hash baselines and the plan. For any change to what's generated.
-- `MegastructurePlan.md`: where megastructures stand, their halls and pockets, and how the generator spawns and saves them. The megastructures themselves, with their modules, are a system of their own (`Source/Raf/Megastructures/README.md`).
+- `OutpostPlan.md`: where outposts stand, their halls and pockets, and how the generator spawns and saves them. The outposts themselves, with their modules, are a system of their own (`Source/Raf/Outposts/README.md`).
 - `Biomes.md`: depth zones, biomes, surfaces and the terrain's paint.
 
 These are the user's design decisions:
@@ -16,32 +16,32 @@ These are the user's design decisions:
 - chunks are cubes, so the world has no top or bottom. Underwater nobody sees far, so terrain is generated only within a sphere around each player.
 - the rock is sharp and faceted: 4 m cells, flat shading, and ridged cave walls, with the seafloor left smooth
 - 12% of the Voronoi cells are hollow: large open caves that the tunnels lead into. They keep a roof of rock, so they never break through the seafloor.
-- megastructures (2026-11-16): landmarks in the caves, sometimes authored and sometimes procedural, underground only, about one per 2 km at any depth, placed before resources because they'll decide where resources spawn. Each stands in a cave cell hollowed whole, like the halls, so tunnels lead into it, floating at the cell's point (2026-11-18; see `MegastructurePlan.md`).
+- outposts (2026-11-16): landmarks in the caves, sometimes authored and sometimes procedural, underground only, about one per 2 km at any depth, placed before resources because they'll decide where resources spawn. Each stands in a cave cell hollowed whole, like the halls, so tunnels lead into it, floating at the cell's point (2026-11-18; see `OutpostPlan.md`).
 - terrain reaches 500 m, with full detail only within 200 m: `BP_WorldGenerator` generates within 500 m in 64 m chunks, with far chunks (128 m wide, 8 m cells) past 200 m, and `Lvl_WorldGenTest`'s fog thins to match. The C++ defaults are 150 m and 32 m, with no far chunks.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `RafWorldGenerator` | `ARafWorldGenerator`, the actor placed in a level as `BP_WorldGenerator`. It holds the settings and the replicated seed, and each frame runs the parts below: it lists the sources, adds finished chunks, updates the streaming and starts builds. With a **Biome Library**, its `FRafTerrainSurfaces` makes the surface table and the terrain material instance from the biomes the recipe compiled. On the server it spawns the megastructures near players and vehicles, keeps every one it spawned, with its state, for the world save through its own **Save** (a Raf Save that leaves out its transform), and brings them all back when a saved world loads. While it plays, everything outside air volumes is water (`Source/Raf/Water`). |
+| `RafWorldGenerator` | `ARafWorldGenerator`, the actor placed in a level as `BP_WorldGenerator`. It holds the settings and the replicated seed, and each frame runs the parts below: it lists the sources, adds finished chunks, updates the streaming and starts builds. With a **Biome Library**, its `FRafTerrainSurfaces` makes the surface table and the terrain material instance from the biomes the recipe compiled. On the server it spawns the outposts near players and vehicles, keeps every one it spawned, with its state, for the world save through its own **Save** (a Raf Save that leaves out its transform), and brings them all back when a saved world loads. While it plays, everything outside air volumes is water (`Source/Raf/Water`). |
 | `RafTerrainGrid` | `FRafTerrainGrid`: how the world is cut into chunks at each level of detail (`ERafTerrainLod`), with chunk coordinates, origins, distances and blocks. `FRafTerrainChunkLayout` says how a level of detail builds its chunks. |
 | `RafTerrainStreaming` | `RafTerrainStreaming`: the places a machine needs terrain around (`GatherSources`), and which near chunks and blocks they want (`FindWanted`). |
 | `RafTerrainChunks` | `FRafTerrainChunks`: the chunks a machine has, near and far, the build queue and worker tasks, the blocks and their swaps between near and far, and repainting. |
 | `RafTerrainChunkComponent` | `RafTerrainChunkComponent`: turns a finished chunk into its component, with the name every machine agrees on, and removes it again. |
 | `RafTerrainSettings.h` | `FRafTerrainSettings`, the terrain's tunables, which the generator's **Terrain** holds. |
 | `RafTerrainField` | `FRafTerrainField`, the terrain's shape as a density field: the ground from seeded noise, with the caves carved out of it. It holds the layers made from its settings and seed, and hands out the recipe's biomes (see `Generation.md`). |
-| `RafTerrainCaves` | `FRafTerrainCaves`, the caves: the distance to the nearest cave wall, measured from the exact cave graph (`GetDistance`), with what a box of lookups gathers from the graph once (`GatherGraph`) and a block inside it takes its share of (`FilterGraph`), and the megastructures' pockets carved into it. It holds the megastructure plan and the three cave layers. |
+| `RafTerrainCaves` | `FRafTerrainCaves`, the caves: the distance to the nearest cave wall, measured from the exact cave graph (`GetDistance`), with what a box of lookups gathers from the graph once (`GatherGraph`) and a block inside it takes its share of (`FilterGraph`), and the outposts' pockets carved into it. It holds the outpost plan and the three cave layers. |
 | `RafCaveSites` | `FRafCaveSites`, the cave sites layer: the Voronoi cell points, in tiles of 4 × 4 × 4 cells, with their spacing and hollow cells, and the lookups the other cave layers and the tools share (the sites within a radius, the nearest site). |
 | `RafVoronoiCell` | `FRafVoronoiCell`, an exact Voronoi cell clipper: it cuts one site's cell with other sites, decides with exact predicates, breaks exact ties by the sites' IDs, and gives the cell in a canonical form that every cell sharing a vertex agrees on. It knows nothing about caves. |
 | `RafCaveCells` | `FRafCaveCells`, the cave cells layer: each cave site's exact Voronoi cell. |
 | `RafCaveGraph` | `FRafCaveGraph`, the cave graph layer: the cells' edges, where the tunnels run, each owned by the lowest of its three sites, with its junctions and tags. |
-| `RafMegastructurePlan` | `FRafMegastructurePlan`, the megastructure plan layer: where megastructures stand (`MegastructurePlan.md`). The megastructures it places are a system of their own (`Source/Raf/Megastructures/`). |
+| `RafOutpostPlan` | `FRafOutpostPlan`, the outpost plan layer: where outposts stand (`OutpostPlan.md`). The outposts it places are a system of their own (`Source/Raf/Outposts/`). |
 | `RafWorldLayer.h` | `IRafWorldLayer`, what every layer offers the tools, and `TRafLayerCache`, the cache a layer keeps its pieces in, which any thread can fill and which builds each piece once. |
 | `RafWorldRecipe` | `FRafWorldRecipe`: everything the terrain is generated from, the biomes compiled for its seed included, and its two hashes. It corrects settings that are out of range or contradict each other. |
 | `RafTerrainNoise.h` | Raf's seeded noise in double precision, shared by the terrain and the biomes. Changing it changes every world, saved ones included. |
 | `RafTerrainMesher` | `RafTerrainMesher::BuildChunk`, which meshes one chunk with the engine's marching cubes (`FMarchingCubes` in GeometryCore) on a worker thread, with the skirts and the finer triangles far chunks need for their paint. Its steps, in order: sample the ground, set up the cave grid (whose points are worked out as they're read), run marching cubes, split for the paint, set the vertex normals, hang the skirts, set the shading, and hash. `FRafTerrainChunks::BuildChunk` then has `RafTerrainPainter` paint the chunk, its last stage. |
 | Biomes | `RafBiomeLibrary`, `RafBiomeDefinition`, `RafSurfaceDefinition`, `RafBiomeField`, `RafBiomeSubsystem`, `RafBiomesDebug`, `RafTerrainSurfaces` and `RafTerrainPainter`: the depth zones, biomes and surfaces, and painting the terrain with them. `Biomes.md` lists them and explains how they work. |
-| `RafWorldDebug` | `FRafWorldDebugViews`, which draws `raf.World.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugMegastructures` and `raf.World.DebugMegastructureGrid`, and the `raf.World.ChunkHash`, `raf.World.HashArea`, `raf.World.TestCaveCells`, `raf.World.Layers`, `raf.World.Verify`, `raf.World.Megastructures`, `raf.World.GoToMegastructure` and `raf.World.TestMegastructureState` console commands, which aren't in shipping builds. |
+| `RafWorldDebug` | `FRafWorldDebugViews`, which draws `raf.World.Debug`, `raf.World.DebugCaves`, `raf.World.DebugCaveGraph`, `raf.World.DebugOutposts` and `raf.World.DebugOutpostGrid`, and the `raf.World.ChunkHash`, `raf.World.HashArea`, `raf.World.TestCaveCells`, `raf.World.Layers`, `raf.World.Verify`, `raf.World.Outposts`, `raf.World.GoToOutpost` and `raf.World.TestOutpostState` console commands, which aren't in shipping builds. |
 
 ## How it works
 
@@ -50,9 +50,9 @@ These are the user's design decisions:
 | Where | What happens |
 |---|---|
 | Server | Picks the seed at play start: the saved world's seed when the world save loaded one (`URafSaveSubsystem::GetSavedSeed`), else `raf.World.Seed` if set, then the generator's **Fixed Seed**, then a random one. The world save records it. `Seed` replicates. The generator is always relevant, so every player gets the seed wherever they are, including late joiners. |
-| Every machine | Builds the terrain field from the seed. It generates visible terrain within **Generation Radius** of its own players, with far chunks past **Detail Radius** (see Far chunks). It also generates hidden, collision-only terrain within **Collision Radius** of every vehicle, because every machine simulates vehicle physics. It carves the megastructures' pockets into its terrain from the seed, as it does the caves. |
+| Every machine | Builds the terrain field from the seed. It generates visible terrain within **Generation Radius** of its own players, with far chunks past **Detail Radius** (see Far chunks). It also generates hidden, collision-only terrain within **Collision Radius** of every vehicle, because every machine simulates vehicle physics. It carves the outposts' pockets into its terrain from the seed, as it does the caves. |
 | Server | Also keeps hidden, collision-only terrain within **Collision Radius** of every other player, because it runs their movement. A player without a pawn who is spectating, as in `raf.Debug.Noclip`, counts at the view their client reports, so there's ground wherever they take a character back. |
-| Server | Spawns the megastructures the plan puts within **Megastructure Spawn Radius** of each player and vehicle, and keeps them for the rest of play (see `MegastructurePlan.md`). When a saved world loads, it spawns every megastructure the world had spawned, wherever they are, during the load. They replicate and are always relevant, so every client gets them with their state, late joiners too. |
+| Server | Spawns the outposts the plan puts within **Outpost Spawn Radius** of each player and vehicle, and keeps them for the rest of play (see `OutpostPlan.md`). When a saved world loads, it spawns every outpost the world had spawned, wherever they are, during the load. They replicate and are always relevant, so every client gets them with their state, late joiners too. |
 
 Both radii reach in every direction, up and down as far as across. A vehicle far above the seafloor has no terrain around it, and needs none.
 
@@ -67,7 +67,7 @@ The settings, Chunk Size and Cell Size must be the same on every machine. The ra
 
 ### Generation
 
-Generation runs by layers: the megastructure plan, then the cave sites, cells and graph. Each is built in pieces that depend only on the seed, the settings and earlier layers, and kept in a cache. The recipe (`FRafWorldRecipe`) is everything the terrain is generated from, and each machine logs its hash as `terrain recipe <hash>`. Hash baselines pin the terrain, so a change that should leave it as it was can show that it did. `Generation.md` has all of this, and the plan.
+Generation runs by layers: the outpost plan, then the cave sites, cells and graph. Each is built in pieces that depend only on the seed, the settings and earlier layers, and kept in a cache. The recipe (`FRafWorldRecipe`) is everything the terrain is generated from, and each machine logs its hash as `terrain recipe <hash>`. Hash baselines pin the terrain, so a change that should leave it as it was can show that it did. `Generation.md` has all of this, and the plan.
 
 ### Terrain shape
 
@@ -88,13 +88,13 @@ The terrain is a density field: positive inside rock, negative in water, and zer
   - **Walls (the user's call).** Sharp ridges roughen the cave walls, and only those: the seafloor keeps its hills and plains. Noise folded at zero has a crease there, which stands out of the wall as a ridge, and a second layer half as wide adds smaller crags. **Cave Wall Roughness** sets how far they stand out at most, as a share of the tunnel's radius: 0.3 by default, up to 6–14 m on `BP_WorldGenerator`'s tunnels. **Cave Wall Ridge Size** sets how wide the largest ones are, 24 m by default. Keep the ridge size a few times Cell Size, or the mesh is too coarse to show them.
   - **Depth.** Caves begin at **Cave Min Depth** below the ground and go down without end. Tunnels narrow to an end over **Cave End Length** where they reach Cave Min Depth, so at a Cave Min Depth of 0, tunnels that reach the ground open onto it as cave mouths.
   - **Off:** untick **Caves** to carve none.
-- **Megastructures** hollow their rooms' cells into halls, and carve a pocket around each room, a plain box measured in the world that keeps rock off it (see `MegastructurePlan.md`).
+- **Outposts** hollow their rooms' cells into halls, and carve a pocket around each room, a plain box measured in the world that keeps rock off it (see `OutpostPlan.md`).
 - **Rock** is wherever a point is below the ground and outside every cave and pocket. A smooth minimum rounds the edges where tunnels open onto the ground (**Cave Edge Rounding**).
 - **Sampling.** `RafTerrainMesher` samples the caves on a 2 m grid (4 m for far chunks) and blends between grid points. The grid is aligned to the world, so neighbouring chunks meet without cracks (`Generation.md`, Sampling the caves).
 
-### Megastructures
+### Outposts
 
-Landmarks in the caves, about one per 2 km. Each stands in a cave cell hollowed into a hall, in a pocket every machine carves from the seed. The server spawns it near players and vehicles, and the generator keeps its state for the world save. `MegastructurePlan.md` has all of this. The megastructures themselves, built from modules on a 4 m grid, are a system of their own (`Source/Raf/Megastructures/README.md`).
+Landmarks in the caves, about one per 2 km. Each stands in a cave cell hollowed into a hall, in a pocket every machine carves from the seed. The server spawns it near players and vehicles, and the generator keeps its state for the world save. `OutpostPlan.md` has all of this. The outposts themselves, built from modules on a 4 m grid, are a system of their own (`Source/Raf/Outposts/README.md`).
 
 ### Chunks
 
@@ -181,7 +181,7 @@ With a **Biome Library**, every chunk is painted with the surfaces of its biomes
    - `Lvl_ThirdPerson` keeps its daylight.
 7. **No Kill Z.** In World Settings > World (advanced), untick **Enable World Bounds Checks**. The caves go down without end, but by default a level destroys any actor below its Kill Z, about 10.5 km down (-1,048,575 cm), and pushes spectators back up. A vehicle lost that way would stay destroyed in the world save. With the checks off, nothing is destroyed for its height, and something that falls through missing terrain keeps falling instead. `Lvl_WorldGenTest` has them off, and so must any new level with a world generator; the other levels keep the engine's default.
 
-Tune the terrain in the generator's **Terrain** settings, and the radii and budgets under **World > Generation**. Change them between plays, not during play. Keep new tunables on the generator too, as `UPROPERTY`s, where `BP_WorldGenerator` and placed generators keep their values; the parts it runs get them from it. A new setting that shapes the terrain goes in `FRafTerrainSettings`, which the field is built from and the recipe's hash covers (see `Generation.md`). Megastructures spawn once **Megastructure Class** (under **World > Megastructures**) is set: it's None by default and in `BP_WorldGenerator` (see `MegastructurePlan.md`).
+Tune the terrain in the generator's **Terrain** settings, and the radii and budgets under **World > Generation**. Change them between plays, not during play. Keep new tunables on the generator too, as `UPROPERTY`s, where `BP_WorldGenerator` and placed generators keep their values; the parts it runs get them from it. A new setting that shapes the terrain goes in `FRafTerrainSettings`, which the field is built from and the recipe's hash covers (see `Generation.md`). Outposts spawn once **Outpost Class** (under **World > Outposts**) is set: it's None by default and in `BP_WorldGenerator` (see `OutpostPlan.md`).
 
 ## Testing
 
@@ -199,7 +199,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 - `LogPhysics` shows no `UBodySetup::GetCookInfo: Triangle data … invalid` warnings. Each came from a chunk that held only slivers, which now comes out empty (see Chunks), so `raf.World.ChunkHash` there reports 0 vertices on both machines.
 - `raf.World.Seed 12345` before starting PIE gives every new world that seed. PIE continues the map's saved world by default, which keeps its own seed, so to try a seed, untick Editor Preferences > General > Raf Save > Save In PIE or run `raf.Save.DeletePIEWorld` in the editor's console.
 
-`Generation.md` has the tests for the layers and the hash baselines, `MegastructurePlan.md` those for the plan, and `Source/Raf/Megastructures/README.md` those for megastructures.
+`Generation.md` has the tests for the layers and the hash baselines, `OutpostPlan.md` those for the plan, and `Source/Raf/Outposts/README.md` those for outposts.
 
 ## Not done yet
 
@@ -210,4 +210,4 @@ In PIE with Net Mode "Play As Listen Server" and 2 players, in `Lvl_WorldGenTest
 - **Scattered detail:** rocks, plants and ruins, for example with PCG runtime generation placing prebuilt Nanite meshes on the terrain.
 - **The realistic terrain material and water** that changes with depth: the biomes' next phases (`Biomes.md`).
 - **AI navigation on terrain:** chunks don't affect navigation.
-- `Generation.md` and `MegastructurePlan.md` have their own lists.
+- `Generation.md` and `OutpostPlan.md` have their own lists.

@@ -1,5 +1,5 @@
 #include "RafCaveSites.h"
-#include "RafMegastructurePlan.h"
+#include "RafOutpostPlan.h"
 #include "RafTerrainNoise.h"
 #include "RafVoronoiCell.h"
 #include "Misc/Crc.h"
@@ -158,8 +158,8 @@ FRafCaveSites::FSite FRafCaveSites::BuildSite(const FInt64Vector& Cell) const
 {
 	FSite Site = BuildRawSite(Cell);
 
-	// Megastructure halls. The plan only puts rooms in solid cells that keep their point, so other cells needn't ask it.
-	if (Megastructures && Site.bHasPoint && !Site.bHollow && Megastructures->IsRoomCell(Cell))
+	// Outpost halls. The plan only puts rooms in solid cells that keep their point, so other cells needn't ask it.
+	if (Outposts && Site.bHasPoint && !Site.bHollow && Outposts->IsRoomCell(Cell))
 	{
 		Site.bHollow = true;
 	}

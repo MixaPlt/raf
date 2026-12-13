@@ -64,7 +64,7 @@ Engine path: `FPhysScene_Chaos` sync → `MoveComponent` → `UPrimitiveComponen
 
 ### 6. Vehicles and attachments use the engine's default network settings
 
-[RafVehicle.cpp:26](Source/Raf/Vehicles/RafVehicle.cpp:26), [RafVehicleAttachment.cpp:6](Source/Raf/VehicleParts/RafVehicleAttachment.cpp:6): up to 100 Hz, and only within 150 m. Megastructures already set their own.
+[RafVehicle.cpp:26](Source/Raf/Vehicles/RafVehicle.cpp:26), [RafVehicleAttachment.cpp:6](Source/Raf/VehicleParts/RafVehicleAttachment.cpp:6): up to 100 Hz, and only within 150 m. Outposts already set their own.
 
 - Beyond 150 m a client destroys its copy of a vehicle (`UActorChannel::CleanUp`), while terrain shows out to 500 m.
 - Attachments rarely change, so they could update much less often.

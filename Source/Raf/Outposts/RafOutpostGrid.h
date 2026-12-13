@@ -2,11 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
-#include "RafMegastructureGrid.generated.h"
+#include "RafOutpostGrid.generated.h"
 
-class ARafMegastructureInsert;
+class ARafOutpostInsert;
 
-/** A face of a cell of the megastructure grid. A quarter turn takes PosX to PosY, NegX, NegY and back. */
+/** A face of a cell of the outpost grid. A quarter turn takes PosX to PosY, NegX, NegY and back. */
 UENUM(BlueprintType)
 enum class ERafGridFace : uint8
 {
@@ -19,12 +19,12 @@ enum class ERafGridFace : uint8
 };
 
 /**
- *  A kind of opening between megastructure modules, such as a wall hatch or a floor shaft. Make one data asset per kind
+ *  A kind of opening between outpost modules, such as a wall hatch or a floor shaft. Make one data asset per kind
  *  in Content/World/Megastructures/Sockets and model every module's opening of that kind to the same hole
  *  (README.md has the holes). Two sockets connect only when they have the same type.
  */
 UCLASS(BlueprintType)
-class URafMegastructureSocketType : public UDataAsset
+class URafOutpostSocketType : public UDataAsset
 {
 	GENERATED_BODY()
 
@@ -46,9 +46,9 @@ public:
 	bool AllowsFace(ERafGridFace Face) const;
 };
 
-/** A connection point of a megastructure module: an opening in its hull on one face of one of its cells */
+/** A connection point of an outpost module: an opening in its hull on one face of one of its cells */
 USTRUCT(BlueprintType)
-struct FRafMegastructureSocket
+struct FRafOutpostSocket
 {
 	GENERATED_BODY()
 
@@ -62,15 +62,15 @@ struct FRafMegastructureSocket
 
 	/** What kind of opening it is */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Socket")
-	TObjectPtr<URafMegastructureSocketType> Type;
+	TObjectPtr<URafOutpostSocketType> Type;
 
 	/** For a type with a side: the wall face the opening's ladder stands toward. Unused otherwise. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Socket")
 	ERafGridFace Side = ERafGridFace::PosX;
 };
 
-/** The grid megastructure modules stand on: 4 m cells, whole quarter turns of yaw, integers only (README.md) */
-namespace RafMegastructureGrid
+/** The grid outpost modules stand on: 4 m cells, whole quarter turns of yaw, integers only (README.md) */
+namespace RafOutpostGrid
 {
 	/** A cell's size along each axis, in cm. Modules are modelled to it. */
 	constexpr int32 CellSize = 400;
@@ -99,27 +99,27 @@ namespace RafMegastructureGrid
 	/** Returns the cell offset Cell after Turns quarter turns of yaw */
 	FIntVector TurnCell(const FIntVector& Cell, int32 Turns);
 
-	/** Returns where a module with its origin cell at Cell, turned Turns quarter turns, stands in its megastructure */
+	/** Returns where a module with its origin cell at Cell, turned Turns quarter turns, stands in its outpost */
 	FTransform MakeTransform(const FIntVector& Cell, int32 Turns);
 
-	/** Returns Socket in the megastructure's cells, for a module with its origin cell at Cell, turned Turns quarter turns */
-	FRafMegastructureSocket PlaceSocket(const FRafMegastructureSocket& Socket, const FIntVector& Cell, int32 Turns);
+	/** Returns Socket in the outpost's cells, for a module with its origin cell at Cell, turned Turns quarter turns */
+	FRafOutpostSocket PlaceSocket(const FRafOutpostSocket& Socket, const FIntVector& Cell, int32 Turns);
 
-	/** Returns whether two sockets in the megastructure's cells face each other across one face */
-	bool Meet(const FRafMegastructureSocket& A, const FRafMegastructureSocket& B);
+	/** Returns whether two sockets in the outpost's cells face each other across one face */
+	bool Meet(const FRafOutpostSocket& A, const FRafOutpostSocket& B);
 
-	/** Returns the center of a cell in its megastructure */
+	/** Returns the center of a cell in its outpost */
 	FVector GetCellCenter(const FIntVector& Cell);
 
-	/** Returns the center of a cell's face in its megastructure, where an insert on that face stands */
+	/** Returns the center of a cell's face in its outpost, where an insert on that face stands */
 	FVector GetFaceCenter(const FIntVector& Cell, ERafGridFace Face);
 
 	/** Returns where an insert on a cell's face stands: X across a wall face, away from the cell, or toward Side on a floor or ceiling */
 	FTransform MakeFaceTransform(const FIntVector& Cell, ERafGridFace Face, ERafGridFace Side);
 
 	/**
-	 *  Returns whether two sockets in the megastructure's cells connect: they meet, with the same type and, if it has
+	 *  Returns whether two sockets in the outpost's cells connect: they meet, with the same type and, if it has
 	 *  one, the same side, or Insert, the insert on their face if any, is an adapter for their two types
 	 */
-	bool Connect(const FRafMegastructureSocket& A, const FRafMegastructureSocket& B, const ARafMegastructureInsert* Insert = nullptr);
+	bool Connect(const FRafOutpostSocket& A, const FRafOutpostSocket& B, const ARafOutpostInsert* Insert = nullptr);
 }
