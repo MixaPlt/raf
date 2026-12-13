@@ -74,7 +74,7 @@ A socket is an opening in the hull on one face of one of the module's cells: a *
 
   Every socket of a type has exactly that hole, so matching sockets meet without gaps. Each module's air reaches a little past the face at each socket, so neighbours' air overlaps through the hole (`Source/Raf/Water/README.md`).
 - **Shafts have a side:** the edge their ladder stands at, one of the four wall faces, turned with the module.
-  - The module below, with the `Up` socket, has the ladder: at the hole's Side edge, 45 cm from its center, from its floor to the cell's top. Its Raf Ladder's X points away from Side, and its **Height** is 400, the floor above. A climber hangs its capsule's radius plus 3 cm off the ladder, so `BP_ThirdPersonCharacter`'s 70 cm capsule climbs 8 cm clear of the rim on the ladder's side (tested 2026-12-06). The ladder's prompt reaches 140 cm, so players must be able to stand that close.
+  - The module below, with the `Up` socket, has the ladder: at the hole's Side edge, 45 cm from its center, from its floor to the cell's top. Its Raf Ladder's X points away from Side, and its **Height** is 400, the floor above. A climber hangs its capsule's radius plus 3 cm off the ladder, so `BP_Character`'s 70 cm capsule climbs 8 cm clear of the rim on the ladder's side (tested 2026-12-06). The ladder's prompt reaches 140 cm, so players must be able to stand that close.
   - The module above, with the `Down` socket, has the landing and no ladder: its floor stays clear out to 1.1 m from the hole's center on the Side side, where climbers step off.
 - **Square openings** keep the wall solid beside the hole, out to the cell's edge and up to the hole's top: door leaves slide into it with no modelled pocket (the user's call, 2026-12-07).
 
