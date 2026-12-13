@@ -27,7 +27,7 @@ public:
 
 protected:
 
-	/** Movable root, at the part's place on the grid, that its components attach to */
+	/** Static root, at the part's place on the grid, that its components attach to */
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<USceneComponent> Root;
 };

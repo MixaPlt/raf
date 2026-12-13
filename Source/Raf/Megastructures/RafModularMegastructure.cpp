@@ -319,7 +319,9 @@ void ARafModularMegastructure::SpawnPart(UClass* Class, FName MountName, const F
 
 	// A mount of its own, since the megastructure's saved state names a part's after its mount. It replicates, so clients
 	// have it to attach the part to. It stays at the root, so the part's place relative to it is its place on the grid.
+	// Static, as the part's root is; its mobility replicates with it.
 	USceneComponent* const Mount = NewObject<USceneComponent>(this, MountName);
+	Mount->SetMobility(EComponentMobility::Static);
 	Mount->SetupAttachment(Root);
 	Mount->SetIsReplicated(true);
 	Mount->RegisterComponent();
