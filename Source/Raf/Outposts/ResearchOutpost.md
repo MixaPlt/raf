@@ -1,6 +1,6 @@
 # The research outpost
 
-Hand-modelled modules and a door made to the grid (`README.md`). The two modules are in `Content/World/Megastructures/ResearchOutpost/`, with their sources in `SourceArt/World/ResearchOutpost_AirlockExit/` and `ResearchOutpost_Intersection/`, and both are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
+Hand-modelled modules and a door made to the grid (`README.md`), and a cryochamber. The two modules are in `Content/World/Megastructures/ResearchOutpost/`, with their sources in `SourceArt/World/ResearchOutpost_AirlockExit/` and `ResearchOutpost_Intersection/`, and both are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
 
 ## The airlock exit
 
@@ -23,3 +23,10 @@ Hand-modelled modules and a door made to the grid (`README.md`). The two modules
 - **Meshes:** the frame (`SM_Laboratory_SmallDoor_Frame`, 152 × 213 cm, with a way through 108 cm wide and 200 cm high), the leaf (`_Leaf`) and the surround (`_Surround`), a wall panel that fills the rest of the 2.4 × 2.4 m opening. All three are 20 cm deep or less, centered on the face, with their pivots on the floor, so they sit 100 cm under the root. They are low-poly shells baked by `bake_laboratory_small_door.py`, each with its own textures on an instance of `M_Laboratory_SmallDoor`; the porthole's glass is the research sub's.
 - **Door:** it starts closed. Interact on any of the three ("open door", "close door") flips `DoorToggle`, and `DoorMover` slides the leaf 108 cm away from its handle, through the surround into the wall, on every machine. It stays open until someone closes it.
 - **Collision:** boxes for the pillars, the lintel, the surround and the leaf. The threshold, 1.5 cm high, has none.
+
+## The cryochamber
+
+`SM_ResearchOutpost_Cryochamber` and its lid, `SM_ResearchOutpost_Cryochamber_Lid` (`Content/World/Megastructures/ResearchOutpost/`, source in `SourceArt/World/ResearchOutpost_Cryochamber/`): a walk-in chamber 2.3 m tall behind a glass lid, only meshes so far (the user's calls, 2026-12-13).
+- **Meshes:** 11,329 triangles in all, under the user's budget of 12k. `build_cryochamber.py` builds the high-poly, and its low mode the bake's low-poly, which `bake_cryochamber.py` bakes before the export. Both meshes share `T_ResearchOutpost_Cryochamber_BC` (glow in alpha), `_N` and `_ORM` on `MI_ResearchOutpost_Cryochamber`, an instance of the small door's `M_Laboratory_SmallDoor`, without wear. The lid's window and the canister's glass are see-through: `MI_ResearchOutpost_Cryochamber_Glass`, the research sub's glass. The body has two LODs for distance.
+- **Lid:** its own mesh, with its pivot on the hinge line at its -Y edge, where it swings out. Nothing opens it yet.
+- **Collision:** hulls round the floor, walls, roof, header and canister leave the room behind the lid free (78 cm wide, 1.83 m high); the lid's is a box.
