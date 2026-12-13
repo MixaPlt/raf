@@ -56,7 +56,7 @@ protected:
 	/** On the server, gives it back to the world save */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** Movable root, at the middle of the pocket's floor, that the structure's components attach to */
+	/** Static root, at the middle of the pocket's floor, that the structure's components attach to */
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<USceneComponent> Root;
 

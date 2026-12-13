@@ -13,8 +13,8 @@ ARafMegastructurePart::ARafMegastructurePart()
 	SetNetUpdateFrequency(1.0f);
 	NetDormancy = DORM_DormantAll;
 
-	// Movable, like the megastructure's root it attaches under
+	// Static, like the mount it attaches to: a part never moves, and Static components attach only under Static ones
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	Root->SetMobility(EComponentMobility::Movable);
+	Root->SetMobility(EComponentMobility::Static);
 	SetRootComponent(Root);
 }

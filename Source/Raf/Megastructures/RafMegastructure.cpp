@@ -17,9 +17,9 @@ ARafMegastructure::ARafMegastructure()
 	// does. Not dormant from the start: a placed one's mounts are made at play.
 	NetDormancy = DORM_DormantAll;
 
-	// Movable, like everything attached to it, so a subclass may move its parts during play
+	// Static, since a megastructure never moves. What moves in it, such as a door's leaf, is Movable under a Static parent.
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	Root->SetMobility(EComponentMobility::Movable);
+	Root->SetMobility(EComponentMobility::Static);
 	SetRootComponent(Root);
 }
 
