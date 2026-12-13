@@ -4,7 +4,7 @@
 #include "RafCaveCells.h"
 #include "RafCaveGraph.h"
 #include "RafCaveSites.h"
-#include "RafMegastructurePlan.h"
+#include "RafOutpostPlan.h"
 #include "RafTerrainSettings.h"
 #include "Templates/Function.h"
 #include <atomic>
@@ -18,8 +18,8 @@ enum class ERafCaveTerm : uint8
 	Tunnel,
 	/** A hollow cell */
 	Hall,
-	/** A megastructure's pocket */
-	Megastructure
+	/** An outpost's pocket */
+	Outpost
 };
 
 /**
@@ -31,7 +31,7 @@ enum class ERafCaveTerm : uint8
  *
  *  The cell points come from the cave sites layer (FRafCaveSites), which this holds, with the layers built from them:
  *  the sites' exact cells (FRafCaveCells) and the graph of their edges (FRafCaveGraph), which the distance is measured
- *  from. It also holds the megastructure plan (FRafMegastructurePlan), which picks cells for rooms. The sites hollow
+ *  from. It also holds the outpost plan (FRafOutpostPlan), which picks cells for rooms. The sites hollow
  *  each room's cell, so the room floats in a hall, and this carves each room's pocket too, which keeps rock off the
  *  room. A box of lookups gathers what it can need from the graph and the plan once (GatherGraph), and a smaller box
  *  inside it takes its share of that without the layers' caches (FilterGraph).
@@ -82,8 +82,8 @@ public:
 		/** The points of the sites' face neighbours of the other kind, each face being the plane halfway to one */
 		TArray<FVector> Faces;
 
-		/** The megastructures' pockets, in the world, that can come nearer a point in the box than the caves can */
-		TArray<FRafMegastructurePlan::FPocket> Pockets;
+		/** The outposts' pockets, in the world, that can come nearer a point in the box than the caves can */
+		TArray<FRafOutpostPlan::FPocket> Pockets;
 
 		/** The box they were gathered for */
 		FVector Min = FVector::ZeroVector;
@@ -107,7 +107,7 @@ public:
 
 	/**
 	 *  Sets up the caves of InSettings, already corrected by the recipe, from BaseSeed, which the field derives from the
-	 *  world seed. GroundHeight gives the ground's height at an X and Y, for the megastructure plan; it's called only
+	 *  world seed. GroundHeight gives the ground's height at an X and Y, for the outpost plan; it's called only
 	 *  once regions are built, never here.
 	 */
 	FRafTerrainCaves(const FRafTerrainSettings& InSettings, uint64 BaseSeed, TFunction<double(double, double)> GroundHeight);
@@ -132,7 +132,7 @@ public:
 	 *  GroundHeight must be the ground's height at Position's X and Y, and Graph must come from GatherGraph or
 	 *  FilterGraph for a box that holds Position. It measures to the nearest edge as a capsule, up to TunnelCap beyond
 	 *  the walls, and to the nearest site's faces with its true face neighbours of the other kind, with the band,
-	 *  width, ridges, roof and mouths on top, and the megastructures' pockets, measured in the world, unbent. Chunks
+	 *  width, ridges, roof and mouths on top, and the outposts' pockets, measured in the world, unbent. Chunks
 	 *  sample it on a grid (see FRafTerrainField::CaveGridStep). OutTerm, when given, says which part of the caves the
 	 *  distance came from.
 	 */
@@ -150,8 +150,8 @@ public:
 	/** Returns the cave sites layer the cell points come from */
 	const FRafCaveSites& GetSites() const { return Sites; }
 
-	/** Returns the megastructure plan layer: which cells hold rooms */
-	const FRafMegastructurePlan& GetMegastructures() const { return Megastructures; }
+	/** Returns the outpost plan layer: which cells hold rooms */
+	const FRafOutpostPlan& GetOutposts() const { return Outposts; }
 
 	/** Returns the cave cells layer, the sites' exact Voronoi cells */
 	const FRafCaveCells& GetCells() const { return CaveCells; }
@@ -193,8 +193,8 @@ private:
 	/** The cell points: one per lattice cell, kept or given way, and hollow or not, a room's cell included */
 	FRafCaveSites Sites;
 
-	/** The megastructure plan, which reads Sites' raw stages and the bend, so declared after Sites, and which Sites' last stage reads */
-	FRafMegastructurePlan Megastructures;
+	/** The outpost plan, which reads Sites' raw stages and the bend, so declared after Sites, and which Sites' last stage reads */
+	FRafOutpostPlan Outposts;
 
 	/** The sites' exact cells, built from Sites, so declared after it */
 	FRafCaveCells CaveCells;

@@ -129,7 +129,7 @@ public:
 	FString GetPlayerKey(const AController* Player) const;
 
 	/**
-	 *  Writes the state of an actor whose state another object saves, such as a megastructure, which the world generator
+	 *  Writes the state of an actor whose state another object saves, such as an outpost, which the world generator
 	 *  saves by region: Actor's own SaveGame fields into OutFields, and the SaveGame fields of its components and of the
 	 *  actors attached to it into OutObjects, by key, as a record does (see FRafSavedObject), apart from its transform.
 	 *  Unlike a record, it takes in attached actors that have a Raf Save of their own, such as a container: register
@@ -151,12 +151,12 @@ public:
 
 	/**
 	 *  Broadcast on the server right before the world save gathers its records, so an object that keeps other objects'
-	 *  state in its own SaveGame fields can bring it up to date: the world generator, its megastructures' states
+	 *  state in its own SaveGame fields can bring it up to date: the world generator, its outposts' states
 	 */
 	FRafGatheringWorldSignature OnGatheringWorld;
 
 	/**
-	 *  Server: marks Actor as one whose state another object saves through WriteActorState, such as a megastructure.
+	 *  Server: marks Actor as one whose state another object saves through WriteActorState, such as an outpost.
 	 *  The save then keeps no record of it, or of any actor attached to it, even one with its own Raf Save, since their
 	 *  state is in the other object's. Until UnregisterSavedByOther, or the actor goes.
 	 */

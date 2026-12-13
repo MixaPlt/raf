@@ -5,7 +5,7 @@
 
 /**
  *  Tunables for the generated terrain: hills and mountains for the ground, the caves carved through it, and the
- *  megastructures in the caves.
+ *  outposts in the caves.
  *  ARafWorldGenerator holds one. Every machine builds the terrain from these settings and the replicated seed,
  *  so they must be the same on every machine: set them in the generator's Blueprint or in the level, never
  *  per machine or during play.
@@ -140,24 +140,24 @@ struct FRafTerrainSettings
 	float CaveEdgeRounding = 200.0f;
 
 	/**
-	 *  Whether the caves hold megastructures, each floating at the point of a cave cell that is hollowed around it, so the
+	 *  Whether the caves hold outposts, each floating at the point of a cave cell that is hollowed around it, so the
 	 *  tunnels along the cell's edges lead into its hall. Needs Caves.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures")
-	bool bMegastructures = true;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Outposts")
+	bool bOutposts = true;
 
 	/**
-	 *  Size of the regions the caves are divided into for megastructures, each holding at most one, so roughly how far
+	 *  Size of the regions the caves are divided into for outposts, each holding at most one, so roughly how far
 	 *  apart they are. A region is a whole number of cave cells, the nearest to this along each axis, so each cell
 	 *  belongs to one region. A room closer than half a region to a neighbouring region's room gives way when that
 	 *  room ranks higher.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(Units="cm", ClampMin="10000", ClampMax="10000000"))
-	float MegastructureSpacing = 200000.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Outposts", meta=(Units="cm", ClampMin="10000", ClampMax="10000000"))
+	float OutpostSpacing = 200000.0f;
 
-	/** Share of the regions that try to hold a megastructure. A region also goes without one when no cell it tries has room for it. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(ClampMin="0", ClampMax="1"))
-	float MegastructureChance = 1.0f;
+	/** Share of the regions that try to hold an outpost. A region also goes without one when no cell it tries has room for it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Outposts", meta=(ClampMin="0", ClampMax="1"))
+	float OutpostChance = 1.0f;
 
 	/**
 	 *  Size of the pocket kept clear of rock around a room, along the room's length (X), width (Y) and height: a box with
@@ -166,6 +166,6 @@ struct FRafTerrainSettings
 	 *  the room on every side and above it. A cell takes a room only where this pocket, stretched by the bend, keeps clear
 	 *  of the widest tunnels along the cell's edges.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Megastructures", meta=(Units="cm", ClampMin="100"))
-	FVector MegastructurePocketSize = FVector(2100.0, 1500.0, 900.0);
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Outposts", meta=(Units="cm", ClampMin="100"))
+	FVector OutpostPocketSize = FVector(2100.0, 1500.0, 900.0);
 };

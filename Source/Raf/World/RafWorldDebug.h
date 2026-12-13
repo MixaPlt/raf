@@ -7,7 +7,7 @@ class FRafTerrainField;
 
 /**
  *  The world generator's debug views, raf.World.Debug, raf.World.DebugCaves, raf.World.DebugCaveGraph,
- *  raf.World.DebugMegastructures and raf.World.DebugMegastructureGrid, and what they keep between frames.
+ *  raf.World.DebugOutposts and raf.World.DebugOutpostGrid, and what they keep between frames.
  *  ARafWorldGenerator holds one and draws it every frame; each view draws only while its console variable is on.
  */
 class FRafWorldDebugViews
@@ -28,11 +28,11 @@ private:
 	/** Draws the cave graph around the local player, for raf.World.DebugCaveGraph, where the caves look it up (Mode 1) or bent back into the world (Mode 2) */
 	void DrawCaveGraph(const ARafWorldGenerator& Generator, int32 Mode);
 
-	/** Draws the pockets the megastructure plan carves around the local player, for raf.World.DebugMegastructures */
-	void DrawMegastructures(const ARafWorldGenerator& Generator);
+	/** Draws the pockets the outpost plan carves around the local player, for raf.World.DebugOutposts */
+	void DrawOutposts(const ARafWorldGenerator& Generator);
 
-	/** Draws the megastructure modules this machine has on their grid, with their sockets, for raf.World.DebugMegastructureGrid */
-	void DrawMegastructureGrid(const ARafWorldGenerator& Generator) const;
+	/** Draws the outpost modules this machine has on their grid, with their sockets, for raf.World.DebugOutpostGrid */
+	void DrawOutpostGrid(const ARafWorldGenerator& Generator) const;
 
 	/** Points inside the caves for raf.World.DebugCaves, found around CaveCenter in CaveField */
 	TArray<FVector> CavePoints;
@@ -64,8 +64,8 @@ private:
 	bool bGraphRefused = false;
 	TWeakPtr<const FRafTerrainField> GraphField;
 
-	/** A planned room's pocket raf.World.DebugMegastructures draws */
-	struct FMegastructureBox
+	/** A planned room's pocket raf.World.DebugOutposts draws */
+	struct FOutpostBox
 	{
 		FIntVector Region = FIntVector::ZeroValue;
 		FVector Center = FVector::ZeroVector;
@@ -73,10 +73,10 @@ private:
 		bool bGaveWay = false;
 	};
 
-	/** What raf.World.DebugMegastructures draws, found around MegastructureCenter in MegastructureField */
-	TArray<FMegastructureBox> MegastructureBoxes;
-	FVector MegastructureCenter = FVector::ZeroVector;
+	/** What raf.World.DebugOutposts draws, found around OutpostCenter in OutpostField */
+	TArray<FOutpostBox> OutpostBoxes;
+	FVector OutpostCenter = FVector::ZeroVector;
 	/** Whether the regions were too small for the view to read its whole radius of them */
-	bool bMegastructuresRefused = false;
-	TWeakPtr<const FRafTerrainField> MegastructureField;
+	bool bOutpostsRefused = false;
+	TWeakPtr<const FRafTerrainField> OutpostField;
 };

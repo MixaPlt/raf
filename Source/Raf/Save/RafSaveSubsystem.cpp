@@ -1060,7 +1060,7 @@ void URafSaveSubsystem::GatherWorld()
 	{
 		const URafSaveComponent* const Component = Weak.Get();
 		AActor* const Owner = Component ? Component->GetOwner() : nullptr;
-		// an actor another object saves, such as a megastructure and what's attached to it, has no record of its own
+		// an actor another object saves, such as an outpost and what's attached to it, has no record of its own
 		if (!IsValid(Owner) || Owner->IsActorBeingDestroyed() || IsPlayerPawn(*Owner) || IsSavedByOther(*Owner))
 		{
 			continue;

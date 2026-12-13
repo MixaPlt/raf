@@ -37,7 +37,7 @@ struct FRafToggleMoverPart
  *  Moves parts of its actor, such as a door or a door's leaves, between closed and open places, following a Raf Toggle
  *  Interactable. Every machine moves its own copy from the toggle's replicated state, so nothing in it replicates or
  *  is saved. It jumps to the state at BeginPlay and after a load, and eases between the two over MoveTime when the
- *  state changes. It ticks only while moving, so it works on actors that can't tick, such as megastructure modules.
+ *  state changes. It ticks only while moving, so it works on actors that can't tick, such as outpost modules.
  */
 UCLASS(ClassGroup=(Raf), meta=(BlueprintSpawnableComponent))
 class URafToggleMoverComponent : public UActorComponent

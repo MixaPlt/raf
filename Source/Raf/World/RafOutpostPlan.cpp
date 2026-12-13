@@ -1,4 +1,4 @@
-#include "RafMegastructurePlan.h"
+#include "RafOutpostPlan.h"
 #include "RafCaveSites.h"
 #include "RafTerrainCaves.h"
 #include "RafTerrainNoise.h"
@@ -6,7 +6,7 @@
 #include "Misc/Crc.h"
 #include <atomic>
 
-namespace RafMegastructuresPrivate
+namespace RafOutpostsPrivate
 {
 	/**
 	 *  Steepest slope of Perlin3D, per noise unit: the largest a search over every gradient choice found is 3.75, at a
@@ -52,29 +52,29 @@ namespace RafMegastructuresPrivate
 	}
 }
 
-FTransform FRafMegastructurePlan::FRoom::GetTransform() const
+FTransform FRafOutpostPlan::FRoom::GetTransform() const
 {
 	return FTransform(FRotator(0.0, 90.0 * QuarterTurns, 0.0), GetFloor());
 }
 
-FRafMegastructurePlan::FRafMegastructurePlan(const FRafTerrainSettings& InSettings, const FRafCaveSites& InSites, const FRafTerrainCaves& InCaves, TFunction<double(double, double)> InGroundHeight, uint64 InSeed)
+FRafOutpostPlan::FRafOutpostPlan(const FRafTerrainSettings& InSettings, const FRafCaveSites& InSites, const FRafTerrainCaves& InCaves, TFunction<double(double, double)> InGroundHeight, uint64 InSeed)
 	: Sites(InSites)
 	, Caves(InCaves)
 	, GroundHeight(MoveTemp(InGroundHeight))
 	, Regions(MaxBytes)
 {
-	using namespace RafMegastructuresPrivate;
+	using namespace RafOutpostsPrivate;
 	using namespace RafTerrainNoise;
 
-	bEnabled = InSettings.bCaves && InSettings.bMegastructures;
-	Chance = InSettings.MegastructureChance;
-	PocketHalfSize = InSettings.MegastructurePocketSize * 0.5;
+	bEnabled = InSettings.bCaves && InSettings.bOutposts;
+	Chance = InSettings.OutpostChance;
+	PocketHalfSize = InSettings.OutpostPocketSize * 0.5;
 	CellSize = InSettings.CaveCellSize;
 	CellHeight = InSettings.CaveCellHeight;
 
 	// whole cells, the nearest to the spacing, so every cell belongs to exactly one region
-	const int32 AcrossCells = FMath::Max(1, FMath::RoundToInt32(InSettings.MegastructureSpacing / CellSize));
-	const int32 UpCells = FMath::Max(1, FMath::RoundToInt32(InSettings.MegastructureSpacing / CellHeight));
+	const int32 AcrossCells = FMath::Max(1, FMath::RoundToInt32(InSettings.OutpostSpacing / CellSize));
+	const int32 UpCells = FMath::Max(1, FMath::RoundToInt32(InSettings.OutpostSpacing / CellHeight));
 	RegionCells = FIntVector(AcrossCells, AcrossCells, UpCells);
 	MinRoomDistance = 0.5 * FMath::Min(AcrossCells * CellSize, UpCells * CellHeight);
 
@@ -105,7 +105,7 @@ FRafMegastructurePlan::FRafMegastructurePlan(const FRafTerrainSettings& InSettin
 		static std::atomic<bool> bReported{ false };
 		if (!bReported.exchange(true))
 		{
-			UE_LOG(LogRaf, Warning, TEXT("Megastructures are on, but no cave cell can take a room: a room needs its cell's point %.0f m from the cell's nearest face, and cave cells %.0f x %.0f m leave at most %.0f m. Make the cave cells bigger, or Megastructure Pocket Size smaller. Later terrain fields don't report this again."),
+			UE_LOG(LogRaf, Warning, TEXT("Outposts are on, but no cave cell can take a room: a room needs its cell's point %.0f m from the cell's nearest face, and cave cells %.0f x %.0f m leave at most %.0f m. Make the cave cells bigger, or Outpost Pocket Size smaller. Later terrain fields don't report this again."),
 				RoomClearance / 100.0, CellSize / 100.0, CellHeight / 100.0, MostClearance / 100.0);
 		}
 	}
@@ -116,14 +116,14 @@ FRafMegastructurePlan::FRafMegastructurePlan(const FRafTerrainSettings& InSettin
 	PrioritySeed = Mix(InSeed + 3);
 }
 
-TSharedRef<const FRafMegastructurePlan::FRegion> FRafMegastructurePlan::GetRegion(const FIntVector& Key) const
+TSharedRef<const FRafOutpostPlan::FRegion> FRafOutpostPlan::GetRegion(const FIntVector& Key) const
 {
 	return Regions.Get(Key, [this, &Key]() { return BuildRegion(Key); });
 }
 
-bool FRafMegastructurePlan::IsRoomCell(const FInt64Vector& Cell) const
+bool FRafOutpostPlan::IsRoomCell(const FInt64Vector& Cell) const
 {
-	using namespace RafMegastructuresPrivate;
+	using namespace RafOutpostsPrivate;
 
 	if (!bEnabled)
 	{
@@ -142,7 +142,7 @@ bool FRafMegastructurePlan::IsRoomCell(const FInt64Vector& Cell) const
 	return Region->HasRoom() && Region->Room.Cell == Cell;
 }
 
-bool FRafMegastructurePlan::GetRoomsNear(const FVector& Position, double Radius, TArray<TSharedRef<const FRegion>>& OutRegions, bool bWithGivenWay) const
+bool FRafOutpostPlan::GetRoomsNear(const FVector& Position, double Radius, TArray<TSharedRef<const FRegion>>& OutRegions, bool bWithGivenWay) const
 {
 	OutRegions.Reset();
 	if (!bEnabled)
@@ -173,7 +173,7 @@ bool FRafMegastructurePlan::GetRoomsNear(const FVector& Position, double Radius,
 	return true;
 }
 
-bool FRafMegastructurePlan::GatherPockets(const FBox& Box, TArray<FPocket>& OutPockets) const
+bool FRafOutpostPlan::GatherPockets(const FBox& Box, TArray<FPocket>& OutPockets) const
 {
 	if (!bEnabled)
 	{
@@ -210,7 +210,7 @@ bool FRafMegastructurePlan::GatherPockets(const FBox& Box, TArray<FPocket>& OutP
 	return true;
 }
 
-double FRafMegastructurePlan::GetPocketDistance(const FVector& Position, const FPocket& Pocket)
+double FRafOutpostPlan::GetPocketDistance(const FVector& Position, const FPocket& Pocket)
 {
 	// a box's signed distance: only sqrt, which rounds the same everywhere, so every machine gets the same bits
 	const FVector Beyond = (Position - Pocket.Center).GetAbs() - Pocket.HalfSize;
@@ -219,7 +219,7 @@ double FRafMegastructurePlan::GetPocketDistance(const FVector& Position, const F
 	return Outside + Inside;
 }
 
-int32 FRafMegastructurePlan::Verify(TArray<FString>& OutMismatches) const
+int32 FRafOutpostPlan::Verify(TArray<FString>& OutMismatches) const
 {
 	const TArray<TPair<FIntVector, TSharedRef<const FRegion>>> Kept = Regions.GetAll();
 	for (const TPair<FIntVector, TSharedRef<const FRegion>>& Pair : Kept)
@@ -232,7 +232,7 @@ int32 FRafMegastructurePlan::Verify(TArray<FString>& OutMismatches) const
 	return Kept.Num();
 }
 
-FString FRafMegastructurePlan::GetDetails() const
+FString FRafOutpostPlan::GetDetails() const
 {
 	const TArray<TPair<FIntVector, TSharedRef<const FRegion>>> Kept = Regions.GetAll();
 	int32 RoomCount = 0;
@@ -247,9 +247,9 @@ FString FRafMegastructurePlan::GetDetails() const
 		Kept.Num(), RoomCount, GaveWayCount, RoomClearance / 100.0, Roof / 100.0);
 }
 
-TSharedRef<const FRafMegastructurePlan::FRegion> FRafMegastructurePlan::BuildRegion(const FIntVector& Key) const
+TSharedRef<const FRafOutpostPlan::FRegion> FRafOutpostPlan::BuildRegion(const FIntVector& Key) const
 {
-	using namespace RafMegastructuresPrivate;
+	using namespace RafOutpostsPrivate;
 
 	const TSharedRef<FRegion> Region = MakeShared<FRegion>();
 	Region->Key = Key;
@@ -287,9 +287,9 @@ TSharedRef<const FRafMegastructurePlan::FRegion> FRafMegastructurePlan::BuildReg
 	return Region;
 }
 
-bool FRafMegastructurePlan::PlaceRoom(const FIntVector& Key, FRoom& OutRoom) const
+bool FRafOutpostPlan::PlaceRoom(const FIntVector& Key, FRoom& OutRoom) const
 {
-	using namespace RafMegastructuresPrivate;
+	using namespace RafOutpostsPrivate;
 	using namespace RafTerrainNoise;
 
 	if (!bEnabled || ToUnit(HashPoint(ChanceSeed, Key.X, Key.Y, Key.Z)) >= Chance)
@@ -383,9 +383,9 @@ bool FRafMegastructurePlan::PlaceRoom(const FIntVector& Key, FRoom& OutRoom) con
 	return false;
 }
 
-bool FRafMegastructurePlan::GetRegionRange(const FBox& Box, FIntVector& OutFirst, FIntVector& OutLast) const
+bool FRafOutpostPlan::GetRegionRange(const FBox& Box, FIntVector& OutFirst, FIntVector& OutLast) const
 {
-	using namespace RafMegastructuresPrivate;
+	using namespace RafOutpostsPrivate;
 
 	// A room's cell point lies inside its cell, the pocket's center within the bend of that point, and the pocket within
 	// its half size, whichever way it's turned, of the center
@@ -414,7 +414,7 @@ bool FRafMegastructurePlan::GetRegionRange(const FBox& Box, FIntVector& OutFirst
 	return true;
 }
 
-uint32 FRafMegastructurePlan::HashRegion(const FRegion& Region)
+uint32 FRafOutpostPlan::HashRegion(const FRegion& Region)
 {
 	uint32 Hash = FCrc::MemCrc32(&Region.Key, sizeof(Region.Key));
 	const uint8 Flags[2] = { static_cast<uint8>(Region.bPlaced), static_cast<uint8>(Region.bGaveWay) };
@@ -432,7 +432,7 @@ uint32 FRafMegastructurePlan::HashRegion(const FRegion& Region)
 	return Hash;
 }
 
-bool FRafMegastructurePlan::IsSame(const FRegion& A, const FRegion& B)
+bool FRafOutpostPlan::IsSame(const FRegion& A, const FRegion& B)
 {
 	if (A.Hash != B.Hash || A.Key != B.Key || A.bPlaced != B.bPlaced || A.bGaveWay != B.bGaveWay)
 	{

@@ -35,7 +35,7 @@ Elsewhere, in `Source/Raf` unless the path starts elsewhere:
 | `RafCharacter` | The swimming controls: `CrouchAction`, `DoSwimVertical`, `DoMove` along the camera, and Braking Deceleration Swimming. |
 | `World/RafWorldGenerator.cpp` | Marks the world underwater while it plays. |
 | `Vehicles/RafTestVehicle` | An `AirVolume` with an `AirVolumeBox` under it. |
-| `Megastructures/RafMegastructureModule` | The base of megastructure modules, whose Blueprints each carry an air volume (`BP_ResearchOutpost_AirlockExit`). |
+| `Outposts/RafOutpostModule` | The base of outpost modules, whose Blueprints each carry an air volume (`BP_ResearchOutpost_AirlockExit`). |
 | `Save/RafSaveSubsystem.cpp` | `ApplyPlayer` doesn't hold or re-base a player restored in water. |
 
 Assets:
@@ -59,7 +59,7 @@ Assets:
 
 There's no sea surface, so the biomes' sea level (`Source/Raf/World/Biomes.md`) doesn't matter here: above it is water too.
 
-**Why air is the thing that's declared.** The world has no top, no bottom and no surface, so water is the default and needs no shape. Air exists only in built spaces. Those are already authored objects that move, replicate and save: vehicles and megastructures. Putting the knowledge on them means it travels with them for free.
+**Why air is the thing that's declared.** The world has no top, no bottom and no surface, so water is the default and needs no shape. Air exists only in built spaces. Those are already authored objects that move, replicate and save: vehicles and outposts. Putting the knowledge on them means it travels with them for free.
 
 **The second question.** `URafWaterSubsystem::FindAirVolumeAt(Point)` returns the air volume a point is inside, or nothing. This is what makes air volumes useful beyond swimming. A volume has identity, an owner (`ARafVehicle::FindVehicleOf(Volume)` gives the vehicle) and, later, state such as a water level or air quality. It follows the user's call that `IsInWater` only answers yes or no: anything more is a function of its own.
 
@@ -203,7 +203,7 @@ Give each submarine segment and each room an air volume:
 
 In a level with a world generator, a segment or room without one is full of water.
 
-A megastructure module (`Source/Raf/Megastructures/README.md`) carries its own air volume, under its root. Its shapes reach its connection holes, so the air of two joined modules touches.
+An outpost module (`Source/Raf/Outposts/README.md`) carries its own air volume, under its root. Its shapes reach its connection holes, so the air of two joined modules touches.
 
 Flooding will rely on these rules, so they hold from the first volume:
 1. **One air volume per space that doors can close off:** each submarine segment and each room, not one for a whole submarine. A volume will have one water level.
@@ -221,7 +221,7 @@ Flooding isn't built. It can be added later by filling in places that already ex
 
 | Flooding will need | Where it goes | What's already there |
 |---|---|---|
-| A water level per segment | A replicated, `SaveGame` property on `URafAirVolumeComponent` (0 to 1), with a RepNotify the host also runs, and `OnRafLoaded` doing the same after a load. The component turns replication on by default then. | One volume per closable space. The volume's identity. Its save path: vehicles save their components' fields through `Save`, and megastructures by region, both under the component's name. |
+| A water level per segment | A replicated, `SaveGame` property on `URafAirVolumeComponent` (0 to 1), with a RepNotify the host also runs, and `OnRafLoaded` doing the same after a load. The component turns replication on by default then. | One volume per closable space. The volume's identity. Its save path: vehicles save their components' fields through `Save`, and outposts by region, both under the component's name. |
 | Water at a point inside a volume | `HasAirAt(Point)` compares the point with the volume's water surface, a level plane in the world. | Every caller already goes through `IsInWater`, which asks `HasAirAt`. |
 | Swimmers at a surface | `URafCharacterMovementComponent::ImmersionDepth()` measures the capsule against the surface. At Buoyancy 1 the engine holds a swimmer where it returns 1, so it returns more below a float line and less above it. | The override exists and returns 1. |
 | A standing character starts to swim when water rises | Nothing new. | Movement asks in every move, whether or not the character moves. |

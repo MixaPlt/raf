@@ -9,10 +9,10 @@ class FRafCaveSites;
 class FRafTerrainCaves;
 
 /**
- *  The megastructure plan layer: where the megastructures stand, decided before the caves so that later stages of the
- *  caves can make room for them. The caves are divided into regions, each a whole number of cave cells (Megastructure
+ *  The outpost plan layer: where the outposts stand, decided before the caves so that later stages of the
+ *  caves can make room for them. The caves are divided into regions, each a whole number of cave cells (Outpost
  *  Spacing), and a piece is one region's plan. Its stages, in order:
- *  - Place picks, with the chance Megastructure Chance, a cave cell inside the region for a room: a solid cell that
+ *  - Place picks, with the chance Outpost Chance, a cave cell inside the region for a room: a solid cell that
  *    keeps its point, with its point far enough from the cell's faces for the room's pocket, even where the bend
  *    stretches it, to clear the widest tunnels along the cell's edges, and deep enough under the ground for the pocket
  *    to hang clear of the ceiling of rock the halls keep. It tries up to MaxAttempts cells, each from its own hash, and
@@ -22,14 +22,14 @@ class FRafTerrainCaves;
  *    higher. It reads the neighbours' Place, never their Spacing, so a region decides from its neighbours alone, and a
  *    room that gave way stays in the plan, marked, for the debug views.
  *  Place reads only the cave sites' raw stages (FRafCaveSites::BuildRawSite), the bend and the ground, never another
- *  layer's pieces, so the cave sites' last stage, Megastructure halls, can read this plan: it hollows each room's cell,
+ *  layer's pieces, so the cave sites' last stage, Outpost halls, can read this plan: it hollows each room's cell,
  *  which keeps its point, so the room floats at its place in an open hall (IsRoomCell).
  *
  *  FRafTerrainCaves holds one and carves each room's pocket into the cave distance (GatherPockets), which keeps rock
  *  off the room wherever it would come near. The world generator spawns the rooms themselves near players, on the
  *  server. Safe to use from any thread.
  */
-class FRafMegastructurePlan final : public IRafWorldLayer
+class FRafOutpostPlan final : public IRafWorldLayer
 {
 public:
 
@@ -54,7 +54,7 @@ public:
 		/** The pocket's center: the place in the world that the bend moves onto the cell's point */
 		FVector Center = FVector::ZeroVector;
 
-		/** Half the pocket's size along world X, Y and Z: Megastructure Pocket Size, turned with the room */
+		/** Half the pocket's size along world X, Y and Z: Outpost Pocket Size, turned with the room */
 		FVector PocketHalfSize = FVector::ZeroVector;
 
 		/** The room's yaw in quarter turns, 0 to 3, which keep the pocket aligned with the world's axes */
@@ -107,10 +107,10 @@ public:
 	 *  InCaves' bend and the ground from InGroundHeight, all of which must outlive it, and only when a region is built,
 	 *  so they needn't be ready yet.
 	 */
-	FRafMegastructurePlan(const FRafTerrainSettings& InSettings, const FRafCaveSites& InSites, const FRafTerrainCaves& InCaves, TFunction<double(double, double)> InGroundHeight, uint64 InSeed);
+	FRafOutpostPlan(const FRafTerrainSettings& InSettings, const FRafCaveSites& InSites, const FRafTerrainCaves& InCaves, TFunction<double(double, double)> InGroundHeight, uint64 InSeed);
 
 	/**
-	 *  Returns whether any region can hold a room: with Caves and Megastructures on, and cave cells big enough to leave
+	 *  Returns whether any region can hold a room: with Caves and Outposts on, and cave cells big enough to leave
 	 *  the room's clearance between a cell's point and the cell's faces (logged once when they aren't)
 	 */
 	bool IsEnabled() const { return bEnabled; }
@@ -125,7 +125,7 @@ public:
 	TSharedRef<const FRegion> GetRegion(const FIntVector& Key) const;
 
 	/**
-	 *  Returns whether the lattice cell at Cell holds a room that didn't give way, for the cave sites' Megastructure halls
+	 *  Returns whether the lattice cell at Cell holds a room that didn't give way, for the cave sites' Outpost halls
 	 *  stage. A room's cell lies inside its region, so this reads only Cell's region, building it first if no thread has.
 	 */
 	bool IsRoomCell(const FInt64Vector& Cell) const;
@@ -146,7 +146,7 @@ public:
 	static double GetPocketDistance(const FVector& Position, const FPocket& Pocket);
 
 	//~ Begin IRafWorldLayer
-	virtual const TCHAR* GetName() const override { return TEXT("Megastructures"); }
+	virtual const TCHAR* GetName() const override { return TEXT("Outposts"); }
 	virtual FRafLayerStats GetStats() const override { return Regions.GetStats(); }
 	virtual int32 Verify(TArray<FString>& OutMismatches) const override;
 	virtual FString GetDetails() const override;
@@ -181,13 +181,13 @@ private:
 	/** The ground's height at an X and Y, from the terrain field */
 	TFunction<double(double, double)> GroundHeight;
 
-	/** Whether rooms can be placed at all: Caves and Megastructures on */
+	/** Whether rooms can be placed at all: Caves and Outposts on */
 	bool bEnabled = false;
 
-	/** Megastructure Chance */
+	/** Outpost Chance */
 	double Chance = 0.0;
 
-	/** Half of Megastructure Pocket Size, before a room's turn */
+	/** Half of Outpost Pocket Size, before a room's turn */
 	FVector PocketHalfSize = FVector::ZeroVector;
 
 	/** Cave cells a region spans along each axis */

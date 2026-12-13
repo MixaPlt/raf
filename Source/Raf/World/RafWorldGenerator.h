@@ -7,7 +7,7 @@
 #include "RafTerrainGrid.h"
 #include "RafTerrainStreaming.h"
 #include "RafTerrainSurfaces.h"
-#include "RafMegastructure.h"
+#include "RafOutpost.h"
 #include "RafSaveable.h"
 #include "RafSaveTypes.h"
 #include "RafWorldDebug.h"
@@ -19,19 +19,19 @@ class URafBiomeLibrary;
 class URafSaveComponent;
 
 /**
- *  What players changed in one region's megastructure, kept by the world generator and saved with the world: the
- *  state the world save keeps for an actor, apart from its transform, which the megastructure plan decides
+ *  What players changed in one region's outpost, kept by the world generator and saved with the world: the
+ *  state the world save keeps for an actor, apart from its transform, which the outpost plan decides
  */
 USTRUCT()
-struct FRafMegastructureState
+struct FRafOutpostState
 {
 	GENERATED_BODY()
 
-	/** The region of the megastructure plan the megastructure stands in, which identifies it (see FRafMegastructurePlan) */
+	/** The region of the outpost plan the outpost stands in, which identifies it (see FRafOutpostPlan) */
 	UPROPERTY(SaveGame)
 	FIntVector Region = FIntVector::ZeroValue;
 
-	/** The megastructure's own SaveGame fields, written by URafWorldSaveGame::WriteFields */
+	/** The outpost's own SaveGame fields, written by URafWorldSaveGame::WriteFields */
 	UPROPERTY(SaveGame)
 	TArray<uint8> Fields;
 
@@ -39,7 +39,7 @@ struct FRafMegastructureState
 	 *  The SaveGame fields of its components and of the actors attached to it, such as containers, switches or
 	 *  creatures, those with a Raf Save of their own included, but not pawns that players control, by key: a
 	 *  component's name, an attached actor's mount, and that actor's components after it (Mount.Component). Only actors
-	 *  the megastructure's class makes again, each on a mount of its own, get theirs back.
+	 *  the outpost's class makes again, each on a mount of its own, get theirs back.
 	 */
 	UPROPERTY(SaveGame)
 	TArray<FRafSavedObject> Objects;
@@ -64,9 +64,9 @@ struct FRafMegastructureState
  *  - RafTerrainChunkComponent turns finished chunks into Static components with names every machine agrees on.
  *  - The recipe compiles the Biome Library, and FRafTerrainSurfaces gives the terrain material the surface table made
  *    from it. See Source/Raf/World/Biomes.md.
- *  - On the server, it spawns the megastructures that the field's megastructure plan puts near players
- *    (ARafMegastructure), and keeps their state for the world save, through its Raf Save. A loaded world gets back
- *    every megastructure it had spawned (OnRafLoaded).
+ *  - On the server, it spawns the outposts that the field's outpost plan puts near players
+ *    (ARafOutpost), and keeps their state for the world save, through its Raf Save. A loaded world gets back
+ *    every outpost it had spawned (OnRafLoaded).
  *  - FRafWorldDebugViews draws the world's debug views (raf.World.Debug and the others in RafWorldDebug).
  */
 UCLASS(Abstract)
@@ -78,7 +78,7 @@ class ARafWorldGenerator : public AActor, public IRafSaveable
 	UPROPERTY(VisibleAnywhere, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<USceneComponent> Root;
 
-	/** Saves every megastructure the generator spawned, with its state, with the world, on the server; not the transform, which never changes */
+	/** Saves every outpost the generator spawned, with its state, with the world, on the server; not the transform, which never changes */
 	UPROPERTY(VisibleAnywhere, Category="Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<URafSaveComponent> Save;
 
@@ -174,20 +174,20 @@ public:
 	float StreamingInterval = 0.2f;
 
 	/**
-	 *  What the server spawns where the megastructure plan puts a room (Megastructures in the terrain settings). Its
-	 *  origin stands on the middle of its pocket's floor, and it must fit inside Megastructure Pocket Size, or rock
+	 *  What the server spawns where the outpost plan puts a room (Outposts in the terrain settings). Its
+	 *  origin stands on the middle of its pocket's floor, and it must fit inside Outpost Pocket Size, or rock
 	 *  shows inside it. Saved worlds get the class set here, since a room's state is saved, not the room itself. None
 	 *  spawns nothing.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Megastructures")
-	TSubclassOf<ARafMegastructure> MegastructureClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Outposts")
+	TSubclassOf<ARafOutpost> OutpostClass;
 
 	/**
 	 *  Distance from a player or vehicle within which the server spawns the planned rooms, which stay once spawned. Keep
 	 *  it at least the clients' Generation Radius plus Unload Margin, so no player sees an empty pocket.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Megastructures", meta=(Units="cm", ClampMin="0"))
-	float MegastructureSpawnRadius = 60000.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="World|Outposts", meta=(Units="cm", ClampMin="0"))
+	float OutpostSpawnRadius = 60000.0f;
 
 	/** Returns the seed the terrain is built from, or 0 until the server's seed has arrived */
 	UFUNCTION(BlueprintPure, Category="World")
@@ -216,20 +216,20 @@ public:
 	static ARafWorldGenerator* Find(const UWorld* World);
 
 	/**
-	 *  On the server, returns the megastructure standing in the megastructure plan's region Region, spawning it first,
+	 *  On the server, returns the outpost standing in the outpost plan's region Region, spawning it first,
 	 *  with what players changed in it, when the plan has a room there. Null on clients, before the seed, and where
 	 *  the plan has no room.
 	 */
-	ARafMegastructure* GetOrSpawnMegastructure(const FIntVector& Region);
+	ARafOutpost* GetOrSpawnOutpost(const FIntVector& Region);
 
 	/**
-	 *  On the server, keeps Megastructure's state under its region for the world save: its SaveGame fields and those of
-	 *  its components and attached actors. Every megastructure the generator spawns is kept this way, so a loaded world
+	 *  On the server, keeps Outpost's state under its region for the world save: its SaveGame fields and those of
+	 *  its components and attached actors. Every outpost the generator spawns is kept this way, so a loaded world
 	 *  brings them all back.
 	 */
-	void StoreMegastructureState(ARafMegastructure& Megastructure);
+	void StoreOutpostState(ARafOutpost& Outpost);
 
-	/** After the world save restored the megastructures' states: spawns every megastructure the world had spawned, with its state */
+	/** After the world save restored the outposts' states: spawns every outpost the world had spawned, with its state */
 	virtual void OnRafLoaded_Implementation() override;
 
 	/** Adds finished chunks, works out which chunks are needed, and starts building them */
@@ -275,11 +275,11 @@ private:
 	/** Lists this machine's sources, works out what they want, and brings the chunks in line */
 	void UpdateStreaming();
 
-	/** On the server, spawns the planned megastructures within Megastructure Spawn Radius of the sources */
-	void UpdateMegastructures();
+	/** On the server, spawns the planned outposts within Outpost Spawn Radius of the sources */
+	void UpdateOutposts();
 
-	/** On the server, right before the world save gathers its records: brings every spawned megastructure's kept state up to date */
-	void RefreshMegastructureStates();
+	/** On the server, right before the world save gathers its records: brings every spawned outpost's kept state up to date */
+	void RefreshOutpostStates();
 
 	/** Logs, once per seed, when the terrain around the players is first ready */
 	void ReportFirstArea();
@@ -321,19 +321,19 @@ private:
 	/** Whether the log has said that the terrain around the players is ready */
 	bool bReportedFirstArea = false;
 
-	/** Whether this generator has logged that Megastructure Spawn Radius takes in too many regions, which it does once */
+	/** Whether this generator has logged that Outpost Spawn Radius takes in too many regions, which it does once */
 	bool bReportedRefusedRooms = false;
 
 	/** Its binding to URafSaveSubsystem::OnGatheringWorld, on the server */
 	FDelegateHandle GatheringWorldHandle;
 
-	/** The megastructures this server spawned, by region; they stay for the rest of play */
-	TMap<FIntVector, TWeakObjectPtr<ARafMegastructure>> Megastructures;
+	/** The outposts this server spawned, by region; they stay for the rest of play */
+	TMap<FIntVector, TWeakObjectPtr<ARafOutpost>> Outposts;
 
 	/**
-	 *  The state of every megastructure the world has spawned, by region, which the world save keeps through Save. Kept
+	 *  The state of every outpost the world has spawned, by region, which the world save keeps through Save. Kept
 	 *  when one spawns, and brought up to date right before every save.
 	 */
 	UPROPERTY(SaveGame)
-	TArray<FRafMegastructureState> MegastructureStates;
+	TArray<FRafOutpostState> OutpostStates;
 };

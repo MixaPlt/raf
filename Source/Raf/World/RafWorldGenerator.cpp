@@ -1,7 +1,7 @@
 #include "RafWorldGenerator.h"
 #include "RafBiomeLibrary.h"
 #include "RafBiomeSubsystem.h"
-#include "RafMegastructure.h"
+#include "RafOutpost.h"
 #include "RafSaveComponent.h"
 #include "RafSaveSubsystem.h"
 #include "RafWaterSubsystem.h"
@@ -42,7 +42,7 @@ ARafWorldGenerator::ARafWorldGenerator()
 	Root->SetMobility(EComponentMobility::Static);
 	RootComponent = Root;
 
-	// the megastructures' states are saved with the world; the generator itself never moves
+	// the outposts' states are saved with the world; the generator itself never moves
 	Save = CreateDefaultSubobject<URafSaveComponent>(TEXT("Save"));
 	Save->bSaveTransform = false;
 }
@@ -98,10 +98,10 @@ void ARafWorldGenerator::BeginPlay()
 		UE_LOG(LogRaf, Log, TEXT("%s: world seed %d (%s)."), *GetName(), Seed, *SeedSource);
 		ForceNetUpdate();
 
-		// the megastructures' states are brought up to date right before every save
+		// the outposts' states are brought up to date right before every save
 		if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this))
 		{
-			GatheringWorldHandle = SaveSubsystem->OnGatheringWorld.AddUObject(this, &ARafWorldGenerator::RefreshMegastructureStates);
+			GatheringWorldHandle = SaveSubsystem->OnGatheringWorld.AddUObject(this, &ARafWorldGenerator::RefreshOutpostStates);
 		}
 	}
 
@@ -123,7 +123,7 @@ void ARafWorldGenerator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	GatheringWorldHandle.Reset();
 	Chunks.Clear();
-	Megastructures.Reset();
+	Outposts.Reset();
 	Field.Reset();
 	Recipe = FRafWorldRecipe();
 	Surfaces.Reset();
@@ -191,7 +191,7 @@ void ARafWorldGenerator::StartGenerating()
 	{
 		UE_LOG(LogRaf, Warning, TEXT("%s: the world seed changed from %d to %d during play, so the terrain is rebuilt."), *GetName(), Field->GetSeed(), Seed);
 		Chunks.Clear();
-		Megastructures.Reset();
+		Outposts.Reset();
 	}
 	else if (!HasAuthority())
 	{
@@ -285,7 +285,7 @@ void ARafWorldGenerator::Tick(float DeltaSeconds)
 		{
 			StreamingCountdown = StreamingInterval;
 			UpdateStreaming();
-			UpdateMegastructures();
+			UpdateOutposts();
 		}
 
 		Chunks.LaunchBuilds(Context, MaxBuildingChunks);
@@ -305,63 +305,63 @@ void ARafWorldGenerator::UpdateStreaming()
 	Chunks.Apply(Wants, Radii.UsesFarChunks());
 }
 
-void ARafWorldGenerator::UpdateMegastructures()
+void ARafWorldGenerator::UpdateOutposts()
 {
 	// Only the server spawns them, and only the first generator, so there's one registry. The world save restores what
 	// players changed in them before the first tick, but check anyway.
-	if (!HasAuthority() || !Field.IsValid() || !MegastructureClass || Find(GetWorld()) != this)
+	if (!HasAuthority() || !Field.IsValid() || !OutpostClass || Find(GetWorld()) != this)
 	{
 		return;
 	}
 	const URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this);
-	const FRafMegastructurePlan& Plan = Field->GetCaves().GetMegastructures();
+	const FRafOutpostPlan& Plan = Field->GetCaves().GetOutposts();
 	if ((SaveSubsystem && SaveSubsystem->IsWaitingToApply()) || !Plan.IsEnabled())
 	{
 		return;
 	}
 
-	TArray<TSharedRef<const FRafMegastructurePlan::FRegion>> Near;
+	TArray<TSharedRef<const FRafOutpostPlan::FRegion>> Near;
 	for (const FRafTerrainSource& Source : Sources)
 	{
-		if (!Plan.GetRoomsNear(Source.Location, MegastructureSpawnRadius, Near))
+		if (!Plan.GetRoomsNear(Source.Location, OutpostSpawnRadius, Near))
 		{
 			if (!bReportedRefusedRooms)
 			{
 				bReportedRefusedRooms = true;
 				const FIntVector& Cells = Plan.GetRegionCells();
-				UE_LOG(LogRaf, Warning, TEXT("%s %s: Megastructure Spawn Radius (%.0f m) takes in more than %lld megastructure regions of %d x %d x %d cave cells, so no room spawns. Make it smaller, or Megastructure Spacing bigger. This isn't reported again."),
-					RafMachineTag(GetWorld()), *GetName(), MegastructureSpawnRadius / 100.0, FRafMegastructurePlan::MaxRegionsAtOnce, Cells.X, Cells.Y, Cells.Z);
+				UE_LOG(LogRaf, Warning, TEXT("%s %s: Outpost Spawn Radius (%.0f m) takes in more than %lld outpost regions of %d x %d x %d cave cells, so no room spawns. Make it smaller, or Outpost Spacing bigger. This isn't reported again."),
+					RafMachineTag(GetWorld()), *GetName(), OutpostSpawnRadius / 100.0, FRafOutpostPlan::MaxRegionsAtOnce, Cells.X, Cells.Y, Cells.Z);
 			}
 			continue;
 		}
-		for (const TSharedRef<const FRafMegastructurePlan::FRegion>& Region : Near)
+		for (const TSharedRef<const FRafOutpostPlan::FRegion>& Region : Near)
 		{
-			GetOrSpawnMegastructure(Region->Key);
+			GetOrSpawnOutpost(Region->Key);
 		}
 	}
 }
 
-ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector& Region)
+ARafOutpost* ARafWorldGenerator::GetOrSpawnOutpost(const FIntVector& Region)
 {
-	if (const TWeakObjectPtr<ARafMegastructure>* const Found = Megastructures.Find(Region); Found && Found->IsValid())
+	if (const TWeakObjectPtr<ARafOutpost>* const Found = Outposts.Find(Region); Found && Found->IsValid())
 	{
 		return Found->Get();
 	}
-	if (!HasAuthority() || !Field.IsValid() || !MegastructureClass)
+	if (!HasAuthority() || !Field.IsValid() || !OutpostClass)
 	{
 		return nullptr;
 	}
-	const TSharedRef<const FRafMegastructurePlan::FRegion> Plan = Field->GetCaves().GetMegastructures().GetRegion(Region);
+	const TSharedRef<const FRafOutpostPlan::FRegion> Plan = Field->GetCaves().GetOutposts().GetRegion(Region);
 	if (!Plan->HasRoom())
 	{
 		return nullptr;
 	}
 
 	const FTransform Transform = Plan->Room.GetTransform();
-	ARafMegastructure* const Spawned = GetWorld()->SpawnActorDeferred<ARafMegastructure>(MegastructureClass, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	ARafOutpost* const Spawned = GetWorld()->SpawnActorDeferred<ARafOutpost>(OutpostClass, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Spawned)
 	{
-		UE_LOG(LogRaf, Warning, TEXT("%s %s: couldn't spawn %s for megastructure region (%d, %d, %d)."), RafMachineTag(GetWorld()), *GetName(), *GetNameSafe(MegastructureClass), Region.X, Region.Y, Region.Z);
+		UE_LOG(LogRaf, Warning, TEXT("%s %s: couldn't spawn %s for outpost region (%d, %d, %d)."), RafMachineTag(GetWorld()), *GetName(), *GetNameSafe(OutpostClass), Region.X, Region.Y, Region.Z);
 		return nullptr;
 	}
 	Spawned->SetRegion(Region);
@@ -369,9 +369,9 @@ ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector&
 	// A copy of its saved state, taken before it begins play, so whatever its BeginPlay and load hooks run can't change it
 	// while it's read. Its own fields go in now, as the world save does for actors it spawns, so its construction and
 	// BeginPlay see them.
-	const FRafMegastructureState* const Found = MegastructureStates.FindByPredicate([&Region](const FRafMegastructureState& Saved) { return Saved.Region == Region; });
+	const FRafOutpostState* const Found = OutpostStates.FindByPredicate([&Region](const FRafOutpostState& Saved) { return Saved.Region == Region; });
 	const bool bHadState = Found != nullptr;
-	const FRafMegastructureState Saved = bHadState ? *Found : FRafMegastructureState();
+	const FRafOutpostState Saved = bHadState ? *Found : FRafOutpostState();
 	if (bHadState)
 	{
 		URafWorldSaveGame::ReadFields(*Spawned, Saved.Fields);
@@ -379,10 +379,10 @@ ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector&
 	Spawned->FinishSpawning(Transform);
 	if (!IsValid(Spawned))
 	{
-		UE_LOG(LogRaf, Warning, TEXT("%s %s: %s for megastructure region (%d, %d, %d) was destroyed while it began play."), RafMachineTag(GetWorld()), *GetName(), *GetNameSafe(MegastructureClass), Region.X, Region.Y, Region.Z);
+		UE_LOG(LogRaf, Warning, TEXT("%s %s: %s for outpost region (%d, %d, %d) was destroyed while it began play."), RafMachineTag(GetWorld()), *GetName(), *GetNameSafe(OutpostClass), Region.X, Region.Y, Region.Z);
 		return nullptr;
 	}
-	Megastructures.Add(Region, Spawned);
+	Outposts.Add(Region, Spawned);
 
 	// The rest of its state goes in once it has begun play, as the world save restores actors: BeginPlay sets the
 	// defaults and Blueprint components and attached actors exist, then the saved fields replace them. It's still this
@@ -392,61 +392,61 @@ ARafMegastructure* ARafWorldGenerator::GetOrSpawnMegastructure(const FIntVector&
 		URafSaveSubsystem::ReadActorState(*Spawned, Saved.Fields, Saved.Objects);
 	}
 
-	// every megastructure spawned is kept, so a loaded world brings it back, with what it holds
+	// every outpost spawned is kept, so a loaded world brings it back, with what it holds
 	if (IsValid(Spawned))
 	{
-		StoreMegastructureState(*Spawned);
+		StoreOutpostState(*Spawned);
 	}
 
 	const FVector Floor = Plan->Room.GetFloor();
-	UE_LOG(LogRaf, Log, TEXT("%s %s: spawned %s for megastructure region (%d, %d, %d) at (%.0f, %.0f, %.0f), %.0f m under the ground%s."),
+	UE_LOG(LogRaf, Log, TEXT("%s %s: spawned %s for outpost region (%d, %d, %d) at (%.0f, %.0f, %.0f), %.0f m under the ground%s."),
 		RafMachineTag(GetWorld()), *GetName(), *Spawned->GetName(), Region.X, Region.Y, Region.Z, Floor.X, Floor.Y, Floor.Z,
 		(Field->GetGroundHeight(Floor.X, Floor.Y) - Floor.Z) / 100.0, bHadState ? TEXT(", with its saved state") : TEXT(""));
 	return IsValid(Spawned) ? Spawned : nullptr;
 }
 
-void ARafWorldGenerator::StoreMegastructureState(ARafMegastructure& Megastructure)
+void ARafWorldGenerator::StoreOutpostState(ARafOutpost& Outpost)
 {
 	if (!HasAuthority())
 	{
 		return;
 	}
-	const FIntVector& Region = Megastructure.GetRegion();
-	FRafMegastructureState* State = MegastructureStates.FindByPredicate([&Region](const FRafMegastructureState& Saved) { return Saved.Region == Region; });
+	const FIntVector& Region = Outpost.GetRegion();
+	FRafOutpostState* State = OutpostStates.FindByPredicate([&Region](const FRafOutpostState& Saved) { return Saved.Region == Region; });
 	if (!State)
 	{
-		State = &MegastructureStates.AddDefaulted_GetRef();
+		State = &OutpostStates.AddDefaulted_GetRef();
 	}
 	State->Region = Region;
-	URafSaveSubsystem::WriteActorState(Megastructure, State->Fields, State->Objects);
+	URafSaveSubsystem::WriteActorState(Outpost, State->Fields, State->Objects);
 }
 
-void ARafWorldGenerator::RefreshMegastructureStates()
+void ARafWorldGenerator::RefreshOutpostStates()
 {
 	if (!HasAuthority())
 	{
 		return;
 	}
-	for (const TPair<FIntVector, TWeakObjectPtr<ARafMegastructure>>& Pair : Megastructures)
+	for (const TPair<FIntVector, TWeakObjectPtr<ARafOutpost>>& Pair : Outposts)
 	{
-		ARafMegastructure* const Megastructure = Pair.Value.Get();
-		if (IsValid(Megastructure) && !Megastructure->IsActorBeingDestroyed())
+		ARafOutpost* const Outpost = Pair.Value.Get();
+		if (IsValid(Outpost) && !Outpost->IsActorBeingDestroyed())
 		{
-			StoreMegastructureState(*Megastructure);
+			StoreOutpostState(*Outpost);
 		}
 	}
 }
 
 void ARafWorldGenerator::OnRafLoaded_Implementation()
 {
-	// The world save restored the states of every megastructure the world had spawned; bring them all back now, during
+	// The world save restored the states of every outpost the world had spawned; bring them all back now, during
 	// the load, so what players left inside them has a floor before it's restored. Only the first generator spawns them.
 	if (!HasAuthority() || !Field.IsValid() || Find(GetWorld()) != this)
 	{
 		return;
 	}
 	TArray<FIntVector> Regions;
-	for (const FRafMegastructureState& State : MegastructureStates)
+	for (const FRafOutpostState& State : OutpostStates)
 	{
 		Regions.Add(State.Region);
 	}
@@ -455,7 +455,7 @@ void ARafWorldGenerator::OnRafLoaded_Implementation()
 	TArray<FString> Missing;
 	for (const FIntVector& Region : Regions)
 	{
-		if (GetOrSpawnMegastructure(Region))
+		if (GetOrSpawnOutpost(Region))
 		{
 			++BroughtBack;
 		}
@@ -466,15 +466,15 @@ void ARafWorldGenerator::OnRafLoaded_Implementation()
 	}
 	if (Regions.Num() > 0)
 	{
-		UE_LOG(LogRaf, Log, TEXT("%s %s: brought back %d of the %d megastructures this world had spawned."), RafMachineTag(GetWorld()), *GetName(), BroughtBack, Regions.Num());
+		UE_LOG(LogRaf, Log, TEXT("%s %s: brought back %d of the %d outposts this world had spawned."), RafMachineTag(GetWorld()), *GetName(), BroughtBack, Regions.Num());
 	}
 	if (Missing.Num() > 0)
 	{
 		// kept, not dropped, so the state comes back once the room can be spawned again
-		UE_LOG(LogRaf, Warning, TEXT("%s %s: couldn't bring back the megastructures in region %s, so their saved state waits: %s"),
+		UE_LOG(LogRaf, Warning, TEXT("%s %s: couldn't bring back the outposts in region %s, so their saved state waits: %s"),
 			RafMachineTag(GetWorld()), *GetName(), *FString::Join(Missing, TEXT(", ")),
-			!MegastructureClass ? TEXT("the generator has no Megastructure Class.")
-				: TEXT("the megastructure plan has no room there any more, after a change to the terrain settings or the code, or spawning failed (see above)."));
+			!OutpostClass ? TEXT("the generator has no Outpost Class.")
+				: TEXT("the outpost plan has no room there any more, after a change to the terrain settings or the code, or spawning failed (see above)."));
 	}
 }
 

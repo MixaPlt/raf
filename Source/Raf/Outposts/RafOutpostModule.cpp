@@ -1,16 +1,16 @@
-#include "RafMegastructureModule.h"
-#include "RafMegastructureGridView.h"
+#include "RafOutpostModule.h"
+#include "RafOutpostGridView.h"
 
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
 #endif
 
-#define LOCTEXT_NAMESPACE "RafMegastructureModule"
+#define LOCTEXT_NAMESPACE "RafOutpostModule"
 
-ARafMegastructureModule::ARafMegastructureModule()
+ARafOutpostModule::ARafOutpostModule()
 {
 #if WITH_EDITORONLY_DATA
-	GridView = CreateEditorOnlyDefaultSubobject<URafMegastructureGridViewComponent>(TEXT("GridView"));
+	GridView = CreateEditorOnlyDefaultSubobject<URafOutpostGridViewComponent>(TEXT("GridView"));
 	if (GridView)
 	{
 		GridView->SetupAttachment(Root);
@@ -18,7 +18,7 @@ ARafMegastructureModule::ARafMegastructureModule()
 #endif
 }
 
-void ARafMegastructureModule::OnConstruction(const FTransform& Transform)
+void ARafOutpostModule::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
@@ -31,7 +31,7 @@ void ARafMegastructureModule::OnConstruction(const FTransform& Transform)
 }
 
 #if WITH_EDITOR
-EDataValidationResult ARafMegastructureModule::IsDataValid(FDataValidationContext& Context) const
+EDataValidationResult ARafOutpostModule::IsDataValid(FDataValidationContext& Context) const
 {
 	const uint32 ErrorsBefore = Context.GetNumErrors();
 
@@ -49,13 +49,13 @@ EDataValidationResult ARafMegastructureModule::IsDataValid(FDataValidationContex
 
 	for (int32 Index = 0; Index < Sockets.Num(); ++Index)
 	{
-		const FRafMegastructureSocket& Socket = Sockets[Index];
+		const FRafOutpostSocket& Socket = Sockets[Index];
 		const FText Name = FText::Format(LOCTEXT("SocketName", "Socket {0}"), Index);
 		if (!Footprint.Contains(Socket.Cell))
 		{
 			Context.AddError(FText::Format(LOCTEXT("SocketOutside", "{0} is on cell {1}, outside the footprint."), Name, FText::FromString(Socket.Cell.ToString())));
 		}
-		else if (Footprint.Contains(Socket.Cell + RafMegastructureGrid::GetFaceOffset(Socket.Face)))
+		else if (Footprint.Contains(Socket.Cell + RafOutpostGrid::GetFaceOffset(Socket.Face)))
 		{
 			Context.AddError(FText::Format(LOCTEXT("SocketInside", "{0} is on a face between two of the module's own cells."), Name));
 		}
@@ -75,7 +75,7 @@ EDataValidationResult ARafMegastructureModule::IsDataValid(FDataValidationContex
 		{
 			Context.AddError(FText::Format(LOCTEXT("SocketWrongFace", "{0} is on a face its type, {1}, doesn't allow."), Name, FText::FromString(Socket.Type->GetName())));
 		}
-		if (Socket.Type->bHasSide && !RafMegastructureGrid::IsWallFace(Socket.Side))
+		if (Socket.Type->bHasSide && !RafOutpostGrid::IsWallFace(Socket.Side))
 		{
 			Context.AddError(FText::Format(LOCTEXT("SocketBadSide", "{0}'s Side isn't a wall face."), Name));
 		}

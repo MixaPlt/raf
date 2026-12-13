@@ -21,7 +21,7 @@ void URafToggleInteractableComponent::SetIsOn(bool bNewIsOn)
 	bIsOn = bNewIsOn;
 	OnToggled.Broadcast(bIsOn);
 
-	// actors like megastructure modules update once a second, so send the change now
+	// actors like outpost modules update once a second, so send the change now
 	if (Owner)
 	{
 		Owner->ForceNetUpdate();

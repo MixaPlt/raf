@@ -62,7 +62,7 @@ struct FRafSaveId
 /**
  *  The SaveGame fields of one object within a saved actor: a component, or an actor attached to it. Its members are
  *  SaveGame too, so these can also sit inside another object's SaveGame fields, as the world generator keeps its
- *  megastructures' state; the save file itself writes every field either way.
+ *  outposts' state; the save file itself writes every field either way.
  */
 USTRUCT()
 struct FRafSavedObject
