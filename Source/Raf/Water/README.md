@@ -44,7 +44,7 @@ Assets:
 |---|---|
 | `Content/Input/Actions/IA_Crouch` | A button with no triggers. Player Mappable Key Settings: Name `Crouch`, Display Name Crouch, Display Category Movement. |
 | `Content/Input/IMC_Default` | `IA_Crouch` on C, and on the gamepad's right face button with Ignore Settings. |
-| `BP_ThirdPersonCharacter` | Crouch Action set to `IA_Crouch`. |
+| `BP_Character` | Crouch Action set to `IA_Crouch`. |
 | `Content/Characters/Mannequins/Rigs/IK_Mannequin` | The mannequin's IK Rig, auto-generated, for retargeting. |
 | `Content/Characters/Mannequins/Anims/Swim/` | `MM_Swim_Idle` and `MM_Swim_Fwd`, retargeted from Mixamo's Treading Water and Swimming (FBX, 30 fps, In Place), looping, root locked; the Mixamo sources aren't kept, so redoing them means re-importing the FBXs and a new retargeter; `BS_Swim`, a 1D blend space on Speed 0-300. |
 | `ABP_Unarmed` | The swim branch (see Animation). |
@@ -120,7 +120,7 @@ Nothing in Water depends on Vehicles, World or the character. Vehicles and rooms
 | Box extent | (620, 320, 180): 12.4 × 6.4 × 3.6 m. |
 | Box location | (0, 0, 0), the middle of the room. |
 
-The box reaches the outside of the walls sideways and stops at the floor's top and the roof's underside. A character walking out through the doorway is in water once its center passes the wall's outer face. A swimmer pressed against the closed door stays 15 cm short of the box (`BP_ThirdPersonCharacter`'s capsule has a 35 cm radius), and a character walking inside keeps its center at least 55 cm from the box's faces, so nothing flickers there.
+The box reaches the outside of the walls sideways and stops at the floor's top and the roof's underside. A character walking out through the doorway is in water once its center passes the wall's outer face. A swimmer pressed against the closed door stays 15 cm short of the box (`BP_Character`'s capsule has a 35 cm radius), and a character walking inside keeps its center at least 55 cm from the box's faces, so nothing flickers there.
 
 ### Swimming
 
@@ -152,7 +152,7 @@ In `Lvl_WorldGenTest`, players swim everywhere outside the test vehicle and the 
 - **Foot IK** is off while swimming, and in Raf's custom movement modes (climbing, `Source/Raf/Climbing`): `FootIKAlpha` drives the Control Rig node's Alpha.
 - **Nothing new replicates.** Other players' copies read the replicated movement mode and velocity.
 
-**Tuning** stays on the engine's own properties, on the character's movement component. `BP_ThirdPersonCharacter` overrides none of them.
+**Tuning** stays on the engine's own properties, on the character's movement component. `BP_Character` overrides none of them.
 
 | Property | Value | Note |
 |---|---|---|
@@ -292,7 +292,7 @@ There are no automated tests, so the user verifies in PIE. Both tests run in `Lv
 
 ### Swimming
 
-First check, through Unreal MCP, that `BP_ThirdPersonCharacter`'s movement component doesn't override Braking Deceleration Swimming, Buoyancy, Can Swim, Max Swim Speed or Rotation Rate.
+First check, through Unreal MCP, that `BP_Character`'s movement component doesn't override Braking Deceleration Swimming, Buoyancy, Can Swim, Max Swim Speed or Rotation Rate.
 
 | Step | Do | The host and the client should see |
 |---|---|---|

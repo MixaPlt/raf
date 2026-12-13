@@ -18,13 +18,13 @@ Assets:
 
 | Asset | What it is |
 |---|---|
-| `Content/UI/WBP_HUD` | The HUD. `BP_ThirdPersonPlayerController` creates it as its **HUD Widget Class** (`ARafPlayerController::HUDWidgetClass`). |
+| `Content/UI/WBP_HUD` | The HUD. `BP_PlayerController` creates it as its **HUD Widget Class** (`ARafPlayerController::HUDWidgetClass`). |
 | `Content/UI/WBP_InventoryGrid` | A title over a UniformGridPanel of slots. **Slot Widget Class** is `WBP_InventorySlot`. |
 | `Content/UI/WBP_InventorySlot` | A 64×64 slot: dark background, item icon, count at the bottom right, highlight. |
 | `Content/Interaction/WBP_InteractionPrompt` | The interaction prompt, placed inside `WBP_HUD`. See `Source/Raf/Interaction/README.md`. |
 | `Content/Input/Actions/IA_ToggleInventory` | Opens and closes the inventory screen. Mapped to Tab in `IMC_Default`. |
-| `Content/UI/WBP_GameMenu` | The in-game menu. `BP_ThirdPersonPlayerController` creates it as its **Game Menu Widget Class**, above the HUD. |
-| `Content/Input/Actions/IA_GameMenu` | Opens the in-game menu and backs out of it. Mapped to Esc in `IMC_Default`, and set as **Game Menu Action** on `BP_ThirdPersonPlayerController`. |
+| `Content/UI/WBP_GameMenu` | The in-game menu. `BP_PlayerController` creates it as its **Game Menu Widget Class**, above the HUD. |
+| `Content/Input/Actions/IA_GameMenu` | Opens the in-game menu and backs out of it. Mapped to Esc in `IMC_Default`, and set as **Game Menu Action** on `BP_PlayerController`. |
 
 ## How it works
 

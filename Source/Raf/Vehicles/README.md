@@ -190,7 +190,7 @@ BP_ResearchSub2 (ARafVehicle)
 
 The helm drives it as the first sub, and `Forward` also drives both tail engines; they don't turn it (the user's call, 2026-12-05).
 
-Riding needs a C++ character class: `ARafCharacter` (and so `BP_ThirdPersonCharacter`) has everything. Another character class has to derive from it, or swap in `URafCharacterMovementComponent` with `SetDefaultSubobjectClass` in its constructor (a Blueprint can't change the movement component's class) and copy `ARafCharacter`'s `BaseChange`, `IsBasedOnActor` and `PreReplication` overrides. A `RafVehiclePassengerComponent` tells gameplay which vehicle it rides.
+Riding needs a C++ character class: `ARafCharacter` (and so `BP_Character`) has everything. Another character class has to derive from it, or swap in `URafCharacterMovementComponent` with `SetDefaultSubobjectClass` in its constructor (a Blueprint can't change the movement component's class) and copy `ARafCharacter`'s `BaseChange`, `IsBasedOnActor` and `PreReplication` overrides. A `RafVehiclePassengerComponent` tells gameplay which vehicle it rides.
 
 ## Testing
 

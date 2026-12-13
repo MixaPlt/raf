@@ -94,9 +94,9 @@ While an interactable is focused, `URafInteractableComponent` renders its covere
 
 `ARafTestVehicle` has a sliding door with a toggle interactable. One-time asset setup:
 1. Create `IA_Interact` (Digital) and map it to E in `IMC_Default`.
-2. Set it as **Interact Action** on `BP_ThirdPersonCharacter`.
+2. Set it as **Interact Action** on `BP_Character`.
 3. Make `WBP_InteractionPrompt` (parent `RafInteractionPromptWidget`, a TextBlock named `PromptText`, **Interact Action** set to `IA_Interact`).
-4. Place it in the HUD widget that is the **HUD Widget Class** on `BP_ThirdPersonPlayerController`. `WBP_HUD` already does both.
+4. Place it in the HUD widget that is the **HUD Widget Class** on `BP_PlayerController`. `WBP_HUD` already does both.
 
 In PIE with Net Mode "Play As Listen Server" and 2 players, look at the door from within 2.5 m. The prompt appears, and E slides the door open or shut on every machine. `raf.Interaction.Debug 1` draws the trace, green while it focuses an interactable. The server logs a `LogRaf` line for each interaction it rejects.
 

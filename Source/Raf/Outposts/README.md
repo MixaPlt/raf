@@ -2,7 +2,7 @@
 
 Landmarks built from modules on a grid, with doors, panels and adapters in their openings. Where they stand in the world is the World system's outpost plan (`Source/Raf/World/OutpostPlan.md`), whose generator spawns and saves them. This folder includes nothing from World.
 
-Outposts were called megastructures until 2026-12-13. Their assets are still in `Content/World/Megastructures/`, and `[CoreRedirects]` in `Config/DefaultEngine.ini` map the old C++ names.
+Outposts were called megastructures until 2026-12-13. `[CoreRedirects]` in `Config/DefaultEngine.ini` map the old C++ names.
 
 Each kit of modules has a doc of its own. Read the one the task needs:
 - `Greybox.md`: the greybox set, its inserts and the test outpost.
@@ -64,7 +64,7 @@ A module class, a Blueprint based on `ARafOutpostModule`, says how it sits on th
 ### Sockets
 
 A socket is an opening in the hull on one face of one of the module's cells: a **Cell** in the footprint, a **Face**, a **Type** and, for a type with a side, a **Side**.
-- **Types are assets** (`URafOutpostSocketType`, in `Content/World/Megastructures/Sockets/`), one per kind of opening. A new kind is a new asset and modules modelled to it, with no code. The asset holds which faces its sockets may be on and whether they name a side:
+- **Types are assets** (`URafOutpostSocketType`, in `Content/Outposts/Sockets/`), one per kind of opening. A new kind is a new asset and modules modelled to it, with no code. The asset holds which faces its sockets may be on and whether they name a side:
 
   | Type | Faces | Hole | Side |
   |---|---|---|---|
@@ -74,7 +74,7 @@ A socket is an opening in the hull on one face of one of the module's cells: a *
 
   Every socket of a type has exactly that hole, so matching sockets meet without gaps. Each module's air reaches a little past the face at each socket, so neighbours' air overlaps through the hole (`Source/Raf/Water/README.md`).
 - **Shafts have a side:** the edge their ladder stands at, one of the four wall faces, turned with the module.
-  - The module below, with the `Up` socket, has the ladder: at the hole's Side edge, 45 cm from its center, from its floor to the cell's top. Its Raf Ladder's X points away from Side, and its **Height** is 400, the floor above. A climber hangs its capsule's radius plus 3 cm off the ladder, so `BP_ThirdPersonCharacter`'s 70 cm capsule climbs 8 cm clear of the rim on the ladder's side (tested 2026-12-06). The ladder's prompt reaches 140 cm, so players must be able to stand that close.
+  - The module below, with the `Up` socket, has the ladder: at the hole's Side edge, 45 cm from its center, from its floor to the cell's top. Its Raf Ladder's X points away from Side, and its **Height** is 400, the floor above. A climber hangs its capsule's radius plus 3 cm off the ladder, so `BP_Character`'s 70 cm capsule climbs 8 cm clear of the rim on the ladder's side (tested 2026-12-06). The ladder's prompt reaches 140 cm, so players must be able to stand that close.
   - The module above, with the `Down` socket, has the landing and no ladder: its floor stays clear out to 1.1 m from the hole's center on the Side side, where climbers step off.
 - **Square openings** keep the wall solid beside the hole, out to the cell's edge and up to the hole's top: door leaves slide into it with no modelled pocket (the user's call, 2026-12-07).
 
@@ -109,7 +109,7 @@ Two sockets connect when they're on the same face between neighbouring cells, fa
 
 ## Making content
 
-- **Making a module.** Create a Blueprint with parent **Raf Outpost Module**, beside its meshes (`Content/World/Megastructures/<Kit>/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Set its components' Mobility to Static, all but what moves, such as a door with what's attached to it, and don't give it a Raf Save. A replicated variable of its own needs Force Net Update after it changes (see Dormancy). Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**: its viewport shows them against the mesh.
+- **Making a module.** Create a Blueprint with parent **Raf Outpost Module** in its kit's folder (`Content/Outposts/<Kit>/`), with its meshes, materials and textures in a folder named after the model beside it (`ResearchOutpost/AirlockExit/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Set its components' Mobility to Static, all but what moves, such as a door with what's attached to it, and don't give it a Raf Save. A replicated variable of its own needs Force Net Update after it changes (see Dormancy). Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**: its viewport shows them against the mesh.
 - **Making an insert.** Create a Blueprint with parent **Raf Outpost Insert** and set its **Type** (and **Other Type** for an adapter). Model it to its opening, with its root on the face's center, 1 m over the floor, and X across the face; give its meshes `BlockAll`, and no air volume or Raf Save. Its components are Static too, all but the leaves a Raf Toggle Mover moves. Like a module's, its own replicated variables need Force Net Update after they change. A door works like the airlock's: a Raf Toggle Interactable and a Raf Toggle Mover that moves it (`Source/Raf/Interaction/README.md`).
 - **Laying out an outpost.** Create a Blueprint with parent **Raf Outpost**, fill its **Layout** and **Inserts**, and compile it to check them; the viewport shows the layout as you edit it. Give it a Raf Save if it will be placed in a level, with Save Transform off: an outpost never moves, and a saved transform would undo moving it in the level.
 

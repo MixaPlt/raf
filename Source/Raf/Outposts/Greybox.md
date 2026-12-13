@@ -4,7 +4,7 @@ Plain modules and inserts made to the grid (`README.md`), for laying out test ou
 
 ## Modules
 
-In `Content/World/Megastructures/Greybox/`, with a 1 m floor and 20 cm ceiling and walls:
+In `Content/Outposts/Greybox/`, with a 1 m floor and 20 cm ceiling and walls:
 - `BP_Greybox_Corridor`, `BP_Greybox_Corner` and `BP_Greybox_Tee`: one cell, with two or three wall hatches.
 - `BP_Greybox_Room`: 2 × 2 cells, with four hatches.
 - `BP_Greybox_Shaft`: one cell, with a hatch and a shaft through its floor and its ceiling.
@@ -23,7 +23,7 @@ Beside the modules, made by `build_greybox_inserts.py` in `SourceArt/World/Greyb
 
 ## The test outpost
 
-`BP_TestOutpost` (`Content/World/`) is laid out by hand from the greybox set and the research outpost (`ResearchOutpost.md`):
+`BP_TestOutpost` (`Content/Outposts/`) is laid out by hand from the greybox set and the research outpost (`ResearchOutpost.md`):
 - the room on cell (0,0,0), where `raf.World.GoToOutpost` puts players
 - off one side, a corridor, a T with a corner off it, and two stacked shafts with a corridor and a corner upstairs
 - on the room's other side, the airlock exit on cell (-1,0,0), turned around

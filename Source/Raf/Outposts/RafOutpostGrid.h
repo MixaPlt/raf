@@ -20,7 +20,7 @@ enum class ERafGridFace : uint8
 
 /**
  *  A kind of opening between outpost modules, such as a wall hatch or a floor shaft. Make one data asset per kind
- *  in Content/World/Megastructures/Sockets and model every module's opening of that kind to the same hole
+ *  in Content/Outposts/Sockets and model every module's opening of that kind to the same hole
  *  (README.md has the holes). Two sockets connect only when they have the same type.
  */
 UCLASS(BlueprintType)

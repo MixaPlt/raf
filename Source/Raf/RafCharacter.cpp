@@ -89,7 +89,7 @@ ARafCharacter::ARafCharacter(const FObjectInitializer& ObjectInitializer)
 	InventoryUser = CreateDefaultSubobject<URafInventoryUserComponent>(TEXT("InventoryUser"));
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character)
-	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
+	// are set in the derived blueprint asset named BP_Character (to avoid direct content references in C++)
 }
 
 void ARafCharacter::PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker)
