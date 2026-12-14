@@ -90,7 +90,7 @@ Two sockets connect when they're on the same face between neighbouring cells, fa
 - **Air:** inserts hold none. The modules' air overlaps through the hole, so a closed door changes nothing for walking or swimming. When flooding comes, a door is the opening that joins two volumes (`Source/Raf/Water/README.md`, Flooding).
 - **Checks:** compiling or saving a Blueprint checks it (`IsDataValid`), and the server logs a layout's problems when the outpost begins play.
   - A module: a footprint without (0,0,0) or with a cell twice, and a socket on a cell outside the footprint, on a face between two of its own cells, on the same face as another, on a face its type doesn't allow, with no Type, or a shaft whose Side isn't a wall face.
-  - A layout: a module or insert with no class, two modules on one cell, no module on cell (0,0,0), two inserts on one face, an insert on a face with no socket or whose sockets' types aren't its own, and a module or insert with a Raf Save. Sockets that meet without connecting are a warning. Left out of play: an entry with no class, a module with its origin on an earlier one's, a second insert on a face, and an insert that doesn't fit.
+  - A layout: a module or insert with no class, two modules on one cell, two inserts on one face, an insert on a face with no socket or whose sockets' types aren't its own, and a module or insert with a Raf Save. Sockets that meet without connecting are a warning. Left out of play: an entry with no class, a module with its origin on an earlier one's, a second insert on a face, and an insert that doesn't fit.
   - An insert with no Type.
 
 ### Spawning and state

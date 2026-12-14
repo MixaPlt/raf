@@ -123,12 +123,6 @@ FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafOutpostModulePlacement>& Lay
 		++ModuleCount;
 	}
 
-	// raf.World.GoToOutpost lands players on the outpost's origin
-	if (Layout.Num() > 0 && !ModuleByCell.Contains(FIntVector::ZeroValue))
-	{
-		Errors.Add(LOCTEXT("NoOriginModule", "No module of the layout fills cell (0,0,0), the outpost's origin."));
-	}
-
 	for (int32 Index = 0; Index < Inserts.Num(); ++Index)
 	{
 		const FRafOutpostInsertPlacement& Placement = Inserts[Index];
