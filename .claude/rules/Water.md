@@ -28,3 +28,4 @@ paths:
 - **Swimming** is the engine's `MOVE_Swimming`. `URafCharacterMovementComponent::GetPhysicsVolume` returns `ARafWaterPhysicsVolume` while the capsule's center is in water, and each move on the server and the owning client starts a walking or falling character in water swimming. Buoyancy 1 and Can Swim are requirements.
 - **Swim animation** is a branch of `ABP_Unarmed` on `IsSwimming`, fed only by the movement mode and velocity, so it needs no replication (the README's Animation).
 - **Flooding isn't built.** A volume's water goes in `HasAirAt`, and a swimmer's surface in `ImmersionDepth` (the README's Flooding).
+- **On an outpost:** modules are dormant, so a volume's replicated state, such as flooding, reaches clients only after Force Net Update on the module (see Outposts).
