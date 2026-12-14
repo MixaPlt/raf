@@ -1,6 +1,6 @@
 # The research outpost
 
-Hand-modelled modules and a door made to the grid (`README.md`), and a cryochamber. The two modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in `AirlockExit/` and `Intersection/`, their sources in `SourceArt/World/ResearchOutpost_AirlockExit/` and `ResearchOutpost_Intersection/`, and both are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
+Hand-modelled modules and a door made to the grid (`README.md`), a cryochamber, and the dining hall's furniture. The three modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in a folder named after it (`AirlockExit/`, `Intersection/`, `DiningHall/`), their sources in `SourceArt/World/ResearchOutpost_<Model>/`, and all three are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
 
 ## The airlock exit
 
@@ -16,6 +16,14 @@ Hand-modelled modules and a door made to the grid (`README.md`), and a cryochamb
 - **Mesh:** `SM_ResearchOutpost_Intersection`. Its bolts are baked into `T_ResearchOutpost_Intersection_N` (`build_intersection.py`, then `bake_intersection.py`, then the export). Each slot has an instance of `M_ResearchOutpost_Intersection` (colour, metallic, roughness). It collides as `SM_ResearchOutpost_Intersection_Collision`.
 - **On the grid:** its origin is the middle cell, with a hatch socket on the middle of each side and a shaft socket down from the origin cell, its Side `PosY`.
 - **Air:** boxes. Four turned 45° apart fill the round room up to the top of the wall, two more the ceiling's dome, one along each pair of hatches reaches 5 cm out of them, and one reaches 5 cm out of the shaft.
+
+## The dining hall
+
+`BP_ResearchOutpost_DiningHall` (the user's calls, 2026-12-14): an octagonal room on 3 × 3 × 2 cells, 9.1 m across inside, with a square socket for the small door, four wall windows and two in the vault, and a level skylight of beams. Seen from inside, the kitchen wall is right of the door, a booth stands at each window, and the two walls opposite are blank.
+- **Meshes:** `SM_ResearchOutpost_DiningHall` (24.3k triangles, not Nanite: the user's call) and `_Glass`, built by `build_dining_hall.py` (`SourceArt/World/ResearchOutpost_DiningHall/`). The hull holds the walls, vault, skylight, lamps and vents, and fillers round the booths, which hide the space behind them, so the booths must stand where it puts them. Each slot has an instance of `M_ResearchOutpost_Intersection` with a flat normal map; the lamps are an instance of `M_Sub_Screen` and the glass of `M_Sub_Glass`. It collides as `SM_ResearchOutpost_DiningHall_Collision`, glass included.
+- **Furniture:** four booths (`BoothCouch/`) with their tables (`DiningTable/`), the kitchen unit (`KitchenUnit/`) with two coffee machines (`CoffeeMachine/`) on its counter, and two bins (`Bin/`) beside the booths nearest the kitchen and the door: components of the module, each its own model beside the Blueprint.
+- **On the grid:** its origin is the middle cell, with the square socket on the middle of the `PosX` side. The room's axis stands 90 cm toward the socket from the root, so the door wall meets the face in a 30 cm collar.
+- **Air:** four boxes turned 45° apart fill the octagon out to the walls' outer face up to the vault, four more each fill the vault's lower part and the skylight's opening, and one reaches 5 cm out of the socket.
 
 ## The small door
 
