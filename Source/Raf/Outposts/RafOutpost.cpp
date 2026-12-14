@@ -3,16 +3,17 @@
 #include "RafOutpostInsert.h"
 #include "RafOutpostGridView.h"
 #include "RafOutpostModule.h"
+#include "RafSaveComponent.h"
 #include "RafSaveSubsystem.h"
 #include "Components/SceneComponent.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 
 #if WITH_EDITOR
 #include "Components/StaticMeshComponent.h"
-#include "Engine/BlueprintGeneratedClass.h"
-#include "Engine/SCS_Node.h"
-#include "Engine/SimpleConstructionScript.h"
 #include "Misc/DataValidation.h"
 #endif
 
@@ -43,6 +44,28 @@ namespace
 		}
 		return *FString::Printf(TEXT("Insert_%d_%d_%d_%s"), Cell.X, Cell.Y, Cell.Z, *GetFaceName(Face));
 	}
+
+	// Whether actors of Class get a Raf Save, from C++ or from a Blueprint's Components panel
+	bool HasSaveComponent(UClass* Class)
+	{
+		if (Class->GetDefaultObject<AActor>()->FindComponentByClass<URafSaveComponent>())
+		{
+			return true;
+		}
+		bool bFound = false;
+		UBlueprintGeneratedClass::ForEachGeneratedClassInHierarchy(Class, [&bFound](const UBlueprintGeneratedClass* Current)
+		{
+			if (const USimpleConstructionScript* const ConstructionScript = Current->SimpleConstructionScript)
+			{
+				for (const USCS_Node* const Node : ConstructionScript->GetAllNodes())
+				{
+					bFound |= Node->ComponentClass && Node->ComponentClass->IsChildOf<URafSaveComponent>();
+				}
+			}
+			return !bFound;
+		});
+		return bFound;
+	}
 }
 
 FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafOutpostModulePlacement>& Layout, const TArray<FRafOutpostInsertPlacement>& Inserts)
@@ -58,6 +81,13 @@ FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafOutpostModulePlacement>& Lay
 		{
 			Errors.Add(FText::Format(LOCTEXT("NoClass", "Module {0} of the layout has no class, so it's left out."), Index));
 			continue;
+		}
+
+		// the outpost saves its parts' state; with a Raf Save of its own, a part is saved again as an actor spawned in play
+		if (HasSaveComponent(Placement.ModuleClass))
+		{
+			Errors.Add(FText::Format(LOCTEXT("ModuleSave", "Module {0} of the layout, {1}, has a Raf Save, so every load would spawn a stray copy of it. Remove it: the outpost saves its modules."),
+				Index, FText::FromString(Placement.ModuleClass->GetName())));
 		}
 
 		// a module's mount is named after its origin cell, so only the first module on one stands
@@ -107,6 +137,11 @@ FRafPlacedLayout::FRafPlacedLayout(const TArray<FRafOutpostModulePlacement>& Lay
 		{
 			Errors.Add(FText::Format(LOCTEXT("NoInsertClass", "Insert {0} has no class, so it's left out."), Index));
 			continue;
+		}
+		if (HasSaveComponent(Placement.InsertClass))
+		{
+			Errors.Add(FText::Format(LOCTEXT("InsertSave", "Insert {0}, {1}, has a Raf Save, so every load would spawn a stray copy of it. Remove it: the outpost saves its inserts."),
+				Index, FText::FromString(Placement.InsertClass->GetName())));
 		}
 
 		// the first insert listed on a face is the face's
@@ -189,6 +224,10 @@ ARafOutpost::ARafOutpost()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Root->SetMobility(EComponentMobility::Static);
 	SetRootComponent(Root);
+
+	// for a copy placed in a level by hand; without its transform, which would undo moving it in the level
+	Save = CreateDefaultSubobject<URafSaveComponent>(TEXT("Save"));
+	Save->bSaveTransform = false;
 
 #if WITH_EDITORONLY_DATA
 	GridView = CreateEditorOnlyDefaultSubobject<URafOutpostGridViewComponent>(TEXT("GridView"));
@@ -310,8 +349,8 @@ void ARafOutpost::BeginPlay()
 	}
 
 	// The generator saves it and everything attached to it, containers with a Raf Save of their own included, so the
-	// world save keeps no record of them. That leaves out a Raf Save on the outpost itself, which a class has
-	// for the copies placed in a level by hand.
+	// world save keeps no record of them. That leaves out the outpost's own Raf Save, which is there for
+	// the copies placed in a level by hand.
 	if (URafSaveSubsystem* const SaveSubsystem = URafSaveSubsystem::Get(this))
 	{
 		SaveSubsystem->RegisterSavedByOther(*this);

@@ -9,6 +9,7 @@ class ARafOutpostInsert;
 class ARafOutpostModule;
 class ARafOutpostPart;
 class URafOutpostGridViewComponent;
+class URafSaveComponent;
 
 /** One module of an outpost's layout: which module, and where it stands on the outpost's grid */
 USTRUCT(BlueprintType)
@@ -143,8 +144,8 @@ struct FRafPlacedLayout
  *  date whenever the world is saved, saves it with the world, and hands it back to the outpost it spawns for
  *  the region, right after it begins play (URafSaveSubsystem::ReadActorState). A world brings back every outpost
  *  it has spawned when it loads, so what players left inside has a floor, and always gets the generator's current
- *  class, standing where the plan puts it. The generator doesn't know one placed by hand: its class has a Raf Save,
- *  and the world save keeps its state like any placed actor's.
+ *  class, standing where the plan puts it. The generator doesn't know one placed by hand: its Raf Save (Save)
+ *  has the world save keep its state like any placed actor's.
  */
 UCLASS(Abstract)
 class ARafOutpost : public AActor
@@ -184,6 +185,10 @@ protected:
 	/** Static root, at the middle of the pocket's floor, that the structure's components attach to */
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<USceneComponent> Root;
+
+	/** Saves a copy placed in a level by hand with the world: its state and its parts', without its transform. The generator saves the ones it spawns. */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<URafSaveComponent> Save;
 
 	/** The modules it is built from. A module's origin cell names its saved state, so moving a module loses that. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Outpost")

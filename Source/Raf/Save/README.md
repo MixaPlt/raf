@@ -7,7 +7,7 @@ The world save: the host's world keeps its state between sessions. Vehicles stay
 | File | What it is |
 |---|---|
 | `RafSaveSubsystem` | `URafSaveSubsystem`, a game instance subsystem: opens a world, restores it, keeps player records, gathers the world and writes the file. `ARafGameMode` drives it. |
-| `RafSaveComponent` | `URafSaveComponent` ("Raf Save"): put it on an actor to save that actor with the world. `ARafVehicle` and `ARafItemDrop` have one as `Save`, and so does `ARafWorldGenerator`, without its transform, for the outposts' state. |
+| `RafSaveComponent` | `URafSaveComponent` ("Raf Save"): put it on an actor to save that actor with the world. `ARafVehicle` and `ARafItemDrop` have one as `Save`, and so do, without their transform, `ARafWorldGenerator`, for the outposts' state, and `ARafOutpost`, for a copy placed in a level. |
 | `RafSaveable` | `IRafSaveable`, with `OnRafLoaded`: the hook objects use to react after the save restored their fields. |
 | `RafWorldSaveGame` | `URafWorldSaveGame`, the save object (a `USaveGame`), and the functions that write and read an object's SaveGame fields. |
 | `RafSaveTypes` | The records in it: `FRafSaveId`, `FRafSavedActor`, `FRafSavedObject`, `FRafSavedPlayer`, `FRafWorldInfo` (what the main menu shows about a world), and `ERafSaveVersion`. |
