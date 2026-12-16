@@ -7,6 +7,7 @@ Outposts were called megastructures until 2026-12-13. `[CoreRedirects]` in `Conf
 Each kit of modules has a doc of its own. Read the one the task needs:
 - `Greybox.md`: the greybox set, its inserts and the test outpost.
 - `ResearchOutpost.md`: the airlock exit, the intersection, the dining hall, the cryo lab, the small sliding door and the cryochamber.
+- `Panels.md`: the shared material for walls of metal sheets with screws in their corners, for any kit.
 
 These are the user's design decisions:
 - outposts are built from modules, and each module holds its own air (2026-12-05)
@@ -109,7 +110,7 @@ Two sockets connect when they're on the same face between neighbouring cells, fa
 
 ## Making content
 
-- **Making a module.** Create a Blueprint with parent **Raf Outpost Module** in its kit's folder (`Content/Outposts/<Kit>/`), with its meshes, materials and textures in a folder named after the model beside it (`ResearchOutpost/AirlockExit/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Set its components' Mobility to Static, all but what moves, such as a door with what's attached to it, and don't give it a Raf Save. A replicated variable of its own needs Force Net Update after it changes (see Dormancy). Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**: its viewport shows them against the mesh.
+- **Making a module.** Create a Blueprint with parent **Raf Outpost Module** in its kit's folder (`Content/Outposts/<Kit>/`), with its meshes, materials and textures in a folder named after the model beside it (`ResearchOutpost/AirlockExit/`). Give its meshes the `BlockAll` preset, and add a Raf Air Volume whose shapes reach its connection holes, so neighbouring modules' air touches (`Source/Raf/Water/README.md`). Set its components' Mobility to Static, all but what moves, such as a door with what's attached to it, and don't give it a Raf Save. A replicated variable of its own needs Force Net Update after it changes (see Dormancy). Model it to the grid, root on the origin cell's floor center and hull inside its cells, and set its **Footprint** and **Sockets**: its viewport shows them against the mesh. Walls of flat metal sheets take the shared panel material (`Panels.md`) instead of a bake of their own.
 - **Making an insert.** Create a Blueprint with parent **Raf Outpost Insert** and set its **Type** (and **Other Type** for an adapter). Model it to its opening, with its root on the face's center, 1 m over the floor, and X across the face; give its meshes `BlockAll`, and no air volume or Raf Save. Its components are Static too, all but the leaves a Raf Toggle Mover moves. Like a module's, its own replicated variables need Force Net Update after they change. A door works like the airlock's: a Raf Toggle Interactable and a Raf Toggle Mover that moves it (`Source/Raf/Interaction/README.md`).
 - **Laying out an outpost.** Create a Blueprint with parent **Raf Outpost**, fill its **Layout** and **Inserts**, and compile it to check them; the viewport shows the layout as you edit it. Placed in a level, it saves itself.
 
