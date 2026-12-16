@@ -30,5 +30,6 @@ Beside the modules, made by `build_greybox_inserts.py` in `SourceArt/World/Greyb
 - off the room's `NegY` hatch, the intersection on cell (1,-2,0)
 - off the room's `PosY` hatch, two square corridors on cells (0,2,0) and (0,3,0), turned once: the adapter joins the hatch to the first, the research outpost's small door joins the first to the second (the user's call, 2026-12-12; `BP_Greybox_SquareDoor` stands nowhere now)
 - past the second square corridor, the dining hall on cell (0,5,0), turned three times, behind another small door (the user's call, 2026-12-14; `BP_Greybox_SquarePanel` stands nowhere now)
+- off the intersection's `NegY` hatch, a square corridor on cell (1,-4,0), turned once, joined by the adapter, and past it the cryo lab on cell (0,-7,0), turned once, behind a small door (the user's call, 2026-12-17)
 
-Eight hatches and shafts lead nowhere. One `BP_TestOutpost` stands in `Lvl_WorldGenTest` by hand (the user's call, 2026-12-06), about 10 m above the vehicles, turned around, with its airlock exit toward them.
+Seven hatches and shafts and three of the cryo lab's square openings lead nowhere. One `BP_TestOutpost` stands in `Lvl_WorldGenTest` by hand (the user's call, 2026-12-06), about 10 m above the vehicles, turned around, with its airlock exit toward them.
