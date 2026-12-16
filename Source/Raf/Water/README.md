@@ -67,7 +67,7 @@ There's no sea surface, so the biomes' sea level (`Source/Raf/World/Biomes.md`) 
 
 | Caller | Point it asks about |
 |---|---|
-| Swimming | The capsule's center, as with the engine's physics volumes. It sits about 90 cm above the feet, so later a character wades in water below the waist and swims above it. |
+| Swimming | The capsule's center, as with the engine's physics volumes. It sits about 88 cm above the feet, so later a character wades in water below the waist and swims above it. |
 | Breath, later | The eyes. |
 | Underwater look and sound, later | The camera. |
 | Drops and props, later | The body's center. |

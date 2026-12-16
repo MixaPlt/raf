@@ -5,10 +5,12 @@
 #include "RafCameraZoomComponent.generated.h"
 
 class USpringArmComponent;
+class UCameraComponent;
 
 /**
- *  Moves the owner's camera boom closer or farther, a step at a time, and glides it there. Cosmetic: it runs on the
- *  local player's machine only and nothing replicates. It ticks only while the camera moves.
+ *  Moves the owner's camera boom closer or farther, a step at a time, and glides it there. At 0 cm the view is first
+ *  person: the camera sits at the pawn's eyes, and the player's own body is hidden from them, its shadow kept.
+ *  Cosmetic: it runs on the local player's machine only and nothing replicates. It ticks only while the camera moves.
  */
 UCLASS(ClassGroup=(Raf), meta=(BlueprintSpawnableComponent))
 class URafCameraZoomComponent : public UActorComponent
@@ -51,6 +53,20 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USpringArmComponent> CameraBoom;
 
+	/** The owner's camera, found at BeginPlay */
+	UPROPERTY(Transient)
+	TObjectPtr<UCameraComponent> Camera;
+
 	/** Boom length the camera glides to */
 	float TargetDistance = 0.f;
+
+	/** Where the boom and the camera sit in third person, from BeginPlay */
+	FVector ThirdPersonBoomLocation = FVector::ZeroVector;
+	FVector ThirdPersonCameraLocation = FVector::ZeroVector;
+
+	/** Whether the view is first person */
+	bool bFirstPerson = false;
+
+	/** Moves the camera to the eyes and hides the player's own body, or puts both back */
+	void SetFirstPerson(bool bNewFirstPerson);
 };

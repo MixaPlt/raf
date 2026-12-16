@@ -12,7 +12,7 @@ The settings screen and what it edits: graphics on one tab, controls on the othe
 | `RafSettingsWidget` | C++ base for `WBP_Settings`: the tabs, the rows, Apply, Revert and Reset to Defaults, and the two questions (keep display settings, apply before leaving). |
 | `RafSettingRowWidget` | C++ base for `WBP_SettingRow` and `WBP_SettingHeader`: a label and one control (options, slider or checkbox), or just a section title. |
 | `RafKeyBindingRowWidget` | C++ base for `WBP_KeyBindingRow`: an action's name and its two key selectors. |
-| `../RafCameraZoomComponent` | On `ARafCharacter`: the mouse wheel (`IA_Zoom`) moves the camera boom between **Min Distance** and **Max Distance** (0 to 800 cm), **Step Distance** (50 cm) a notch, gliding over **Smoothing Time**. Local only; nothing replicates or saves. |
+| `../RafCameraZoomComponent` | On `ARafCharacter`: the mouse wheel (`IA_Zoom`) moves the camera boom between **Min Distance** and **Max Distance** (0 to 800 cm), **Step Distance** (50 cm) a notch, gliding over **Smoothing Time**. At 0 cm the view is first person (see Camera zoom). Local only; nothing replicates or saves. |
 | `../RafPlayerCameraManager` | Applies the field of view setting to whatever camera the local player views through. `ARafPlayerController` uses it by default. |
 
 Assets:
@@ -73,6 +73,12 @@ The choice is saved as an `int32`, not as an `EAntiAliasingMethod` property: an 
 ### Field of view
 
 `ARafPlayerCameraManager::UpdateViewTarget` scales the view's FOV by the setting over **Reference Field Of View** (90, the follow camera's FOV). A camera at 90° shows the player's setting exactly, and any later camera keeps its ratio, so a zoomed camera stays zoomed. It applies to the local player's view only; a server's camera managers for remote players are left alone.
+
+### Camera zoom
+
+The notch that reaches 0 cm switches `URafCameraZoomComponent` to first person, and the next notch out puts back what it changed:
+- **The camera** sits at the pawn's eyes: the boom's pivot moves to **Base Eye Height** (70 cm in `BP_Character`, 158 cm above the floor, about 90% of the 175 cm body as in most games: the user's call, 2026-12-16) above the capsule's center, and the camera's own offset (30 cm to the right in `BP_Character`) goes. The interaction trace starts there too, so Interact aims at the screen center. It's standing eye height in a seat too, since only the animation sits (the user's call, 2026-12-15).
+- **The body** is hidden from its own player (Owner No See) and keeps its shadow (Cast Hidden Shadow). It still turns toward movement (the user's call, 2026-12-15).
 
 ### Controls
 
@@ -140,7 +146,7 @@ In PIE with Net Mode "Play As Listen Server" and 2 players. Every apply, revert 
 6. **Main menu.** Play `Lvl_MainMenu`, click Settings: the panel covers the menu with the same screen. Change a key and press Esc: the question shows. Discard, and Back returns to Host, Settings and Quit.
 7. **Standalone or packaged.** Window Mode Fullscreen and Apply: the countdown shows. Do nothing: after 15 s the window comes back. Apply again and Keep: it stays, and restarting the game keeps it. `Saved/Config/Windows/GameUserSettings.ini` has a `[/Script/Raf.RafGameUserSettings]` section, and `Saved/SaveGames/EnhancedInputUserSettings.sav` exists after a controls Apply.
 8. **Aboard the moving `BP_TestVehicle`:** open Settings, change the field of view and Apply. The character keeps riding, and the view widens.
-9. **Camera zoom.** In the client window, scroll up: the camera glides closer, a notch at a time, and stops at 0 cm. Scroll down: it backs off to 800 cm. The host's camera doesn't move. Repeat aboard the moving vehicle and in a seat.
+9. **Camera zoom.** In the client window, scroll up: the camera glides closer, a notch at a time. The last notch switches to first person: the view moves to the eyes, the body disappears but its shadow stays, and Interact's prompt picks what's at the screen center. Walk around: the view doesn't swing as the body turns. The host still sees the client's character, and the host's camera doesn't move. Scroll down: the first notch brings the body back with the camera beside the head, and it backs off to 800 cm. Repeat aboard the moving vehicle and in a seat, where first person stays at standing eye height.
 
 ## Not done yet
 
