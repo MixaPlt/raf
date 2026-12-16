@@ -1,23 +1,22 @@
 # Panelled walls
 
-One material for any outpost wall of flat metal sheets with a screw in each corner, so hulls don't bake that detail themselves (the user's calls, 2026-12-16): domed bolts on washers, a thin dark gap at the seams, a slight shade per panel, and more screws spaced along long edges.
+One material for any outpost wall of flat metal sheets with a screw in each corner, so hulls don't bake that detail themselves (the user's calls, 2026-12-16): domed bolts with no washer, a thin dark gap at the seams, and a slight shade per panel. Bolts stand only in the corners, dark and matte (2026-12-16).
 
 ## Assets
 
 In `Content/Outposts/Panel/`, sources in `SourceArt/World/Outpost_Panel/`:
 - `M_OutpostPanel` and its instances `MI_OutpostPanel_White` and `MI_OutpostPanel_Grey`.
-- `T_OutpostPanel_Corner_N` and `_M`: one panel corner, 16 cm square, baked by `bake_panel_corner.py` in `SM_Outpost_Panel.blend`. The sheet's edge has a 2 cm 45° chamfer and a 3 mm seam strip, and the screw is the intersection's bolt at 0.8 scale (2.1 cm washer), 8 cm in from both edges. `_M` holds occlusion (R), the seam (G) and the screw (B). Both are clamped and unflipped: the material reads +Y as up the panel, as Blender baked it.
+- `T_OutpostPanel_Corner_N` and `_M`: one panel corner, 16 cm square, baked by `bake_panel_corner.py` in `SM_Outpost_Panel.blend`. The sheet's edge has a 2 cm 45° chamfer and a 3 mm seam strip, and the screw is the intersection's bolt head without its washer at 0.8 scale (2.9 cm across), 8 cm in from both edges. `_M` holds occlusion (R), the seam (G) and the screw (B). Both are clamped and unflipped: the material reads +Y as up the panel, as Blender baked it.
 - `SM_Outpost_PanelTest`, a test wall of six panels (`build_panel_test.py` in the same `.blend`).
 
 ## How it works
 
 - **Panel coordinates:** a panel's faces carry `PanelPos`, the point's position in the panel in cm from its lower-left corner, on UV channel 1, and `PanelSize`, its width and height in cm, on channel 2.
 - **Corners:** the material measures the distance to the nearest edge on each axis and reads the corner tile there, mirrored on the far half of the panel with the normal's X or Y flipped to match. Past the tile it clamps to the tile's edge, which holds only the edge's profile. So screws keep their size and inset on any rectangle.
-- **Edge screws:** along an edge longer than the tile, screws stand evenly spaced near `ScrewSpacing` (60 cm) between the corner screws.
 - **Axes:** the panel's axes come from how `PanelPos` changes across the screen (`PanelFrame`), not from UV channel 0, so the normal is in world space (Tangent Space Normal off).
 - **Shade:** each panel's centre gives it a random value, which shifts its colour by up to `PanelVariation` (4%) and raises its roughness a little.
 - **On top:** the pixel grain wear, a copy of `M_ResearchOutpost_Intersection`'s (`Source/Raf/Vehicles/PixelGrainWear.md`).
-- **Parameters:** `Color`, `Metallic` and `Roughness` for the paint; `ScrewColor`, `ScrewMetallic` and `ScrewRoughness`; `SeamRoughness`; `ScrewSpacing`; `PanelVariation`; and the grain's.
+- **Parameters:** `Color`, `Metallic` and `Roughness` for the paint; `ScrewColor`, `ScrewMetallic` and `ScrewRoughness` (dark grey, not metal, rough); `SeamRoughness`; `PanelVariation`; and the grain's.
 
 ## Making content
 
