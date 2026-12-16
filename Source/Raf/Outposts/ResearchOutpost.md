@@ -25,6 +25,15 @@ Hand-modelled modules and a door made to the grid (`README.md`), a cryochamber, 
 - **On the grid:** its origin is the middle cell, with the square socket on the middle of the `PosX` side. The room's axis stands 90 cm toward the socket from the root, so the door wall meets the face in a 30 cm collar.
 - **Air:** four boxes turned 45° apart fill the octagon out to the walls' outer face up to the vault, four more each fill the vault's lower part and the skylight's opening, and one reaches 5 cm out of the socket.
 
+## The cryo lab
+
+The start room, where players wake in cryochambers (the user's calls, 2026-12-16): a white lab on 3 × 4 × 2 cells, 11.4 m wide, 15.4 m long and 6.2 m high inside, flat outside on the cells' faces. Only its meshes so far, in `CryoLab/`: no Blueprint yet.
+- **Meshes:** `SM_ResearchOutpost_CryoLab` (12.1k triangles, not Nanite) and `_Glass`, built by `build_cryo_lab.py` (`SourceArt/World/ResearchOutpost_CryoLab/`). The walls, floor and ceiling are flat panels on `Panel_White` with the shared panel material's `MI_OutpostPanel_White` (`Content/Outposts/Panel/`). The other slots have the lab's own instances: `M_ResearchOutpost_Intersection`'s, with Paint and Interior in the panels' white, and copies of the dining hall's lamp and glass. It collides as `SM_ResearchOutpost_CryoLab_Collision`, glass included.
+- **Vents:** the vent panel's three sizes (`SourceArt/World/ResearchOutpost_VentPanel/`) are merged into the hull when it's built, so rebuild, export and reimport the hull after the vent panel changes.
+- **Import:** Interchange with Blender's normals, full-precision UVs (the panels' positions are in cm) and no lightmap UVs.
+- **On the grid:** its origin is cell (0,0,0) of cells −1..2 along X, −1..1 along Y and 0..1 up, the room's middle 2 m along X. Square sockets for the small door are on the end walls' outer cells: `NegX` of (−1, ±1, 0) and `PosX` of (2, ±1, 0). Each door stands centred between a pilaster and the rib in the corner.
+- **Inside:** a portal rib across the middle makes two bays. The cryochambers go along the +Y wall, 6.95 m clear in each bay in front of the 30 cm skirting, and a glass window fills each bay of the −Y wall. The central machine goes between the end walls' pilasters, 4.7 m apart.
+
 ## The small door
 
 `BP_Laboratory_SmallDoor` (`Content/Outposts/ResearchOutpost/`, its meshes in `SmallDoor/`, source in `SourceArt/World/Laboratory_SmallDoor/`) is an insert: a sliding door for a square opening (the user's calls, 2026-12-12). The laboratory in its name is the research outpost.

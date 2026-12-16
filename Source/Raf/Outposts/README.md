@@ -6,7 +6,7 @@ Outposts were called megastructures until 2026-12-13. `[CoreRedirects]` in `Conf
 
 Each kit of modules has a doc of its own. Read the one the task needs:
 - `Greybox.md`: the greybox set, its inserts and the test outpost.
-- `ResearchOutpost.md`: the airlock exit, the intersection, the dining hall, the small sliding door and the cryochamber.
+- `ResearchOutpost.md`: the airlock exit, the intersection, the dining hall, the cryo lab, the small sliding door and the cryochamber.
 
 These are the user's design decisions:
 - outposts are built from modules, and each module holds its own air (2026-12-05)

@@ -75,6 +75,7 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 - **Show a render sheet** of the checked model: `Blender -b <file.blend> --python SourceArt/Tools/render_sheet.py -- <out.png> [<collection>…]`. Name the model's other collections (window, previews) to show it whole. Compare the sheet with the concept view by view, then send it with the size and triangle count. Against a reference mesh, also compare depth renders from the same orthographic cameras with the outlines overlaid: solid renders side by side hide a wrong profile.
 - **Baked meshes:** `render_baked.py` renders collections lit from the side, with a baked texture set on the low-poly ones, to compare with the high-poly (`SM_Laboratory_SmallDoor.blend` builds its low-poly meshes and their UV atlases in its build script).
 - **Close-ups** show joints the sheet is too small for: `render_closeups.py` (`ends` shoots both ends of every tube), and `sheet.sh` puts renders side by side with labels.
+- **Rooms from inside:** `render_inside.py` renders a room, such as an outpost module, from camera spots inside it, to compare with a concept image from the same angle.
 - **Show a rough form first:** for a change the user judges by eye, such as a new shape, recess or seam, show a quick rough version, or two variants, before adding detail.
 
 ### Importing
