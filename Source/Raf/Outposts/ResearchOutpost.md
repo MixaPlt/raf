@@ -1,6 +1,6 @@
 # The research outpost
 
-Hand-modelled modules and a door made to the grid (`README.md`), a cryochamber, and the dining hall's furniture. The three modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in a folder named after it (`AirlockExit/`, `Intersection/`, `DiningHall/`), their sources in `SourceArt/World/ResearchOutpost_<Model>/`, and all three are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
+Hand-modelled modules and a door made to the grid (`README.md`), a cryochamber, and the dining hall's furniture. The four modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in a folder named after it (`AirlockExit/`, `Intersection/`, `DiningHall/`, `CryoLab/`), their sources in `SourceArt/World/ResearchOutpost_<Model>/`, and all but the cryo lab are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
 
 ## The airlock exit
 
@@ -24,6 +24,16 @@ Hand-modelled modules and a door made to the grid (`README.md`), a cryochamber, 
 - **Furniture:** four booths (`BoothCouch/`) with their tables (`DiningTable/`), the kitchen unit (`KitchenUnit/`) with two coffee machines (`CoffeeMachine/`) on its counter, and two bins (`Bin/`) beside the booths nearest the kitchen and the door: components of the module, each its own model beside the Blueprint.
 - **On the grid:** its origin is the middle cell, with the square socket on the middle of the `PosX` side. The room's axis stands 90 cm toward the socket from the root, so the door wall meets the face in a 30 cm collar.
 - **Air:** four boxes turned 45° apart fill the octagon out to the walls' outer face up to the vault, four more each fill the vault's lower part and the skylight's opening, and one reaches 5 cm out of the socket.
+
+## The cryo lab
+
+The start room, where players wake in cryochambers (the user's calls, 2026-12-16): a white lab on 3 × 4 × 2 cells, 11.4 m wide, 15.4 m long and 6.2 m high inside, flat outside on the cells' faces. Its Blueprint is `BP_ResearchOutpost_CryoLab`, with its meshes in `CryoLab/`; nothing stands inside yet. The test outpost has one (`Greybox.md`).
+- **Meshes:** `SM_ResearchOutpost_CryoLab` (11.2k triangles, not Nanite) and `_Glass`, built by `build_cryo_lab.py` (`SourceArt/World/ResearchOutpost_CryoLab/`). The walls, floor and ceiling are flat panels on `Panel_White` with the shared panel material's `MI_OutpostPanel_White` (`Content/Outposts/Panel/`). The other slots have the lab's own instances: `M_ResearchOutpost_Intersection`'s, with Paint and Interior in the panels' white, and copies of the dining hall's lamp and glass. It collides as `SM_ResearchOutpost_CryoLab_Collision`, glass included.
+- **Vents:** the vent panel's three sizes (`SourceArt/World/ResearchOutpost_VentPanel/`) are merged into the hull when it's built, so rebuild, export and reimport the hull after the vent panel changes.
+- **Import:** Interchange with Blender's normals, full-precision UVs (the panels' positions are in cm) and no lightmap UVs.
+- **On the grid:** its origin is cell (0,0,0) of cells −1..2 along X, −1..1 along Y and 0..1 up, the room's middle 2 m along X. Square sockets for the small door are on the end walls' outer cells: `NegX` of (−1, ±1, 0) and `PosX` of (2, ±1, 0). Each door stands centred between a pilaster and the rib in the corner.
+- **Air:** one box fills the room out to the walls' outer faces up to halfway up the ceiling's 45° corners, a narrower one the band between them, and one reaches 5 cm out of each socket.
+- **Inside:** a portal rib across the middle makes two bays. The cryochambers go along the +Y wall, 6.95 m clear in each bay in front of the 30 cm skirting, and a glass window fills each bay of the −Y wall. The central machine goes between the end walls' pilasters, 4.7 m apart.
 
 ## The small door
 
