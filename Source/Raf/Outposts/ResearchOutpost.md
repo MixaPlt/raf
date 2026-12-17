@@ -37,6 +37,7 @@ The start room, where players wake in cryochambers (the user's calls, 2026-12-16
 - **Furniture** (the user's calls, 2026-12-17, after the furnished concept): components of the module.
   - Four cryochambers (`BP_ResearchOutpost_Cryochamber`, as child actors) side by side in the −X bay, 10 cm apart, backs 20 cm off the −Y wall's skirting. The first stands 63 cm from the end wall, half across that end's −Y door: the user chose this over two each side of the middle rib.
   - Two rows of two desks (`Desk/`) end to end in the −X bay, toward the windows, their sitters facing +X, with a drawer unit (`Desk/`) under each by the join and a chair (`Chair/`) at each, turned up to 20° (the user placed them, 2026-12-17). The desks, drawer units and chairs are 15% over real size, since at real size they looked small beside the character: the desk tops are 86 cm high, the seats 55 cm.
+  - A computer set on each desk, children of its desk component (`Desk<n>_Monitor1`–`3`, `_Keyboard`, `_Computer`), as in the concept: three monitors (`Monitor/`) side by side, the outer two turned 25° inward, a keyboard (`Keyboard/`) in front, and a tower (`Computer/`) on the floor under the desk's other end from its drawer unit. 15% over real size like the desk; one static mesh each, their sources in `SourceArt/World/ResearchOutpost_<Model>/`. They take the desk's and chair's material instances; the monitor's screen is off, on its own slot (`MI_ResearchOutpost_Monitor_Screen`).
 
 ## The small door
 
