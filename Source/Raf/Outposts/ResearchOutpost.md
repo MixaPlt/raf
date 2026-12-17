@@ -38,6 +38,7 @@ The start room, where players wake in cryochambers (the user's calls, 2026-12-16
   - Four cryochambers (`BP_ResearchOutpost_Cryochamber`, as child actors) side by side in the −X bay, 10 cm apart, backs 20 cm off the −Y wall's skirting. The first stands 63 cm from the end wall, half across that end's −Y door: the user chose this over two each side of the middle rib.
   - Two rows of two desks (`Desk/`) end to end in the −X bay, toward the windows, their sitters facing +X, with a drawer unit (`Desk/`) under each by the join and a chair (`Chair/`) at each, turned up to 20° (the user placed them, 2026-12-17). The desks, drawer units and chairs are 15% over real size, since at real size they looked small beside the character: the desk tops are 86 cm high, the seats 55 cm.
   - A computer set on each desk, children of its desk component (`Desk<n>_Monitor1`–`3`, `_Keyboard`, `_Computer`), as in the concept: three monitors (`Monitor/`) side by side, the outer two turned 25° inward, a keyboard (`Keyboard/`) in front, and a tower (`Computer/`) on the floor under the desk's other end from its drawer unit. 15% over real size like the desk; one static mesh each, their sources in `SourceArt/World/ResearchOutpost_<Model>/`. They take the desk's and chair's material instances; the monitor's screen is off, on its own slot (`MI_ResearchOutpost_Monitor_Screen`).
+  - The supercomputer (see below) at the +X end, between the end wall's pilasters: `Supercomputer` with `Supercomputer_Glass` under it, at (760, 0, 0) cm, turned 180° to face the room. That leaves 1 m clear behind its base plate and 74 cm beside it to each pilaster.
 
 ## The small door
 
@@ -54,3 +55,11 @@ The start room, where players wake in cryochambers (the user's calls, 2026-12-16
 - **Baked version:** deleted from Content (the user's call, 2026-12-14). `bake_cryochamber.py` and the low mode of `build_cryochamber.py` stay in the `.blend`, with their last export beside it, if a baked version is ever needed again.
 - **Lid:** its own mesh, with its pivot on the hinge line at its +Y edge, where it swings out: (47, 35.6, 0) cm in the Blueprint. Nothing opens it yet.
 - **Collision:** hulls round the floor, walls, roof, header and canister leave the room behind the lid free (78 cm wide, 1.83 m high); the lid's is a box.
+
+## The supercomputer
+
+`SM_ResearchOutpost_Supercomputer` and `_Glass` (`Content/Outposts/ResearchOutpost/Supercomputer/`, source in `SourceArt/World/ResearchOutpost_Supercomputer/`): the cryo lab's central machine, after the user's turnaround sheet (`References/`). Nothing moves (the user's call, 2026-12-17).
+- **Size:** 5.6 m tall, 3.2 m wide and 2.7 m deep over its base plate, 60 cm under the lab's ceiling. `build_supercomputer.py` builds the machine at the sheet's size and scales it by 1.16. The console, which players use, is built at the furniture's 15%-over-real size: its keypad is 1.06–1.20 m high, its screens 1.3–1.9 m.
+- **Meshes:** like the cryochamber's: the body is high-poly (70k triangles) with Nanite on, one flat material per part, and the glass of the pipes and canisters is its own regular mesh. Imported through Interchange with Blender's normals and no lightmap UVs.
+- **Materials:** the model's own instances: `M_FlatCol` for its colours, and `M_Sub_Screen` for `Glow` (the fluid inside the glass) and `Light` (the racks' lights). The console's screens are off (the user's call): dark glass on their own slot, `MI_ResearchOutpost_Supercomputer_Screen`, for a lit material to replace later. The glass is the research sub's (`MI_ResearchOutpost_Supercomputer_Glass`).
+- **Collision:** hulls round the base plate (low enough to step onto), the column, the cap, the console's body and keypad desk, the pipes in front, and each tank with its canister. The glass has none: the body's hulls cover it.
