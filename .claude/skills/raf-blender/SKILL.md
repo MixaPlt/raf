@@ -38,13 +38,13 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 
 - **Files** belong in this repository, in a folder per model, `SourceArt/<System>/<Name>/` (the user's call, 2026-12-12): one `SM_<Name>.blend`, with one `SM_` object and FBX per mesh (`SM_<Name>.fbx`, `SM_<Name>_Rotor.fbx`) and the model's textures beside it. Git LFS takes them all. Never under `Content/`: the editor imports new files there by itself. They go on the branch that gets the Unreal assets made from them (AGENTS.md's Worktrees); list them for the user to commit. The scripts below are in `SourceArt/Tools/`, each with its usage at the top.
 - **Keep your tools there too:** on a long modelling task, a check or render script you'll run again goes in `SourceArt/Tools/`, with its usage at the top, not in the scratchpad, which a context reset or a reboot loses.
-- **Scale:** model in metres at real size with the scene's unit scale at 1.0, and keep the FBX exporter's default scale: 1 m arrives as 100 cm.
+- **Scale:** model in metres at the size it has in the game with the scene's unit scale at 1.0, and keep the FBX exporter's default scale: 1 m arrives as 100 cm.
 - **Axes:** Blender's +X arrives as Unreal's +X (forward) and +Y as -Y, so face a mesh's front along +X.
 - **Pivot:** Blender's world origin becomes the mesh's pivot, since Unreal bakes object transforms into the mesh.
 
 ### Building
 
-- **From a concept sheet,** measure each view in pixels and scale it to a real size, checked against a character (its capsule is 70 cm across and 180 cm tall) and the space the mesh goes in.
+- **From a concept sheet,** measure each view in pixels and scale it to a real size, or 15% over it for what people use (`Source/Raf/ModelStyle.md`), checked against a character (its capsule is 70 cm across and 175 cm tall) and the space the mesh goes in.
 - **From a reference mesh,** such as a generated `.glb`: the raf-remodel skill.
 - **Script a model built from shapes:** keep the script in the `.blend` as a text block, `build_<model>.py`, so a later session changes numbers and rebuilds instead of reshaping by hand. `SM_ResearchSub_Seat.blend`'s `build_seat.py` is the example.
 - **Style:** every model follows `Source/Raf/ModelStyle.md`; vehicles and their parts also follow `Source/Raf/Vehicles/VehicleStyle.md`: paths, metal sheets, screws along the paths, colours.
