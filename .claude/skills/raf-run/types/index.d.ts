@@ -3,7 +3,7 @@ export type RunPhase = 'idle' | 'building' | 'running' | 'failed'
 export type RunState = {
   /** The session's directory the root was found from. */
   cwd: string
-  /** The session's checkout root; null outside a Raf checkout on a Mac. */
+  /** The session's checkout root; null outside a Raf checkout on a Mac or Windows. */
   root: string | null
   phase: RunPhase
   /** When the build started, in ms since the epoch. */

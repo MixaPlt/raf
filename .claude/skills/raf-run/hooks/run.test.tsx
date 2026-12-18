@@ -98,6 +98,85 @@ test("a commandlet isn't an open editor", async ($, on) => {
   expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
 })
 
+const WIN_ROOT = 'D:/raf/.claude/worktrees/wt'
+const WIN_EDITOR = '"D:\\UE_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe"'
+
+// Stands in for Windows, git, reg, tasklist and PowerShell; PowerShell lists the given editor command lines.
+function stubWindows(on: any, editors: string[], runs: { argv: string[]; env?: Record<string, string> }[] = []) {
+  on('session.machine', () => ({ value: { sysname: 'Windows_NT', release: '10.0.26200', machine: 'x86_64' } }))
+  on('fs.read', () => ({ value: '{ "EngineAssociation": "5.8" }' }))
+  on('command.register', () => ({ value: { command: 'raf-run' } }))
+  on('clock.every', () => ({ value: undefined }))
+  on('process.run', (_: unknown, e: { argv: readonly string[]; init?: { env?: Record<string, string> } }) => {
+    runs.push({ argv: [...e.argv], env: e.init?.env })
+    const script = e.argv[e.argv.length - 1]
+    const stdout =
+      e.argv[0] === 'git' ? `${WIN_ROOT}\n`
+      : e.argv[0] === 'reg' ? '\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\EpicGames\\Unreal Engine\\5.8\r\n    InstalledDirectory    REG_SZ    D:\\UE_5.8\r\n\r\n'
+      : e.argv[0] === 'tasklist' ? (editors.length ? '"UnrealEditor.exe","1234","Console","1","900,000 K"\r\n' : 'INFO: No tasks are running which match the specified criteria.\r\n')
+      : script.includes('Get-CimInstance') ? editors.map(line => `${line}\r\n`).join('')
+      : ''
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('session.cwd', () => ({ value: WIN_ROOT }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+}
+
+test('Windows: idle with no editor open', async ($, on) => {
+  stubWindows(on, [])
+  await $.session.start({ cwd: WIN_ROOT, surface: 'desktop', isInteractive: true })
+
+  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
+})
+
+test("Windows: running while this checkout's editor is open, in backslashes and any case", async ($, on) => {
+  stubWindows(on, [`${WIN_EDITOR} "d:\\raf\\.claude\\worktrees\\wt\\Raf.uproject" -skipcompile`])
+  await $.session.start({ cwd: WIN_ROOT, surface: 'desktop', isInteractive: true })
+
+  expect(await button($)).toEqual({ label: '● Running', tone: 'good', isOtherOpen: false })
+})
+
+test("Windows: red while another checkout's editor is open, not for a commandlet", async ($, on) => {
+  stubWindows(on, [`${WIN_EDITOR} D:\\raf\\Raf.uproject`, `${WIN_EDITOR} D:\\raf\\.claude\\worktrees\\wt\\Raf.uproject -run=pythonscript`])
+  await $.session.start({ cwd: WIN_ROOT, surface: 'desktop', isInteractive: true })
+
+  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: true })
+})
+
+test('Windows: builds through cmd and opens the editor through WMI', async ($, on) => {
+  const runs: { argv: string[]; env?: Record<string, string> }[] = []
+  stubWindows(on, [], runs)
+  const builds: { argv: readonly string[]; env?: Record<string, string> }[] = []
+  on('process.spawn', async function* (_: unknown, e: { argv: readonly string[]; env?: Record<string, string> }) {
+    builds.push(e)
+    return { value: { code: 0, signal: null } }
+  })
+  await $.session.start({ cwd: WIN_ROOT, surface: 'desktop', isInteractive: true })
+
+  const result = await $.command.run({ command: 'raf-run', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  const opens = () => runs.filter(r => r.argv[r.argv.length - 1].includes('Invoke-CimMethod'))
+  // The build runs on after the command answers.
+  for (let i = 0; i < 100 && opens().length === 0; i++) {
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
+
+  expect(result.text).toBe(`Building RafEditor in ${WIN_ROOT}.`)
+  expect(builds.length).toBe(1)
+  expect(builds[0].argv).toEqual([
+    'cmd.exe', '/d', '/c', 'call', '%RAF_BUILD%',
+    'RafEditor', 'Win64', 'Development', '%RAF_PROJECT%', '-WaitMutex', '-NoHotReloadFromIDE',
+  ])
+  expect(builds[0].env).toEqual({
+    RAF_BUILD: '"D:\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat"',
+    RAF_PROJECT: '"-Project=D:\\raf\\.claude\\worktrees\\wt\\Raf.uproject"',
+  })
+  expect(opens().length).toBe(1)
+  expect(opens()[0].env).toEqual({
+    RAF_EDITOR: '"D:\\UE_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe" "D:\\raf\\.claude\\worktrees\\wt\\Raf.uproject"',
+  })
+})
+
 test("refuses while another checkout's editor is open", async ($, on) => {
   const opened: string[][] = []
   const refusal = "Another checkout's editor is open."
