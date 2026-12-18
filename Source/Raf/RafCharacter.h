@@ -16,6 +16,7 @@ class URafInteractorComponent;
 class URafInventoryComponent;
 class URafInventoryUserComponent;
 class URafCameraZoomComponent;
+class URafGrabberComponent;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -65,6 +66,10 @@ class ARafCharacter : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<URafInventoryUserComponent> InventoryUser;
 
+	/** Holds grabbed items in front of the character, lets go of them and throws them */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<URafGrabberComponent> Grabber;
+
 protected:
 
 	/** Jump Input Action. A swimmer holding it moves up. */
@@ -98,6 +103,18 @@ protected:
 	/** Camera Zoom Input Action, an Axis1D: positive moves the camera closer */
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* ZoomAction;
+
+	/** Grab Input Action: grabs what the character looks at, or lets go of the held item */
+	UPROPERTY(EditAnywhere, Category="Input")
+	UInputAction* GrabAction;
+
+	/** Attack Input Action. For now it throws the held item. */
+	UPROPERTY(EditAnywhere, Category="Input")
+	UInputAction* AttackAction;
+
+	/** Secondary Attack Input Action. For now it lets go of the held item. */
+	UPROPERTY(EditAnywhere, Category="Input")
+	UInputAction* SecondaryAttackAction;
 
 public:
 
@@ -173,6 +190,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoZoom(float Steps);
 
+	/** Grabs what the character looks at, or lets go of the held item, from either controls or UI interfaces */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoGrab();
+
+	/** Throws the held item, from either controls or UI interfaces. Does nothing while the inventory screen is open. */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoAttack();
+
+	/** Lets go of the held item, from either controls or UI interfaces. Does nothing while the inventory screen is open. */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoSecondaryAttack();
+
 public:
 
 	/** Returns CameraBoom subobject **/
@@ -195,5 +224,8 @@ public:
 
 	/** Returns InventoryUser subobject **/
 	FORCEINLINE URafInventoryUserComponent* GetInventoryUser() const { return InventoryUser; }
+
+	/** Returns Grabber subobject **/
+	FORCEINLINE URafGrabberComponent* GetGrabber() const { return Grabber; }
 };
 

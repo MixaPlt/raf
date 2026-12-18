@@ -16,6 +16,7 @@ Every console variable and command Raf defines, plus the engine ones its READMEs
 | --- | --- | --- | --- |
 | `raf.Debug.ExecOn <instance> <command>` | Command | Editor | Runs a command as another PIE window's player. |
 | `raf.Debug.Noclip [player] [speed]` | Command | Host | Turns a player into a spectator that flies through everything, or back. |
+| `raf.Grabbing.Debug` | Variable | Server and holder | Draws each held item's pull to its hold point. |
 | `raf.Interaction.Debug` | Variable | Local player | Draws the interaction trace. |
 | `raf.Inventory.Debug` | Variable | Local player | Lists inventories on screen and labels item drops. |
 | `raf.Inventory.List` | Command | Local player | Logs the local player's inventories. |
@@ -84,6 +85,14 @@ raf.Debug.Noclip 1
 - **The character** waits hidden where the player left it, with no collision and no movement, and keeps its inventory. Collision doesn't replicate, so other clients still have it there: walking into that spot can stutter while the server lets them through. It doesn't ride a moving vehicle.
 - **How it works.** It uses the engine's spectating state on `ARafPlayerController` (`BeginNoclip`, `EndNoclip`). The spectator exists only on the player's own machine, which reports its view to the server four times a second. The server keeps terrain collision around that view, so there's ground where the character comes back. `NoclipSpeed` replicates to the player, and their machine spawns the spectator once both it and the loss of the character have arrived.
 - **Saving and leaving.** The world save stores a player in noclip from the character they left: where it waits, and its inventory. A player who leaves while in noclip is saved the same way, and their character is removed with them.
+
+## Grabbing
+
+Source: `Source/Raf/Grabbing/RafGrabberComponent.cpp`. See `Source/Raf/Grabbing/README.md`.
+
+### `raf.Grabbing.Debug` (0/1)
+
+Draws, on the machines that pull a held item (the server's window and the holder's), a line from the item's center to its hold point with a point there: green while the pull is under Hold Force, yellow at it.
 
 ## Interaction
 

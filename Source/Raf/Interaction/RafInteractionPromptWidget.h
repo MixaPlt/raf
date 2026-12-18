@@ -24,11 +24,15 @@ class URafInteractionPromptWidget : public UUserWidget
 
 protected:
 
-	/** Input action whose key the prompt shows */
+	/** Input action whose key the prompt shows for interactables that take Interact */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Interaction")
 	TObjectPtr<UInputAction> InteractAction;
 
-	/** Prompt text. {Key} becomes the key bound to InteractAction, and {Action} the interactable's action text. */
+	/** Input action whose key the prompt shows for interactables that take Grab */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Interaction")
+	TObjectPtr<UInputAction> GrabAction;
+
+	/** Prompt text. {Key} becomes the key bound to the prompt's input action, and {Action} the interactable's action text. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Interaction")
 	FText PromptFormat = NSLOCTEXT("RafInteraction", "PromptFormat", "Press '{Key}' to {Action}");
 
@@ -38,9 +42,9 @@ protected:
 
 public:
 
-	/** Returns the display name of the key bound to InteractAction, for example "E" */
+	/** Returns the display name of the key bound to Input's action, for example "G" for Grab */
 	UFUNCTION(BlueprintPure, Category="Interaction")
-	FText GetInteractKeyText() const;
+	FText GetKeyText(ERafInteractionInput Input) const;
 
 protected:
 

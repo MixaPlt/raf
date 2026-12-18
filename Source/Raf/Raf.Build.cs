@@ -46,7 +46,8 @@ public class Raf : ModuleRules
 			"Raf/World",
 			"Raf/Outposts",
 			"Raf/Water",
-			"Raf/Climbing"
+			"Raf/Climbing",
+			"Raf/Grabbing"
 		});
 
 		// Uncomment if you are using Slate UI
