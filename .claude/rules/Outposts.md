@@ -14,6 +14,7 @@ paths:
   - The grid is 4 m cells, quarter turns and integers only, with every module on cells. Each cell reaches from 1 m under its floor to 3 m over it, so a wall hatch's center is its face's center (2026-12-06). Socket types are data assets, and an opening no insert closes stays open (2026-12-06).
   - Outposts never move, so their modules are Static (2026-12-12).
   - Inserts stand in one face's opening each: doors, panels and adapters between two types (2026-12-07). Door leaves slide into the walls beside a square opening, which every square module keeps solid (2026-12-07).
+  - A wall with a socket is 20 cm thick at the opening, from the cell's face inward (2026-12-18).
   - Walls of metal sheets with screws in their corners take one shared material instead of a bake per model: domed bolts with no washer, a thin dark seam gap and a slight shade per panel, with dark, matte bolts only in the corners (2026-12-16).
 - **Docs:** the README has the grid, sockets, inserts and state, `Greybox.md` and `ResearchOutpost.md` each kit, and `Panels.md` the shared panel material. Read the README before outpost or module work, and a kit's doc before changing its modules. Where outposts stand, and how the generator spawns and saves them, is World's (`Source/Raf/World/OutpostPlan.md`).
 - **Old name:** outposts were megastructures until 2026-12-13. `[CoreRedirects]` map the old C++ names: keep those entries.
