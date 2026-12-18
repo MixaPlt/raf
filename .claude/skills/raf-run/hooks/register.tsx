@@ -12,19 +12,37 @@ function project(root: string) {
   return `${root}/Raf.uproject`
 }
 
-/** The engine folder from Raf.uproject's EngineAssociation; null when the file isn't there. */
+async function isWindows($: EngineInterface) {
+  return (await $.session.machine()).sysname === 'Windows_NT'
+}
+
+function windowsPath(path: string) {
+  return path.replace(/\//g, '\\')
+}
+
+/** The engine folder from Raf.uproject's EngineAssociation; null when the file isn't there or, on Windows, the engine isn't installed. */
 async function enginePath($: EngineInterface, root: string): Promise<string | null> {
+  let association: string
   try {
-    const uproject = JSON.parse(await $.fs.read(project(root)))
-    return `/Users/Shared/Epic Games/UE_${uproject.EngineAssociation}`
+    association = JSON.parse(await $.fs.read(project(root))).EngineAssociation
   } catch {
     return null
   }
+  if (!(await isWindows($))) {
+    return `/Users/Shared/Epic Games/UE_${association}`
+  }
+  // The Epic launcher records each engine it installs here.
+  const reg = await $.process.run([
+    'reg', 'query', `HKLM\\SOFTWARE\\EpicGames\\Unreal Engine\\${association}`, '/v', 'InstalledDirectory',
+  ])
+  const found = /InstalledDirectory\s+REG_SZ\s+(.+)/.exec(reg.stdout)
+  return reg.exitCode === 0 && found !== null ? found[1].trim() : null
 }
 
-/** The checkout root of a Raf checkout on a Mac; null otherwise. */
+/** The checkout root of a Raf checkout on a Mac or Windows; null otherwise. */
 async function findRoot($: EngineInterface, cwd: string): Promise<string | null> {
-  if ((await $.session.machine()).sysname !== 'Darwin') {
+  const { sysname } = await $.session.machine()
+  if (sysname !== 'Darwin' && sysname !== 'Windows_NT') {
     return null
   }
   const git = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd })
@@ -37,13 +55,31 @@ async function findRoot($: EngineInterface, cwd: string): Promise<string | null>
 
 /** Open editors (not -game runs or commandlets), by command line: one opened on this checkout names its Raf.uproject. */
 async function editors($: EngineInterface, root: string) {
-  const { stdout } = await $.process.run(['ps', '-axww', '-o', 'command'])
-  const lines = stdout
-    .split('\n')
-    .filter(line => line.includes(EDITOR_BINARY) && !line.includes(' -game') && !line.includes(' -run='))
-  const isMine = (line: string) => line.includes(project(root))
+  const lines = (await editorCommandLines($))
+    .filter(line => !line.includes(' -game') && !line.includes(' -run='))
+  // Windows command lines may use either slash, in any case.
+  const comparable = (text: string) => text.replace(/\\/g, '/').toLowerCase()
+  const isMine = (line: string) => comparable(line).includes(comparable(project(root)))
 
   return { isMineOpen: lines.some(isMine), isOtherOpen: lines.some(line => !isMine(line)) }
+}
+
+/** The command lines of every running Unreal editor process. */
+async function editorCommandLines($: EngineInterface): Promise<string[]> {
+  if (!(await isWindows($))) {
+    const { stdout } = await $.process.run(['ps', '-axww', '-o', 'command'])
+    return stdout.split('\n').filter(line => line.includes(EDITOR_BINARY))
+  }
+  // tasklist is quick; PowerShell, which reads command lines, runs only while an editor is open.
+  const tasks = await $.process.run(['tasklist', '/FI', 'IMAGENAME eq UnrealEditor.exe', '/FO', 'CSV', '/NH'])
+  if (!tasks.stdout.includes('UnrealEditor.exe')) {
+    return []
+  }
+  const { stdout } = await $.process.run([
+    'powershell', '-NoProfile', '-NonInteractive', '-Command',
+    "Get-CimInstance Win32_Process -Filter 'Name=''UnrealEditor.exe''' | ForEach-Object CommandLine",
+  ])
+  return stdout.split('\n').map(line => line.trim()).filter(line => line !== '')
 }
 
 /** Follows the session's directory, then reads which editors are open and how long the build has run. */
@@ -73,21 +109,62 @@ async function refresh($: EngineInterface) {
   })
 }
 
-async function build($: EngineInterface, root: string, engine: string, startedAt: number) {
-  let output = ''
-  let code: number | null = null
-  try {
-    // -NoHotReloadFromIDE: without it the build hot-reloads into any open editor of this engine.
-    const child = $.process.spawn({
+/** The editor build: Build.sh on a Mac, Build.bat on Windows. */
+function buildRequest(root: string, engine: string, isWin: boolean) {
+  // -NoHotReloadFromIDE: without it the build hot-reloads into any open editor of this engine.
+  if (!isWin) {
+    return {
       argv: [
         `${engine}/Engine/Build/BatchFiles/Mac/Build.sh`,
         'RafEditor', 'Mac', 'Development',
         `-Project=${project(root)}`, '-WaitMutex', '-NoHotReloadFromIDE',
       ],
       cwd: root,
-    })
+    }
+  }
+  // A .bat runs only through cmd. Quoted paths go in the environment: cmd misreads the quotes a spawn adds.
+  return {
+    argv: [
+      'cmd.exe', '/d', '/c', 'call', '%RAF_BUILD%',
+      'RafEditor', 'Win64', 'Development', '%RAF_PROJECT%', '-WaitMutex', '-NoHotReloadFromIDE',
+    ],
+    cwd: root,
+    env: {
+      RAF_BUILD: `"${windowsPath(engine)}\\Engine\\Build\\BatchFiles\\Build.bat"`,
+      RAF_PROJECT: `"-Project=${windowsPath(project(root))}"`,
+    },
+  }
+}
+
+/** Opens a detached editor on the checkout, so it outlives the session. */
+async function openEditor($: EngineInterface, root: string, engine: string, isWin: boolean) {
+  if (!isWin) {
+    return $.process.run([
+      'open', '-n', '-a', `${engine}/Engine/Binaries/Mac/UnrealEditor.app`, '--args', project(root),
+    ])
+  }
+  // WMI starts it outside the session's process tree, which ends with the session.
+  return $.process.run(
+    [
+      'powershell', '-NoProfile', '-NonInteractive', '-Command',
+      '$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:RAF_EDITOR }; exit $r.ReturnValue',
+    ],
+    {
+      env: {
+        RAF_EDITOR: `"${windowsPath(engine)}\\Engine\\Binaries\\Win64\\UnrealEditor.exe" "${windowsPath(project(root))}"`,
+      },
+    },
+  )
+}
+
+async function build($: EngineInterface, root: string, engine: string, startedAt: number) {
+  const isWin = await isWindows($)
+  let output = ''
+  let code: number | null = null
+  try {
+    const child = $.process.spawn(buildRequest(root, engine, isWin))
     for await (const { text } of child) {
-      output = (output + text).slice(-20000)
+      output = (output + text).replace(/\r/g, '').slice(-20000)
       const elapsed = Math.floor(((await $.clock.now()) - startedAt) / 1000)
       await update($, run, (s): RunState => (s.elapsed === elapsed ? s : { ...s, elapsed }))
     }
@@ -113,12 +190,9 @@ async function build($: EngineInterface, root: string, engine: string, startedAt
     $.ui.toast(refusal)
     return
   }
-  // `open` detaches the editor, so it outlives the session.
-  const opened = await $.process.run([
-    'open', '-n', '-a', `${engine}/Engine/Binaries/Mac/UnrealEditor.app`, '--args', project(root),
-  ])
+  const opened = await openEditor($, root, engine, isWin)
   if (opened.exitCode !== 0) {
-    $.ui.log(`raf-run: could not open the editor: ${opened.stderr.trim()}`)
+    $.ui.log(`raf-run: could not open the editor: ${opened.stderr.trim() || `exit code ${opened.exitCode}`}`)
     $.ui.toast('Could not open the editor')
     await update($, run, (s): RunState => ({ ...s, phase: 'failed' }))
     return
