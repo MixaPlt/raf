@@ -1,6 +1,6 @@
 # The research outpost
 
-Hand-modelled modules and a door made to the grid (`README.md`), a cryochamber, and the dining hall's and the cryo lab's furniture. The four modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in a folder named after it (`AirlockExit/`, `Intersection/`, `DiningHall/`, `CryoLab/`), their sources in `SourceArt/World/ResearchOutpost_<Model>/`, and all but the cryo lab are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
+Hand-modelled modules, doors and a panel made to the grid (`README.md`), a cryochamber, and the dining hall's and the cryo lab's furniture. The four modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in a folder named after it (`AirlockExit/`, `Intersection/`, `DiningHall/`, `CryoLab/`), their sources in `SourceArt/World/ResearchOutpost_<Model>/`, and all but the cryo lab are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
 
 ## The airlock exit
 
@@ -27,18 +27,18 @@ Hand-modelled modules and a door made to the grid (`README.md`), a cryochamber, 
 
 ## The cryo lab
 
-The start room, where players wake in cryochambers (the user's calls, 2026-12-16): a white lab on 3 × 4 × 2 cells, 11.4 m wide, 15.4 m long and 6.2 m high inside, flat outside on the cells' faces. Its Blueprint is `BP_ResearchOutpost_CryoLab`, with its meshes in `CryoLab/`. The test outpost has one (`Greybox.md`).
+The start room, where players wake in cryochambers (the user's calls, 2026-12-16): a white lab on 3 × 4 × 2 cells, 11.4 m wide, 15.6 m long and 6.2 m high inside, flat outside on the cells' faces. The end walls, with the sockets, are 20 cm thick, and the rest 30 cm. Its Blueprint is `BP_ResearchOutpost_CryoLab`, with its meshes in `CryoLab/`. The test outpost has one (`Greybox.md`).
 - **Meshes:** `SM_ResearchOutpost_CryoLab` (10.8k triangles, not Nanite) and `_Glass`, built by `build_cryo_lab.py` (`SourceArt/World/ResearchOutpost_CryoLab/`). The walls, floor and ceiling are flat panels on `Panel_White` with the shared panel material's `MI_OutpostPanel_White` (`Content/Outposts/Panel/`). The other slots have the lab's own instances: `M_ResearchOutpost_Intersection`'s, with Paint and Interior in the panels' white, and copies of the dining hall's lamp and glass. It collides as `SM_ResearchOutpost_CryoLab_Collision`, glass included.
 - **Vents:** the vent panel's three sizes (`SourceArt/World/ResearchOutpost_VentPanel/`) are merged into the hull when it's built, so rebuild, export and reimport the hull after the vent panel changes.
 - **Import:** Interchange with Blender's normals, full-precision UVs (the panels' positions are in cm) and no lightmap UVs.
-- **On the grid:** its origin is cell (0,0,0) of cells −1..2 along X, −1..1 along Y and 0..1 up, the room's middle 2 m along X. Square sockets for the small door are on the end walls' outer cells: `NegX` of (−1, ±1, 0) and `PosX` of (2, ±1, 0). Each door stands centred between a pilaster and the rib in the corner.
+- **On the grid:** its origin is cell (0,0,0) of cells −1..2 along X, −1..1 along Y and 0..1 up, the room's middle 2 m along X. Square sockets for the double door are on the end walls' outer cells: `NegX` of (−1, ±1, 0) and `PosX` of (2, ±1, 0). Each door stands centred between a pilaster and the rib in the corner.
 - **Air:** one box fills the room out to the walls' outer faces up to halfway up the ceiling's 45° corners, a narrower one the band between them, and one reaches 5 cm out of each socket.
-- **Inside:** a portal rib across the middle makes two bays, each 6.95 m clear along the long walls in front of the 30 cm skirting. The cryochambers stand along the −Y wall, and a glass window fills each bay of the +Y wall (the Blueprint's directions: `build_cryo_lab.py`'s Y is the other way). The central machine goes between the end walls' pilasters, 4.7 m apart. Each bay has two strip lights on each side of the ceiling, toward the bay's middle (the user's call, 2026-12-17).
+- **Inside:** a portal rib across the middle makes two bays, each 7.05 m clear along the long walls in front of the 30 cm skirting. The cryochambers stand along the −Y wall, and a glass window fills each bay of the +Y wall (the Blueprint's directions: `build_cryo_lab.py`'s Y is the other way). The central machine goes between the end walls' pilasters, 4.7 m apart. Each bay has two strip lights on each side of the ceiling, toward the bay's middle (the user's call, 2026-12-17).
 - **Furniture** (the user's calls, 2026-12-17, after the furnished concept): components of the module.
-  - Four cryochambers (`BP_ResearchOutpost_Cryochamber`, as child actors) side by side in the −X bay, 10 cm apart, backs 20 cm off the −Y wall's skirting. The first stands 63 cm from the end wall, half across that end's −Y door: the user chose this over two each side of the middle rib.
+  - Four cryochambers (`BP_ResearchOutpost_Cryochamber`, as child actors) in a row from the −X end wall, 10 cm apart, backs 20 cm off the −Y wall's skirting. The first stands 73 cm from the end wall, half across that end's −Y door. At 1.92 m wide the four no longer fit in the −X bay, so the fourth stands in front of the middle rib, which fits behind it: the user chose this over two each side of the rib, both times (2026-12-17, 2026-12-18).
   - Two rows of two desks (`Desk/`) end to end in the −X bay, toward the windows, their sitters facing +X, with a drawer unit (`Desk/`) under each by the join and a chair (`Chair/`) at each, turned up to 20° (the user placed them, 2026-12-17). The desks, drawer units and chairs are 15% over real size, since at real size they looked small beside the character: the desk tops are 86 cm high, the seats 55 cm.
   - A computer set on each desk, children of its desk component (`Desk<n>_Monitor1`–`3`, `_Keyboard`, `_Computer`), as in the concept: three monitors (`Monitor/`) side by side, the outer two turned 25° inward, a keyboard (`Keyboard/`) in front, and a tower (`Computer/`) on the floor under the desk's other end from its drawer unit. 15% over real size like the desk; one static mesh each, their sources in `SourceArt/World/ResearchOutpost_<Model>/`. They take the desk's and chair's material instances; the monitor's screen is off, on its own slot (`MI_ResearchOutpost_Monitor_Screen`).
-  - The supercomputer (see below) at the +X end, between the end wall's pilasters: `Supercomputer` with `Supercomputer_Glass` under it, at (760, 0, 0) cm, turned 180° to face the room. That leaves 1 m clear behind its base plate and 74 cm beside it to each pilaster.
+  - The supercomputer (see below) at the +X end, between the end wall's pilasters: `Supercomputer` with `Supercomputer_Glass` under it, at (760, 0, 0) cm, turned 180° to face the room. That leaves 1.1 m clear behind its base plate and 74 cm beside it to each pilaster.
 
 ## The small door
 
@@ -47,14 +47,27 @@ The start room, where players wake in cryochambers (the user's calls, 2026-12-16
 - **Door:** it starts closed. Interact on any of the three ("open door", "close door") flips `DoorToggle`, and `DoorMover` slides the leaf 108 cm away from its handle, through the surround into the wall, on every machine. It stays open until someone closes it.
 - **Collision:** boxes for the pillars, the lintel, the surround and the leaf. The threshold, 1.5 cm high, has none.
 
+## The double door
+
+`BP_ResearchOutpost_DoubleDoor` (its meshes in `DoubleDoor/`, source in `SourceArt/World/ResearchOutpost_DoubleDoor/`) is an insert: two leaves that slide apart in a square opening, after the doors in the cryo lab's concept (the user's calls, 2026-12-18).
+- **Meshes:** the frame (`SM_ResearchOutpost_DoubleDoor_Frame`, 2.0 × 2.4 m, with a way through 1.40 m wide and 2.25 m high and a lamp in its head), the leaves (`_LeafLeft`, `_LeafRight`) and the surround (`_Surround`), which fills the rest of the 2.4 × 2.4 m opening level with both 20 cm walls' faces. The frame stands 8 cm out of each wall into the room. 5.6k triangles in all, built by `build_double_door.py`, on flat colours: instances of `M_FlatCol`, Paint in the walls' white, and of `M_Sub_Screen` for the lamp. Their pivots are on the floor, centred on the face, so they sit 100 cm under the root.
+- **Door:** it starts closed. Interact on it ("open door", "close door") flips `DoorToggle`, and `DoorMover` slides each leaf 76 cm along its outer side, into the walls beside the opening, on every machine.
+- **Collision:** boxes for the jambs, the head and the surround's sides, and two hulls for each leaf. The threshold, 1.5 cm high, has none.
+
+## The square panel
+
+`BP_ResearchOutpost_SquarePanel` (its mesh in `SquarePanel/`, source in `SourceArt/World/ResearchOutpost_SquarePanel/`) is an insert that closes a square opening leading nowhere as plain wall (the user's call, 2026-12-18): a plug of the named cell's 20 cm wall, flush with both its faces, so name it from the module's cell.
+- **Mesh:** `SM_ResearchOutpost_SquarePanel`, 14 triangles, built by `build_square_panel.py`. Inside, two panels in the cryo lab's wall rows and its kick strip, 4 cm out into the room; outside, flat paint. Its slots take the cryo lab's instances (`MI_OutpostPanel_White` and the lab's Paint and Metal), so it matches the cryo lab's end walls. Imported like the cryo lab's hull.
+- **Collision:** one box, the plug.
+
 ## The cryochamber
 
-`SM_ResearchOutpost_Cryochamber_Nanite`, with `_Nanite_Glass` and `_Nanite_Lid` (`Content/Outposts/ResearchOutpost/Cryochamber/`, source in `SourceArt/World/ResearchOutpost_Cryochamber/`): a walk-in chamber 2.3 m tall behind a glass lid (the user's calls, 2026-12-13).
+`SM_ResearchOutpost_Cryochamber_Nanite`, with `_Nanite_Glass` and `_Nanite_Lid` (`Content/Outposts/ResearchOutpost/Cryochamber/`, source in `SourceArt/World/ResearchOutpost_Cryochamber/`): a walk-in chamber 2.75 m tall, 1.92 m wide and 1.71 m deep behind a glass lid (the user's calls, 2026-12-13; 20% over its first size since 2026-12-18).
 - **Blueprint:** `BP_ResearchOutpost_Cryochamber`, beside the modules' (the user's call, 2026-12-17): `Body`, `Glass` and `Lid` under a Static `Root`, all Static and `BlockAll`. It doesn't replicate: every machine spawns its own copies from the cryo lab's child actor components.
-- **Meshes:** the Nanite version is the one to use (the user's call, 2026-12-14: the baked one's shadows looked coarse). The body is the high-poly that `build_cryochamber.py` builds, 333k triangles with Nanite on, one flat material per part: instances of `M_FlatCol`, and of the research sub's `M_Sub_Screen` for the parts that glow. Nanite draws no translucency, so the canister's glass is its own regular mesh, and the lid (2.4k triangles, with its window) is one too. `nanite_cryochamber.py` in the `.blend` splits and exports them. The lid's window and the canister's glass use `MI_ResearchOutpost_Cryochamber_Glass`, the research sub's glass.
+- **Meshes:** the Nanite version is the one to use (the user's call, 2026-12-14: the baked one's shadows looked coarse). The body is the high-poly that `build_cryochamber.py` builds, 333k triangles with Nanite on, one flat material per part: instances of `M_FlatCol`, and of the research sub's `M_Sub_Screen` for the parts that glow. Nanite draws no translucency, so the canister's glass is its own regular mesh, and the lid (2.4k triangles, with its window) is one too. `nanite_cryochamber.py` in the `.blend` splits them, scales them by its `SCALE` (1.2) and exports them; `build_cryochamber.py` builds at the first size. The lid's window and the canister's glass use `MI_ResearchOutpost_Cryochamber_Glass`, the research sub's glass.
 - **Baked version:** deleted from Content (the user's call, 2026-12-14). `bake_cryochamber.py` and the low mode of `build_cryochamber.py` stay in the `.blend`, with their last export beside it, if a baked version is ever needed again.
-- **Lid:** its own mesh, with its pivot on the hinge line at its +Y edge, where it swings out: (47, 35.6, 0) cm in the Blueprint. Nothing opens it yet.
-- **Collision:** hulls round the floor, walls, roof, header and canister leave the room behind the lid free (78 cm wide, 1.83 m high); the lid's is a box.
+- **Lid:** its own mesh, with its pivot on the hinge line at its +Y edge, where it swings out: (56.4, 42.7, 0) cm in the Blueprint. Nothing opens it yet.
+- **Collision:** hulls round the floor, walls, roof, header and canister leave the room behind the lid free (94 cm wide, 2.2 m high); the lid's is a box.
 
 ## The supercomputer
 
