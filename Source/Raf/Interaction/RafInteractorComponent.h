@@ -74,9 +74,9 @@ public:
 	/** Updates the focus on the local player's machine */
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
-	/** Interacts with the focused interactable. Call it on the local player's machine, for example from input. */
+	/** Interacts with the focused interactable when its prompt takes Input, the pressed input. Call it on the local player's machine, for example from input. */
 	UFUNCTION(BlueprintCallable, Category="Interaction")
-	void Interact();
+	void Interact(ERafInteractionInput Input = ERafInteractionInput::Interact);
 
 	/** Server only: interacts with Interactable if it's within reach and can be used. Returns true if the interaction happened. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Interaction")
@@ -84,6 +84,12 @@ public:
 
 	/** Local player's machine: keeps the focus on Interactable whatever the player looks at, as a seat does for its occupant, until called with null */
 	void SetFocusOverride(UObject* Interactable);
+
+	/** Local player's machine: the focus trace passes through Actor, such as a held item, until RemoveIgnoredActor */
+	void AddIgnoredActor(AActor* Actor);
+
+	/** Local player's machine: the focus trace stops passing through Actor */
+	void RemoveIgnoredActor(AActor* Actor);
 
 	/** Returns what the local player is looking at */
 	UFUNCTION(BlueprintPure, Category="Interaction")
@@ -127,6 +133,9 @@ private:
 
 	/** Interactable the focus is kept on, or null */
 	TWeakObjectPtr<UObject> FocusOverride;
+
+	/** Actors the focus trace passes through */
+	TArray<TWeakObjectPtr<AActor>> IgnoredActors;
 
 	/** Current focus, on the local player's machine */
 	UPROPERTY(Transient)

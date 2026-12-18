@@ -19,6 +19,7 @@
 #include "RafInventoryUserComponent.h"
 #include "RafInventoryScreenComponent.h"
 #include "RafCameraZoomComponent.h"
+#include "RafGrabberComponent.h"
 #include "Raf.h"
 
 ARafCharacter::ARafCharacter(const FObjectInitializer& ObjectInitializer)
@@ -87,6 +88,9 @@ ARafCharacter::ARafCharacter(const FObjectInitializer& ObjectInitializer)
 
 	// Let the character move items between its inventories and open containers
 	InventoryUser = CreateDefaultSubobject<URafInventoryUserComponent>(TEXT("InventoryUser"));
+
+	// Let the character hold, drop and throw grabbable items
+	Grabber = CreateDefaultSubobject<URafGrabberComponent>(TEXT("Grabber"));
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character)
 	// are set in the derived blueprint asset named BP_Character (to avoid direct content references in C++)
@@ -179,6 +183,11 @@ void ARafCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 
 		// Camera zoom
 		EnhancedInputComponent->BindAction(ZoomAction, ETriggerEvent::Triggered, this, &ARafCharacter::Zoom);
+
+		// Grabbing, letting go and throwing, once per press
+		EnhancedInputComponent->BindAction(GrabAction, ETriggerEvent::Started, this, &ARafCharacter::DoGrab);
+		EnhancedInputComponent->BindAction(AttackAction, ETriggerEvent::Started, this, &ARafCharacter::DoAttack);
+		EnhancedInputComponent->BindAction(SecondaryAttackAction, ETriggerEvent::Started, this, &ARafCharacter::DoSecondaryAttack);
 	}
 	else
 	{
@@ -317,4 +326,39 @@ void ARafCharacter::DoToggleInventory()
 void ARafCharacter::DoZoom(float Steps)
 {
 	CameraZoom->Zoom(Steps);
+}
+
+void ARafCharacter::DoGrab()
+{
+	// Grab again lets go
+	if (Grabber->GetHeldItem())
+	{
+		Grabber->Release();
+		return;
+	}
+
+	Interactor->Interact(ERafInteractionInput::Grab);
+}
+
+void ARafCharacter::DoAttack()
+{
+	// the inventory screen drags items with both mouse buttons
+	const URafInventoryScreenComponent* const InventoryScreen = URafInventoryScreenComponent::FindForController(GetController());
+	if (InventoryScreen && InventoryScreen->IsOpen())
+	{
+		return;
+	}
+
+	Grabber->Throw();
+}
+
+void ARafCharacter::DoSecondaryAttack()
+{
+	const URafInventoryScreenComponent* const InventoryScreen = URafInventoryScreenComponent::FindForController(GetController());
+	if (InventoryScreen && InventoryScreen->IsOpen())
+	{
+		return;
+	}
+
+	Grabber->Release();
 }

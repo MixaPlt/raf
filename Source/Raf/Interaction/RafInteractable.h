@@ -10,6 +10,17 @@ class URafInteractorComponent;
 /** Trace channel that finds interactables. It's named "Interaction" in DefaultEngine.ini and responds like Visibility. */
 inline constexpr ECollisionChannel RafTraceChannel_Interaction = ECC_GameTraceChannel1;
 
+/** The input an interactable takes. Each takes one, so a press acts only on a prompt for its input. */
+UENUM(BlueprintType)
+enum class ERafInteractionInput : uint8
+{
+	/** Interact, E by default */
+	Interact,
+
+	/** Grab, G by default */
+	Grab
+};
+
 /** What the HUD prompt shows for an interactable */
 USTRUCT(BlueprintType)
 struct FRafInteractionPrompt
@@ -20,10 +31,14 @@ struct FRafInteractionPrompt
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction")
 	FText ActionText;
 
-	/** Returns true when both prompts display the same text */
+	/** The input that does it. The HUD shows its key. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Interaction")
+	ERafInteractionInput Input = ERafInteractionInput::Interact;
+
+	/** Returns true when both prompts display the same text for the same input */
 	bool IsSameAs(const FRafInteractionPrompt& Other) const
 	{
-		return ActionText.ToString().Equals(Other.ActionText.ToString(), ESearchCase::CaseSensitive);
+		return Input == Other.Input && ActionText.ToString().Equals(Other.ActionText.ToString(), ESearchCase::CaseSensitive);
 	}
 };
 
@@ -43,8 +58,8 @@ class URafInteractable : public UInterface
  *  - CanInteract: on the local player's machine to grey out the prompt, and on the server before Interact.
  *    Read only replicated state so both agree. The generated default returns false, so override it.
  *  - GetInteractionPrompt: on the local player's machine. An empty prompt hides the interactable.
- *  - InteractLocally: on the local player's machine when the player presses Interact. Returning true handles the
- *    press there, and nothing goes to the server's Interact. The generated default returns false.
+ *  - InteractLocally: on the local player's machine when the player presses the prompt's input. Returning true handles
+ *    the press there, and nothing goes to the server's Interact. The generated default returns false.
  *  - Interact: on the server only. Change replicated state here; every machine reacts to it.
  *  - BeginFocus / EndFocus: on the local player's machine. Cosmetic only, for example a highlight.
  *
@@ -65,7 +80,7 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")
 	FRafInteractionPrompt GetInteractionPrompt(URafInteractorComponent* Interactor) const;
 
-	/** Called on the local player's machine when the player presses Interact on this. Return true to handle the press here instead of on the server, as a ladder does: getting on is part of the character's predicted movement. */
+	/** Called on the local player's machine when the player presses this prompt's input on this. Return true to handle the press here instead of on the server, as a ladder does: getting on is part of the character's predicted movement. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")
 	bool InteractLocally(URafInteractorComponent* Interactor);
 

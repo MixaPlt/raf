@@ -102,6 +102,9 @@ Sensitivity is a multiplier on the project's own look speed, so 1.0 changes noth
 | Crouch (`Crouch`) | C | empty | On `IA_Crouch` |
 | Interact (`Interact`) | E | empty | On `IA_Interact` |
 | Inventory (`Inventory`) | Tab | empty | On `IA_ToggleInventory` |
+| Attack (`Attack`) | Left Mouse Button | empty | On `IA_Attack` |
+| Grab (`Grab`) | G | empty | On `IA_Grab` |
+| Secondary Attack (`SecondaryAttack`) | Right Mouse Button | empty | On `IA_SecondaryAttack` |
 
 - The movement keys need a name per direction: with one name for all of `IA_Move`, every movement key would land in one row and each would get every other key's swizzle and negate modifiers.
 - **Camera zoom** is the mouse wheel on `IA_Zoom` (Axis1D, wheel up moves closer), in `IMC_Default` without Player Mappable Key Settings, so it isn't on the Controls tab.
@@ -138,7 +141,7 @@ SettingsRoot (Overlay)
 
 In PIE with Net Mode "Play As Listen Server" and 2 players. Every apply, revert and rebind goes to `LogRaf` with a `Settings:` prefix; `raf.Settings.Debug 1` also prints them on screen. Rebinding Stop to Shift+Esc (see `Source/Raf/UI/README.md`) lets Esc reach the game.
 
-1. **Client window, Esc > Settings.** The Graphics tab lists Display and Quality rows with the current values; Apply and Revert are disabled. The Controls tab lists Mouse, Gamepad, then Movement (Move Forward W/Up, Move Backward S/Down, Move Left A/Left, Move Right D/Right, Jump Space Bar/Unbound, Crouch C/Unbound) and Actions (Interact E, Inventory Tab).
+1. **Client window, Esc > Settings.** The Graphics tab lists Display and Quality rows with the current values; Apply and Revert are disabled. The Controls tab lists Mouse, Gamepad, then Movement (Move Forward W/Up, Move Backward S/Down, Move Left A/Left, Move Right D/Right, Jump Space Bar/Unbound, Crouch C/Unbound) and Actions (Interact E, Inventory Tab, Attack Left Mouse Button, Grab G, Secondary Attack Right Mouse Button).
 2. **Look.** Set Mouse Sensitivity to 2.00 and tick Invert Y, then Apply. Resume: mouse look is twice as fast and up/down is flipped. The host's look is unchanged (in one PIE process both players share the save slot, but the host's settings object only reloads on its next start). Reset to Defaults on the Controls tab, then Apply, brings 1.00 back.
 3. **Rebinding.** Click Interact's first key, press F: it shows F, and Apply enables. Click Jump's second key and press F: Interact's first slot shows Unbound, and the note says "F was unbound from Interact." Apply, Resume: F and Space jump, and E does nothing. Click a key and press Esc: the capture cancels and the menu stays open. Reset to Defaults and Apply to restore.
 4. **Unapplied changes.** Change VSync, then press Esc: the question asks to apply. Cancel stays; Esc closes the question and stays. Esc again and Discard: the page goes back to the buttons, and VSync is as before. Change it again and click Resume: the question shows again, and Apply closes the menu with VSync applied.

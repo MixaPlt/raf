@@ -8,14 +8,20 @@
 
 FText URafInteractionPromptWidget::GetInteractKeyText() const
 {
+	return GetKeyText(ERafInteractionInput::Interact);
+}
+
+FText URafInteractionPromptWidget::GetKeyText(ERafInteractionInput Input) const
+{
+	const UInputAction* const Action = Input == ERafInteractionInput::Grab ? GrabAction.Get() : InteractAction.Get();
 	const UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetOwningLocalPlayer());
-	if (!Subsystem || !InteractAction)
+	if (!Subsystem || !Action)
 	{
 		return NSLOCTEXT("RafInteraction", "UnboundKey", "?");
 	}
 
 	// prefer the keyboard and mouse key, since there's no device detection yet
-	const TArray<FKey> Keys = Subsystem->QueryKeysMappedToAction(InteractAction);
+	const TArray<FKey> Keys = Subsystem->QueryKeysMappedToAction(Action);
 	const FKey* Key = Keys.FindByPredicate([](const FKey& Candidate) { return !Candidate.IsGamepadKey(); });
 	if (!Key && Keys.Num() > 0)
 	{
@@ -93,7 +99,7 @@ void URafInteractionPromptWidget::HandleFocusChanged(const FRafInteractionFocus&
 	if (bVisible)
 	{
 		FFormatNamedArguments Arguments;
-		Arguments.Add(TEXT("Key"), GetInteractKeyText());
+		Arguments.Add(TEXT("Key"), GetKeyText(Focus.Prompt.Input));
 		Arguments.Add(TEXT("Action"), Focus.Prompt.ActionText);
 		Text = FText::Format(PromptFormat, Arguments);
 	}
