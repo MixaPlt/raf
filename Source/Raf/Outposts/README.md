@@ -20,6 +20,7 @@ These are the user's design decisions:
 - the grid is 4 m cubes and quarter turns, with every module on cells and no free placements (2026-12-05 and 06). Each cell reaches from 1 m under its floor to 3 m over it, so a wall hatch's center is its face's center (2026-12-06).
 - socket types are data assets, and an opening no insert closes stays open (2026-12-06)
 - wall hatches are round, 2 m across and walked through; floor hatches are round, 1 m across, with a ladder; two shaft sockets' sides must match (2026-12-06). The square opening is 2.4 × 2.4 m (2026-12-07).
+- a wall with a socket is 20 cm thick (2026-12-18)
 - doors, panels and adapters are inserts that stand in a face's opening, not kinds of socket. An adapter lets a module with a fixed opening join another type (2026-12-07).
 - an outpost's Blueprint can also be placed in a level by hand (2026-12-06)
 - outposts never move, so their modules are Static (2026-12-12)
@@ -60,6 +61,7 @@ A module class, a Blueprint based on `ARafOutpostModule`, says how it sits on th
 - **Footprint:** the cells it fills, relative to its origin cell (0,0,0), which must be one of them. A module can span several cells.
 - **Pivot:** the Blueprint's root is the origin cell's floor center. Moving a pivot later means fixing every placement.
 - **Hull inside the footprint:** walls, floor and ceiling stay inside the module's cells, so neighbours never overlap and each keeps its own air and pressure hull. At a socket the hull comes out to the face in a flat ring 20 cm wide around the hole, so any two hulls meet there without a gap. Where two modules touch, the wall is double.
+- **Walls with sockets are 20 cm thick** at the opening, from the face inward, so a doorway between two modules is 40 cm through and one insert fits every opening of its type. The dining hall's door wall, 30 cm, is from before this rule.
 - **Sockets:** its openings, below.
 
 ### Sockets
