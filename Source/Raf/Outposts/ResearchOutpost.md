@@ -1,6 +1,6 @@
 # The research outpost
 
-Hand-modelled modules and a door made to the grid (`README.md`), a cryochamber, and the dining hall's and the cryo lab's furniture. The four modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in a folder named after it (`AirlockExit/`, `Intersection/`, `DiningHall/`, `CryoLab/`), their sources in `SourceArt/World/ResearchOutpost_<Model>/`, and all but the cryo lab are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
+Hand-modelled modules, doors and a panel made to the grid (`README.md`), a cryochamber, and the dining hall's and the cryo lab's furniture. The four modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in a folder named after it (`AirlockExit/`, `Intersection/`, `DiningHall/`, `CryoLab/`), their sources in `SourceArt/World/ResearchOutpost_<Model>/`, and all but the cryo lab are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
 
 ## The airlock exit
 
@@ -31,7 +31,7 @@ The start room, where players wake in cryochambers (the user's calls, 2026-12-16
 - **Meshes:** `SM_ResearchOutpost_CryoLab` (10.8k triangles, not Nanite) and `_Glass`, built by `build_cryo_lab.py` (`SourceArt/World/ResearchOutpost_CryoLab/`). The walls, floor and ceiling are flat panels on `Panel_White` with the shared panel material's `MI_OutpostPanel_White` (`Content/Outposts/Panel/`). The other slots have the lab's own instances: `M_ResearchOutpost_Intersection`'s, with Paint and Interior in the panels' white, and copies of the dining hall's lamp and glass. It collides as `SM_ResearchOutpost_CryoLab_Collision`, glass included.
 - **Vents:** the vent panel's three sizes (`SourceArt/World/ResearchOutpost_VentPanel/`) are merged into the hull when it's built, so rebuild, export and reimport the hull after the vent panel changes.
 - **Import:** Interchange with Blender's normals, full-precision UVs (the panels' positions are in cm) and no lightmap UVs.
-- **On the grid:** its origin is cell (0,0,0) of cells −1..2 along X, −1..1 along Y and 0..1 up, the room's middle 2 m along X. Square sockets for the small door are on the end walls' outer cells: `NegX` of (−1, ±1, 0) and `PosX` of (2, ±1, 0). Each door stands centred between a pilaster and the rib in the corner.
+- **On the grid:** its origin is cell (0,0,0) of cells −1..2 along X, −1..1 along Y and 0..1 up, the room's middle 2 m along X. Square sockets for the double door are on the end walls' outer cells: `NegX` of (−1, ±1, 0) and `PosX` of (2, ±1, 0). Each door stands centred between a pilaster and the rib in the corner.
 - **Air:** one box fills the room out to the walls' outer faces up to halfway up the ceiling's 45° corners, a narrower one the band between them, and one reaches 5 cm out of each socket.
 - **Inside:** a portal rib across the middle makes two bays, each 7.05 m clear along the long walls in front of the 30 cm skirting. The cryochambers stand along the −Y wall, and a glass window fills each bay of the +Y wall (the Blueprint's directions: `build_cryo_lab.py`'s Y is the other way). The central machine goes between the end walls' pilasters, 4.7 m apart. Each bay has two strip lights on each side of the ceiling, toward the bay's middle (the user's call, 2026-12-17).
 - **Furniture** (the user's calls, 2026-12-17, after the furnished concept): components of the module.
@@ -46,6 +46,19 @@ The start room, where players wake in cryochambers (the user's calls, 2026-12-16
 - **Meshes:** the frame (`SM_Laboratory_SmallDoor_Frame`, 152 × 213 cm, with a way through 108 cm wide and 200 cm high), the leaf (`_Leaf`) and the surround (`_Surround`), a wall panel that fills the rest of the 2.4 × 2.4 m opening. All three are 20 cm deep or less, centered on the face, with their pivots on the floor, so they sit 100 cm under the root. They are low-poly shells baked by `bake_laboratory_small_door.py`, each with its own textures on an instance of `M_Laboratory_SmallDoor`; the porthole's glass is the research sub's.
 - **Door:** it starts closed. Interact on any of the three ("open door", "close door") flips `DoorToggle`, and `DoorMover` slides the leaf 108 cm away from its handle, through the surround into the wall, on every machine. It stays open until someone closes it.
 - **Collision:** boxes for the pillars, the lintel, the surround and the leaf. The threshold, 1.5 cm high, has none.
+
+## The double door
+
+`BP_ResearchOutpost_DoubleDoor` (its meshes in `DoubleDoor/`, source in `SourceArt/World/ResearchOutpost_DoubleDoor/`) is an insert: two leaves that slide apart in a square opening, after the doors in the cryo lab's concept (the user's calls, 2026-12-18).
+- **Meshes:** the frame (`SM_ResearchOutpost_DoubleDoor_Frame`, 2.0 × 2.4 m, with a way through 1.40 m wide and 2.25 m high and a lamp in its head), the leaves (`_LeafLeft`, `_LeafRight`) and the surround (`_Surround`), which fills the rest of the 2.4 × 2.4 m opening level with both 20 cm walls' faces. The frame stands 8 cm out of each wall into the room. 5.6k triangles in all, built by `build_double_door.py`, on flat colours: instances of `M_FlatCol`, Paint in the walls' white, and of `M_Sub_Screen` for the lamp. Their pivots are on the floor, centred on the face, so they sit 100 cm under the root.
+- **Door:** it starts closed. Interact on it ("open door", "close door") flips `DoorToggle`, and `DoorMover` slides each leaf 76 cm along its outer side, into the walls beside the opening, on every machine.
+- **Collision:** boxes for the jambs, the head and the surround's sides, and two hulls for each leaf. The threshold, 1.5 cm high, has none.
+
+## The square panel
+
+`BP_ResearchOutpost_SquarePanel` (its mesh in `SquarePanel/`, source in `SourceArt/World/ResearchOutpost_SquarePanel/`) is an insert that closes a square opening leading nowhere as plain wall (the user's call, 2026-12-18): a plug of the named cell's 20 cm wall, flush with both its faces, so name it from the module's cell.
+- **Mesh:** `SM_ResearchOutpost_SquarePanel`, 14 triangles, built by `build_square_panel.py`. Inside, two panels in the cryo lab's wall rows and its kick strip, 4 cm out into the room; outside, flat paint. Its slots take the cryo lab's instances (`MI_OutpostPanel_White` and the lab's Paint and Metal), so it matches the cryo lab's end walls. Imported like the cryo lab's hull.
+- **Collision:** one box, the plug.
 
 ## The cryochamber
 
