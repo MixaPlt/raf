@@ -42,10 +42,6 @@ protected:
 
 public:
 
-	/** Returns the display name of the key bound to InteractAction, for example "E" */
-	UFUNCTION(BlueprintPure, Category="Interaction")
-	FText GetInteractKeyText() const;
-
 	/** Returns the display name of the key bound to Input's action, for example "G" for Grab */
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	FText GetKeyText(ERafInteractionInput Input) const;

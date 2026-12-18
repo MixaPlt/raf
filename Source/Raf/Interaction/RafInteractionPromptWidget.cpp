@@ -6,11 +6,6 @@
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
 
-FText URafInteractionPromptWidget::GetInteractKeyText() const
-{
-	return GetKeyText(ERafInteractionInput::Interact);
-}
-
 FText URafInteractionPromptWidget::GetKeyText(ERafInteractionInput Input) const
 {
 	const UInputAction* const Action = Input == ERafInteractionInput::Grab ? GrabAction.Get() : InteractAction.Get();
