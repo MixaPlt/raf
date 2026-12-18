@@ -13,7 +13,6 @@ class URafGrabbableComponent;
  *  interactor (Grab on a grabbable's prompt), and the server's URafGrabbableComponent::Holder says what the pawn holds.
  *
  *  The server and the holder's own machine pull the held item toward the hold point before physics, each its own copy.
- *  Every machine adds the item's mass to the pawn's, so a held item can't lift whoever stands on it.
  *  The holder's machine lets go and throws at once, then tells the server.
  */
 UCLASS(ClassGroup=(Raf), meta=(BlueprintSpawnableComponent))
@@ -43,7 +42,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Grabbing", meta=(ClampMin="0")) // no Units: the header tool accepts no impulse units
 	float ThrowImpulse = 100.0f;
 
-	/** Angular damping of the held item while it's held, so it turns freely but settles quickly. Its own comes back when it's let go. */
+	/** Angular damping of the held item while it's held, so it turns freely but settles quickly */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Grabbing", meta=(ClampMin="0"))
 	float HeldAngularDamping = 5.0f;
 
@@ -77,13 +76,9 @@ protected:
 	/** A pawn that goes lets go */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** Asks the server to let go of the held item */
+	/** Asks the server to let go of the held item, throwing it along ThrowDirection, the holder's view, unless that's zero */
 	UFUNCTION(Server, Reliable)
-	void ServerRelease();
-
-	/** Asks the server to throw the held item along Direction, the holder's view */
-	UFUNCTION(Server, Reliable)
-	void ServerThrow(FVector_NetQuantizeNormal Direction);
+	void ServerLetGo(FVector_NetQuantizeNormal ThrowDirection);
 
 private:
 
@@ -95,11 +90,11 @@ private:
 	/** Every machine: the pawn no longer holds Item, if it did. Undoes StartHolding. */
 	void StopHolding(URafGrabbableComponent* Item);
 
-	/** Pushes Item along Direction with Throw Impulse */
-	void AddThrowImpulse(const URafGrabbableComponent& Item, const FVector& Direction) const;
+	/** Local player's machine: lets go at once, throwing along ThrowDirection unless that's zero, and tells the server */
+	void LetGo(const FVector& ThrowDirection);
 
-	/** Returns the owner as a pawn */
-	APawn* GetOwnerPawn() const;
+	/** Pushes Item along Direction with Throw Impulse, unless Direction is zero */
+	void AddThrowImpulse(const URafGrabbableComponent& Item, const FVector& Direction) const;
 
 	/** Returns true when a local player controls the pawn */
 	bool IsLocalPlayerGrabber() const;
@@ -115,7 +110,4 @@ private:
 
 	/** The hold point last tick, to move the item with it */
 	FVector LastHoldPoint = FVector::ZeroVector;
-
-	/** False until the first pull of a hold has a last hold point */
-	bool bHasLastHoldPoint = false;
 };

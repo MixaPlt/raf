@@ -32,24 +32,10 @@ void URafGrabbableComponent::SetHolder(APawn* NewHolder)
 
 	// the holder's machine simulates its own copy: as the actor's autonomous proxy, its body takes no physics state from
 	// the server. Every other connection gets a simulated proxy, which follows the server's copy
-	if (NewHolder)
-	{
-		if (!OldHolder)
-		{
-			OwnerBeforeHold = Owner->GetOwner();
-		}
-		Owner->SetOwner(NewHolder);
-		Owner->SetAutonomousProxy(true);
-		UE_LOG(LogRaf, Log, TEXT("%s grabbed %s"), *NewHolder->GetName(), *Owner->GetName());
-	}
-	else
-	{
-		Owner->SetOwner(OwnerBeforeHold.Get());
-		Owner->SetAutonomousProxy(false);
-		UE_LOG(LogRaf, Log, TEXT("%s let go of %s"), *GetNameSafe(OldHolder), *Owner->GetName());
-	}
-
+	Owner->SetOwner(NewHolder);
+	Owner->SetAutonomousProxy(NewHolder != nullptr);
 	Owner->ForceNetUpdate();
+	UE_LOG(LogRaf, Log, TEXT("%s %s %s"), *GetNameSafe(NewHolder ? NewHolder : OldHolder), NewHolder ? TEXT("grabbed") : TEXT("let go of"), *Owner->GetName());
 
 	// the server reacts here as clients do in OnRep_Holder
 	HolderChanged(OldHolder);
@@ -93,11 +79,6 @@ FRafInteractionPrompt URafGrabbableComponent::GetInteractionPrompt_Implementatio
 
 void URafGrabbableComponent::Interact_Implementation(URafInteractorComponent* Interactor)
 {
-	if (!CanInteract_Implementation(Interactor))
-	{
-		return;
-	}
-
 	SetHolder(Cast<APawn>(Interactor->GetOwner()));
 
 	Super::Interact_Implementation(Interactor);

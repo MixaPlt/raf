@@ -65,8 +65,7 @@ void URafInteractorComponent::Interact(ERafInteractionInput Input)
 		return;
 	}
 
-	// the prompt already shows whether this works, so don't ask the server otherwise. An interactable takes one input,
-	// so Grab doesn't open a door and Interact doesn't grab
+	// the prompt already shows whether this works and which input it takes, so don't ask the server otherwise
 	UObject* const Interactable = Focus.Interactable;
 	if (!IsValid(Interactable) || !Focus.bCanInteract || Focus.Prompt.Input != Input)
 	{
@@ -92,18 +91,9 @@ void URafInteractorComponent::SetFocusOverride(UObject* Interactable)
 	FocusOverride = Interactable;
 }
 
-void URafInteractorComponent::AddIgnoredActor(AActor* Actor)
+void URafInteractorComponent::SetIgnoredActor(AActor* Actor)
 {
-	if (Actor)
-	{
-		IgnoredActors.AddUnique(Actor);
-	}
-}
-
-void URafInteractorComponent::RemoveIgnoredActor(AActor* Actor)
-{
-	// actors that are gone go too
-	IgnoredActors.RemoveAll([Actor](const TWeakObjectPtr<AActor>& Ignored) { return !Ignored.IsValid() || Ignored.Get() == Actor; });
+	IgnoredActor = Actor;
 }
 
 bool URafInteractorComponent::InteractWith(UObject* Interactable)
@@ -215,18 +205,12 @@ void URafInteractorComponent::UpdateFocus()
 
 	const FVector End = Start + Direction * InteractionDistance;
 
-	// ignore the pawn, anything attached to it, and the actors it passes through, such as a held item
+	// ignore the pawn, anything attached to it, and the actor it passes through, such as a held item
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(RafInteractionTrace), false, Owner);
 	TArray<AActor*> AttachedActors;
 	Owner->GetAttachedActors(AttachedActors, true, true);
 	QueryParams.AddIgnoredActors(AttachedActors);
-	for (const TWeakObjectPtr<AActor>& Ignored : IgnoredActors)
-	{
-		if (const AActor* const Actor = Ignored.Get())
-		{
-			QueryParams.AddIgnoredActor(Actor);
-		}
-	}
+	QueryParams.AddIgnoredActor(IgnoredActor.Get());
 
 	FHitResult Hit;
 	const bool bHit = TraceRadius > 0.0f

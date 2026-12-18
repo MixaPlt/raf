@@ -35,7 +35,7 @@ URafGrabberComponent::URafGrabberComponent()
 
 FVector URafGrabberComponent::GetHoldPoint() const
 {
-	const APawn* const Pawn = GetOwnerPawn();
+	const APawn* const Pawn = GetOwner<APawn>();
 	if (!Pawn)
 	{
 		return GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
@@ -47,40 +47,15 @@ FVector URafGrabberComponent::GetHoldPoint() const
 
 void URafGrabberComponent::Release()
 {
-	URafGrabbableComponent* const Item = HeldItem.Get();
-	if (!Item || !IsLocalPlayerGrabber())
-	{
-		return;
-	}
-
-	// a client lets go of its own copy at once; the server lets go of its copy when this arrives
-	if (!GetOwner()->HasAuthority())
-	{
-		StopHolding(Item);
-	}
-
-	ServerRelease();
+	LetGo(FVector::ZeroVector);
 }
 
 void URafGrabberComponent::Throw()
 {
-	URafGrabbableComponent* const Item = HeldItem.Get();
-	const APawn* const Pawn = GetOwnerPawn();
-	if (!Item || !Pawn || !IsLocalPlayerGrabber())
+	if (const APawn* const Pawn = GetOwner<APawn>())
 	{
-		return;
+		LetGo(Pawn->GetViewRotation().Vector());
 	}
-
-	const FVector Direction = Pawn->GetViewRotation().Vector();
-
-	// a client throws its own copy at once; the server throws its copy when this arrives
-	if (!GetOwner()->HasAuthority())
-	{
-		StopHolding(Item);
-		AddThrowImpulse(*Item, Direction);
-	}
-
-	ServerThrow(Direction);
 }
 
 void URafGrabberComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -89,7 +64,7 @@ void URafGrabberComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 
 	URafGrabbableComponent* const Item = HeldItem.Get();
 	UPrimitiveComponent* const Body = Item ? Item->GetBody() : nullptr;
-	const APawn* const Pawn = GetOwnerPawn();
+	const APawn* const Pawn = GetOwner<APawn>();
 	UWorld* const World = GetWorld();
 	if (!Body || !Pawn || !World || !Body->IsSimulatingPhysics() || DeltaTime <= 0.0f)
 	{
@@ -128,9 +103,8 @@ void URafGrabberComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 
 	// a critically damped velocity servo: the item heads for the hold point while moving with it. Its weight is part of
 	// the pull, so a heavy item drags instead of lifting
-	const FVector HoldVelocity = bHasLastHoldPoint ? (HoldPoint - LastHoldPoint) / DeltaTime : Pawn->GetVelocity();
+	const FVector HoldVelocity = (HoldPoint - LastHoldPoint) / DeltaTime;
 	LastHoldPoint = HoldPoint;
-	bHasLastHoldPoint = true;
 
 	const double Frequency = 1.0 / HoldResponseTime;
 	const FVector WantedVelocity = HoldVelocity + (HoldPoint - Center) * (0.5 * Frequency);
@@ -154,7 +128,7 @@ void URafGrabberComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (const APawn* const Pawn = GetOwnerPawn())
+	if (const APawn* const Pawn = GetOwner<APawn>())
 	{
 		if (UPawnMovementComponent* const Movement = Pawn->GetMovementComponent())
 		{
@@ -167,20 +141,14 @@ void URafGrabberComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (URafGrabbableComponent* const Item = HeldItem.Get())
 	{
-		if (GetOwner()->HasAuthority())
-		{
-			Item->SetHolder(nullptr);
-		}
-		else
-		{
-			StopHolding(Item);
-		}
+		StopHolding(Item);
+		Item->SetHolder(nullptr);
 	}
 
 	Super::EndPlay(EndPlayReason);
 }
 
-void URafGrabberComponent::ServerRelease_Implementation()
+void URafGrabberComponent::ServerLetGo_Implementation(FVector_NetQuantizeNormal ThrowDirection)
 {
 	URafGrabbableComponent* const Item = HeldItem.Get();
 	if (!Item)
@@ -190,19 +158,7 @@ void URafGrabberComponent::ServerRelease_Implementation()
 	}
 
 	Item->SetHolder(nullptr);
-}
-
-void URafGrabberComponent::ServerThrow_Implementation(FVector_NetQuantizeNormal Direction)
-{
-	URafGrabbableComponent* const Item = HeldItem.Get();
-	if (!Item)
-	{
-		UE_LOG(LogRaf, Log, TEXT("%s has nothing to throw"), *GetNameSafe(GetOwner()));
-		return;
-	}
-
-	Item->SetHolder(nullptr);
-	AddThrowImpulse(*Item, Direction.GetSafeNormal());
+	AddThrowImpulse(*Item, ThrowDirection.GetSafeNormal());
 }
 
 void URafGrabberComponent::StartHolding(URafGrabbableComponent* Item)
@@ -218,12 +174,11 @@ void URafGrabberComponent::StartHolding(URafGrabbableComponent* Item)
 	}
 
 	HeldItem = Item;
-	bHasLastHoldPoint = false;
+	LastHoldPoint = GetHoldPoint();
 	UPrimitiveComponent* const Body = Item->GetBody();
 
-	// the holder carries the item's weight, so a held item can't lift its holder, as it can't lift anyone else
-	const APawn* const Pawn = GetOwnerPawn();
-	if (UCharacterMovementComponent* const Movement = Pawn ? Cast<UCharacterMovementComponent>(Pawn->GetMovementComponent()) : nullptr)
+	// the holder carries the item's weight, pressing whatever it stands on
+	if (UCharacterMovementComponent* const Movement = GetOwner()->FindComponentByClass<UCharacterMovementComponent>())
 	{
 		AddedMass = Body ? Body->GetMass() : 0.0f;
 		Movement->Mass += AddedMass;
@@ -240,7 +195,7 @@ void URafGrabberComponent::StartHolding(URafGrabbableComponent* Item)
 	{
 		if (URafInteractorComponent* const Interactor = GetOwner()->FindComponentByClass<URafInteractorComponent>())
 		{
-			Interactor->AddIgnoredActor(Item->GetOwner());
+			Interactor->SetIgnoredActor(Item->GetOwner());
 		}
 	}
 
@@ -258,8 +213,7 @@ void URafGrabberComponent::StopHolding(URafGrabbableComponent* Item)
 	HeldItem.Reset();
 	SetComponentTickEnabled(false);
 
-	const APawn* const Pawn = GetOwnerPawn();
-	if (UCharacterMovementComponent* const Movement = Pawn ? Cast<UCharacterMovementComponent>(Pawn->GetMovementComponent()) : nullptr)
+	if (UCharacterMovementComponent* const Movement = GetOwner()->FindComponentByClass<UCharacterMovementComponent>())
 	{
 		Movement->Mass -= AddedMass;
 	}
@@ -272,27 +226,40 @@ void URafGrabberComponent::StopHolding(URafGrabbableComponent* Item)
 
 	if (URafInteractorComponent* const Interactor = GetOwner()->FindComponentByClass<URafInteractorComponent>())
 	{
-		Interactor->RemoveIgnoredActor(Item->GetOwner());
+		Interactor->SetIgnoredActor(nullptr);
 	}
+}
+
+void URafGrabberComponent::LetGo(const FVector& ThrowDirection)
+{
+	URafGrabbableComponent* const Item = HeldItem.Get();
+	if (!Item || !IsLocalPlayerGrabber())
+	{
+		return;
+	}
+
+	// a client lets go of its own copy at once; the server lets go of its copy when this arrives
+	if (!GetOwner()->HasAuthority())
+	{
+		StopHolding(Item);
+		AddThrowImpulse(*Item, ThrowDirection);
+	}
+
+	ServerLetGo(ThrowDirection);
 }
 
 void URafGrabberComponent::AddThrowImpulse(const URafGrabbableComponent& Item, const FVector& Direction) const
 {
 	UPrimitiveComponent* const Body = Item.GetBody();
-	if (Body && Body->IsSimulatingPhysics())
+	if (Body && Body->IsSimulatingPhysics() && !Direction.IsZero())
 	{
 		Body->AddImpulse(Direction * (ThrowImpulse * RafGrabberPrivate::NewtonsToUnrealForce));
 	}
 }
 
-APawn* URafGrabberComponent::GetOwnerPawn() const
-{
-	return Cast<APawn>(GetOwner());
-}
-
 bool URafGrabberComponent::IsLocalPlayerGrabber() const
 {
-	const APawn* const Pawn = GetOwnerPawn();
+	const APawn* const Pawn = GetOwner<APawn>();
 	const AController* const Controller = Pawn ? Pawn->GetController() : nullptr;
 	return Controller && Controller->IsLocalPlayerController();
 }

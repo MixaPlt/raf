@@ -85,11 +85,8 @@ public:
 	/** Local player's machine: keeps the focus on Interactable whatever the player looks at, as a seat does for its occupant, until called with null */
 	void SetFocusOverride(UObject* Interactable);
 
-	/** Local player's machine: the focus trace passes through Actor, such as a held item, until RemoveIgnoredActor */
-	void AddIgnoredActor(AActor* Actor);
-
-	/** Local player's machine: the focus trace stops passing through Actor */
-	void RemoveIgnoredActor(AActor* Actor);
+	/** Local player's machine: the focus trace passes through Actor, such as a held item, until called with null */
+	void SetIgnoredActor(AActor* Actor);
 
 	/** Returns what the local player is looking at */
 	UFUNCTION(BlueprintPure, Category="Interaction")
@@ -134,8 +131,8 @@ private:
 	/** Interactable the focus is kept on, or null */
 	TWeakObjectPtr<UObject> FocusOverride;
 
-	/** Actors the focus trace passes through */
-	TArray<TWeakObjectPtr<AActor>> IgnoredActors;
+	/** Actor the focus trace passes through, or null */
+	TWeakObjectPtr<AActor> IgnoredActor;
 
 	/** Current focus, on the local player's machine */
 	UPROPERTY(Transient)

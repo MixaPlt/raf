@@ -6,15 +6,13 @@
 
 class APawn;
 class UPrimitiveComponent;
-class URafGrabberComponent;
 
 /**
  *  Lets players grab what it's attached to, a primitive that simulates physics, such as ARafPhysicsProp's mesh.
  *  Grab (G by default) makes the player's pawn hold it, and the pawn's URafGrabberComponent pulls it in front of the eyes.
  *
- *  Holder replicates, and every machine works out the rest from it. The server sets it, and makes the holder's pawn the
- *  actor's owner and the holder's machine its autonomous proxy: the body takes no physics state from the server there,
- *  so the holder's machine simulates its own copy. Every other machine follows the server's copy.
+ *  Holder replicates, and every machine works out the rest from it. The holder's machine simulates its own copy, and
+ *  every other machine follows the server's.
  *  The actor must replicate, with its movement.
  */
 UCLASS(ClassGroup=(Raf), Blueprintable, meta=(BlueprintSpawnableComponent))
@@ -66,7 +64,4 @@ private:
 
 	/** Every machine: tells the old holder's grabber it let go and the new one's that it holds this */
 	void HolderChanged(APawn* OldHolder);
-
-	/** Server: the actor's owner before the hold, put back after it */
-	TWeakObjectPtr<AActor> OwnerBeforeHold;
 };
