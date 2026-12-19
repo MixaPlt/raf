@@ -52,7 +52,7 @@ bool URafGrabbableComponent::CanInteract_Implementation(URafInteractorComponent*
 	const UPrimitiveComponent* const Body = GetBody();
 	for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
 	{
-		if (It->GetMovementBase() == Body)
+		if (It->GetMovementBaseObject() == Body)
 		{
 			return false;
 		}

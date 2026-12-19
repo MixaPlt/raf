@@ -84,7 +84,7 @@ void URafGrabberComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		{
 			Reason = TEXT("nobody controls the pawn");
 		}
-		else if (Pawn->GetMovementBase() == Body)
+		else if (Pawn->GetMovementBaseObject() == Body)
 		{
 			Reason = TEXT("the pawn stands on it");
 		}
