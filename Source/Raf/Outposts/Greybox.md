@@ -33,4 +33,4 @@ Beside the modules, made by `build_greybox_inserts.py` in `SourceArt/World/Greyb
 - off the intersection's `NegY` hatch, two square corridors on cells (1,-4,0) and (1,-5,0), turned once, the first joined by the adapter, and past them the cryo lab on cell (0,-8,0), turned once, behind the research outpost's double door (the user's calls, 2026-12-17 and 18; the second corridor since 2026-12-19, which makes room for the toilet room), with a square panel in each of the two openings in its far end wall (2026-12-18)
 - beside the cryo lab's entrance, behind another double door, the toilet room on cell (-1,-5,0), turned once (the user's call, 2026-12-19)
 
-Seven hatches and shafts lead nowhere. One `BP_TestOutpost` stands in `Lvl_WorldGenTest` by hand (the user's call, 2026-12-06), about 10 m above the vehicles, turned around, with its airlock exit toward them.
+Seven hatches and shafts lead nowhere. One `BP_TestOutpost` stands in `Lvl_WorldGenTest` by hand (the user's call, 2026-12-06), about 10 m above the vehicles, turned around, with its airlock exit toward them, inside a Nav Mesh Bounds Volume for creatures (`Source/Raf/Creatures`).

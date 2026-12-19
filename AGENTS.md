@@ -56,7 +56,7 @@ Each system has a README (`Source/Raf/<Folder>/README.md`) and a rules file (`.c
 - **Water:** air volumes, where water is, and swimming in it. For anything in water or in air, flooding, and character movement in water.
 - **Climbing:** ladders and climbing them. For ladders, custom movement modes, and movement state that client and server must predict together.
 - **Grabbing:** physics props players hold, let go of and throw. For loose objects, carrying things by hand, and the Attack inputs.
-- **Creatures:** creatures and their procedural animation. For enemies, anything alive, and skeletal meshes.
+- **Creatures:** creatures, their AI and procedural animation, and the navmesh. For enemies, anything alive, AI navigation and skeletal meshes.
 
 ## Building and testing
 
