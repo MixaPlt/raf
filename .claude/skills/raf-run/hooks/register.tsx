@@ -86,8 +86,9 @@ async function editorCommandLines($: EngineInterface): Promise<string[]> {
 async function refresh($: EngineInterface) {
   const cwd = await $.session.cwd()
   if (cwd !== (await read($, run)).cwd) {
+    // A directory outside any Raf checkout keeps the last checkout.
     const root = await findRoot($, cwd)
-    await update($, run, (s): RunState => ({ ...s, cwd, root }))
+    await update($, run, (s): RunState => ({ ...s, cwd, root: root ?? s.root }))
   }
   const { root } = await read($, run)
   if (root === null) {

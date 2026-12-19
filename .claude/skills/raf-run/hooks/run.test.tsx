@@ -13,25 +13,26 @@ const CELL = {
   props: { maxColumns: 40, floatRows: 0, floatColumns: 0, isWorking: false, view: {} },
 } as const
 
-// Stands in for the Mac, git and ps; `ps` lists the given editor command lines, as they are when it runs.
-function stubHost(on: any, editors: string[], opened: string[][] = []) {
+// Stands in for the Mac, git and ps; `ps` lists the given editor command lines, as they are when it runs; git finds no repo outside ROOT.
+function stubHost(on: any, editors: string[], opened: string[][] = [], cwd = () => ROOT) {
   on('session.machine', () => ({ value: { sysname: 'Darwin', release: '25.5.0', machine: 'arm64' } }))
   on('fs.read', () => ({ value: '{ "EngineAssociation": "5.8" }' }))
   on('command.register', () => ({ value: { command: 'raf-run' } }))
   on('clock.every', () => ({ value: undefined }))
-  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+  on('process.run', (_: unknown, e: { argv: readonly string[]; init?: { cwd?: string } }) => {
     if (e.argv[0] === 'open') {
       opened.push([...e.argv])
     }
+    const isOutside = e.argv[0] === 'git' && e.init?.cwd !== ROOT
     return { value: {
-      exitCode: 0,
-      stdout: e.argv[0] === 'git' ? `${ROOT}\n` : `${editors.join('\n')}\n`,
+      exitCode: isOutside ? 128 : 0,
+      stdout: isOutside ? '' : e.argv[0] === 'git' ? `${ROOT}\n` : `${editors.join('\n')}\n`,
       stderr: '',
       isStdoutTruncated: false,
       isStderrTruncated: false,
     } }
   })
-  on('session.cwd', () => ({ value: ROOT }))
+  on('session.cwd', () => ({ value: cwd() }))
   on('clock.now', () => ({ value: 1000 }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
 }
@@ -98,7 +99,17 @@ test("a commandlet isn't an open editor", async ($, on) => {
   expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
 })
 
-const WIN_ROOT = 'D:/raf/.claude/worktrees/wt'
+test('keeps the checkout when the session moves outside git', async ($, on) => {
+  let cwd = ROOT
+  stubHost(on, [], [], () => cwd)
+  await $.session.start({ cwd, surface: 'desktop', isInteractive: true })
+  cwd = '/notes'
+  await $.session.start({ cwd, surface: 'desktop', isInteractive: true })
+
+  expect(await button($)).toEqual({ label: '▶ Run', tone: 'normal', isOtherOpen: false })
+})
+
+const WIN_ROOT ='D:/raf/.claude/worktrees/wt'
 const WIN_EDITOR = '"D:\\UE_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe"'
 
 // Stands in for Windows, git, reg, tasklist and PowerShell; PowerShell lists the given editor command lines.
