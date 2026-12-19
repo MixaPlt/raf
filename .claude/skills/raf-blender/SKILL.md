@@ -69,6 +69,16 @@ Meshes are modelled in Blender and reach Unreal as FBX. Work headless. The `blen
 - **Baked normal maps:** keep the detail in a `HighPoly` collection, which isn't exported, and bake it onto triangulated low-poly parts unwrapped into one `Bake` atlas, as `SM_ResearchSub2.blend`'s `bake_research_sub2.py` does. Grooves bake only with slanted walls (V-shaped); straight walls face away from the rays. Small detail such as bolts streaks the map where rays stray onto neighbouring faces: bake all parts with and without the detail and keep only the pixels that differ, as `bake_intersection.py` does, reading the first bake's pixels before the second (swapping the bake node's image between two bakes in one loop leaves both the same).
 - **Check:** `Blender -b --python SourceArt/Tools/check_fbx.py -- <file.fbx>`, with `hidden` after the file for meshes never drawn (hull and air shapes, collision copies). Fix its problems in the model, not in the export. Its warnings are thin triangles Blender gets no tangent for; Unreal warns of some and not others, so its import log decides.
 
+### Rigged meshes
+
+- **Files:** a skinned model is `SK_<Name>.blend` with a collection of that name holding one armature and the meshes skinned to it, exported as one `SK_<Name>.fbx`. `SourceArt/Creatures/InfectionForm/` is the example; its `build_infection_form.py` builds mesh, armature and weights from one table of joints.
+- **Bones:** a bone's Y (along it) arrives in Unreal as X and its Z as Z, so set each roll with `align_roll(<hinge axis>)`. A `root` bone at the origin, lying along +X with Z up, arrives as identity. Name the sides `_l` and `_r`; give a mirrored bone the mirrored hinge axis, negated, and the same angles pose both sides alike.
+- **Export:** `Blender -b <file.blend> --python SourceArt/Tools/export_skeletal_fbx.py [-- <collection>] [action=<name>]`. It scales a copy to centimetres: exported in metres, with any Apply Scalings setting, Unreal puts a scale of 100 on the root bone. An action goes along as the file's animation.
+- **Check:** `check_rig.py` before the export (weights that add up to 1, rigid pieces alone on their bone, gaps that open when a rigid piece turns), `check_fbx.py` after it.
+- **Rigid pieces,** such as an arthropod's leg segments, are separate closed shells with every vertex on one bone. Each ends in a ball centred on its joint, a little smaller than the crease it comes out of and hidden inside the piece before it, which ends in a cap behind the ball. Turned, the joint shows ball or cap, never a hole. A ring seen end on, as at a bent knee, shows its corners: the infection form's legs have 14 points round a ring, 7 where the leg is thin.
+- **A mirrored half** can share its twin's UVs: Unreal shades it right.
+- **Importing:** Interchange as for a baked mesh (Importing, below), with `mesh_pipeline.create_physics_asset` and `animation_pipeline.import_animations` as needed. To check an export without touching the project, import it in the raf-headless skill's Python commandlet with `task.save = False`: `AnimPoseExtensions.get_reference_pose(skeleton)` and `get_anim_pose_at_time` give each bone's transform to compare with Blender's, and the mesh's `get_bounds()` its size.
+
 ### Review
 
 - **The user approves a mesh before it goes to Unreal** (the user's call, 2026-12-03): import nothing until they do.
