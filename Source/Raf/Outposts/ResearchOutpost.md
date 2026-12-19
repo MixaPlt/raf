@@ -1,6 +1,6 @@
 # The research outpost
 
-Hand-modelled modules, doors and a panel made to the grid (`README.md`), a cryochamber, and the dining hall's and the cryo lab's furniture. The four modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in a folder named after it (`AirlockExit/`, `Intersection/`, `DiningHall/`, `CryoLab/`), their sources in `SourceArt/World/ResearchOutpost_<Model>/`, and all but the cryo lab are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
+Hand-modelled modules, doors and a panel made to the grid (`README.md`), a cryochamber, and the dining hall's and the cryo lab's furniture. The five modules' Blueprints are in `Content/Outposts/ResearchOutpost/`, with each model's meshes and textures beside them in a folder named after it (`AirlockExit/`, `Intersection/`, `DiningHall/`, `CryoLab/`, `ToiletRoom/`), their sources in `SourceArt/World/ResearchOutpost_<Model>/`, and all but the cryo lab and the toilet room are worn by the pixel grain (`Grain` 0.5, `Grime` 0.2; `Source/Raf/Vehicles/PixelGrainWear.md`).
 
 ## The airlock exit
 
@@ -40,6 +40,15 @@ The start room, where players wake in cryochambers (the user's calls, 2026-12-16
   - A computer set on each desk, children of its desk component (`Desk<n>_Monitor1`–`3`, `_Keyboard`, `_Computer`), as in the concept: three monitors (`Monitor/`) side by side, the outer two turned 25° inward, a keyboard (`Keyboard/`) in front, and a tower (`Computer/`) on the floor under the desk's other end from its drawer unit. 15% over real size like the desk; one static mesh each, their sources in `SourceArt/World/ResearchOutpost_<Model>/`. They take the desk's and chair's material instances; the monitor's screen is off, on its own slot (`MI_ResearchOutpost_Monitor_Screen`).
   - The towers can be grabbed (the user's call, 2026-12-18): each `Desk<n>_Computer` is a Child Actor of `BP_ResearchOutpost_Computer`, a physics prop (`Source/Raf/Grabbing`) with the tower's mesh, 12 kg and the prompt "grab computer". Like the cryochambers, they don't show in an outpost's editor preview.
   - The supercomputer (see below) at the +X end, between the end wall's pilasters: `Supercomputer` with `Supercomputer_Glass` under it, at (760, 0, 0) cm, turned 180° to face the room. That leaves 1.1 m clear behind its base plate and 74 cm beside it to each pilaster.
+
+## The toilet room
+
+`BP_ResearchOutpost_ToiletRoom`, behind the cryo lab's right door (the user's calls, 2026-12-18, after their concept in `References/`): 7.6 × 7.6 m and 2.8 m high inside, flat outside on the cells' faces, with no text anywhere. Seen from the door: two stalls on the left with an open urinal alcove beyond them, the sinks' wall on the right, and a round window in the far wall.
+- **Meshes:** `SM_ResearchOutpost_ToiletRoom` (5.8k triangles, not Nanite) and `_Glass`, built by `build_toilet_room.py` (`SourceArt/World/ResearchOutpost_ToiletRoom/`). The walls, floor, ceiling and stalls are flat panels on `Panel_Grey` with `MI_OutpostPanel_Grey`; the other slots have copies of the cryo lab's instances, Paint and Interior in the panels' grey, and a yellow for the floor lines. It collides as `SM_ResearchOutpost_ToiletRoom_Collision`, glass included; pipes, lamps, vents, grab bars and floor lines don't collide. Imported like the cryo lab's, and its vents come from the vent panel the same way.
+- **On the grid:** its origin is the door's cell, the room's cells (0,0,0), (1,0,0), (0,-1,0) and (1,-1,0), and its Square socket the origin cell's `NegX` face, in the right part of the near wall.
+- **Air:** one box fills the room out to the cells' faces from the floor to the ceiling, and one reaches 5 cm out of the socket.
+- **Stalls:** 2.0 m wide and 1.8 m deep inside, behind a 20 cm front wall up to the ceiling, with a 6 cm slot in its middle. Their sliding doors are a model of their own: way through 0.90 × 2.20 m, a leaf 0.96 × 2.24 m and 4 cm thick that slides 0.92 m toward the far wall into the slot, clear of everything by 1 cm.
+- **Fittings,** each a model of its own, 15% over real size: a toilet in each stall beside its grab bar, two urinals and a divider in the alcove, a 3 m sink counter with mirrors along the right wall, cabinets, tanks and gas bottles along the far wall left of the window, and a bin by the counter. `build_toilet_room.py`'s `Preview_Fittings` holds their places.
 
 ## The small door
 
